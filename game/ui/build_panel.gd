@@ -43,6 +43,9 @@ var _collapsed := false
 var _scroll: ScrollContainer
 var _handle_icon: TextureRect
 var _ambience_toggle: Button
+## Tamaños de habitación (Libre, 2×2... 6×6): en la hoja de abajo, junto a las pestañas de
+## Construir, y no flotando sobre el local, donde tapaban la habitación que se pone.
+var _size_row: HBoxContainer
 ## Para encuadrar el local al entrar en el modo (y no cada vez que cambia algo).
 var _was_visible := false
 ## Alto del catálogo desplegado y plegado (lo que tapa de la pantalla).
@@ -141,6 +144,14 @@ func _build_ui() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
+	_size_row = HBoxContainer.new()
+	_size_row.add_theme_constant_override("separation", 8)
+	_size_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_size_row.visible = false
+	header.add_child(_size_row)
+	var gap2 := Control.new()
+	gap2.custom_minimum_size = Vector2(12, 0)
+	header.add_child(gap2)
 	var finish := UiStyle.button("Listo", "verde", func(): done.emit(), Vector2(190, 76), 28, "check")
 	finish.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(finish)
@@ -222,6 +233,7 @@ func _process(delta: float) -> void:
 	var alpha := 0.3 if busy else 1.0
 	_bottom.modulate.a = move_toward(_bottom.modulate.a, alpha, delta * 5.0)
 	_header.modulate.a = _bottom.modulate.a
+	_actions.modulate.a = _bottom.modulate.a
 	var view := get_viewport().get_visible_rect().size
 	if _float.visible:
 		var p := build.camera.unproject_position(build.focus_point())
@@ -920,8 +932,6 @@ func _refresh() -> void:
 					text = "Arrastra para dibujar la habitación (o toca dos esquinas)."
 				else:
 					text = "Toca la habitación que quieras derribar."
-			if build.room_type != "" and build.room_type != "__equipar":
-				_room_sizes()
 			if build.pending:
 				_plan_buttons()
 				color = INK if build.plan_ok() else UiStyle.RED
@@ -948,6 +958,7 @@ func _refresh() -> void:
 					text = "Arrastra una flecha azul hacia fuera para agrandar el local."
 			elif text == "":
 				text = "Para ampliar el local necesitas una licencia de obras."
+	_room_sizes()
 	if build.can_undo():
 		_button("Deshacer", UiStyle.SOFT, INK, build.undo, "chevron_left")
 	_float.visible = _float.get_child_count() > 0
@@ -1001,14 +1012,25 @@ static func _notes_text(table: RestaurantLayout.Table) -> String:
 
 
 ## Tamaño de la habitación: libre (dibujarla) o un cuadrado fijo que se encaja con un toque.
-## Los tamaños que no llegan al mínimo de la habitación o no caben en el local, apagados.
+## Van en la hoja de abajo, junto a las pestañas. Los tamaños que no llegan al mínimo de la
+## habitación o no caben en el local, apagados.
 func _room_sizes() -> void:
-	_choice("Libre", build.room_size == 0, build.set_room_size.bind(0))
-	for n in RoomStamp.SIZES:
-		var b := _button("%d×%d" % [n, n], BLUE if build.room_size == n else UiStyle.SOFT,
-				Color.WHITE if build.room_size == n else INK, build.set_room_size.bind(n))
-		b.custom_minimum_size = Vector2(96, 66)
-		b.disabled = not RoomStamp.size_fits(build.sim.layout, build.room_type, n)
+	for child in _size_row.get_children():
+		_size_row.remove_child(child)
+		child.queue_free()
+	var shown := build.mode == BuildMode.Mode.HABITACION and build.room_type != "" and build.room_type != "__equipar"
+	_size_row.visible = shown
+	if not shown:
+		return
+	var caption := UiStyle.label("Tamaño", 20, UiStyle.MUTED, 800)
+	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_size_row.add_child(caption)
+	for n in [0] + RoomStamp.SIZES:
+		var on: bool = build.room_size == n
+		var b := UiStyle.button("Libre" if n == 0 else "%d×%d" % [n, n], "azul" if on else "claro",
+				build.set_room_size.bind(n), Vector2(84 if n == 0 else 76, 64), 21)
+		b.disabled = n > 0 and not RoomStamp.size_fits(build.sim.layout, build.room_type, n)
+		_size_row.add_child(b)
 
 
 ## Aspa roja y tic verde del plano dibujado.

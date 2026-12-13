@@ -263,7 +263,8 @@ Plan por pasos:
      hecha y **Deshacer** devuelve el local y el dinero a como estaban antes de cada reforma
      (hasta 25 pasos).
    - ✅ **Habitaciones de tamaño fijo**: junto a «Libre» (dibujarla) hay botones **2×2 a
-     6×6**. Con un tamaño elegido, un toque pone la habitación entera y se **encaja sola** en
+     6×6** (en la hoja de abajo, junto a las pestañas de Construir, para no tapar el local).
+     Con un tamaño elegido, un toque pone la habitación entera y se **encaja sola** en
      el hueco libre más cercano al dedo (sin salirse del local ni pisar otra habitación);
      arrastrando se mueve antes de aceptarla con el tic verde. Los tamaños que no llegan al
      mínimo de la habitación o no caben en el local salen apagados
