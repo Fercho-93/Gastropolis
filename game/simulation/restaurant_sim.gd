@@ -1033,6 +1033,12 @@ func room_cost(tipo: String, rect: Rect2i) -> float:
 
 ## Desglose de lo que costaría crear la habitación con estas opciones ({paredes, equipo,
 ## suelo}): la zona, el suelo a juego, el equipo básico y las paredes con su puerta.
+## ¿Se rodea esta habitación con paredes y puerta al construirla? Una barra de bar, por
+## ejemplo, es un espacio abierto (dato "paredes": false en habitaciones.json).
+func room_has_walls(tipo: String) -> bool:
+	return bool(layout.room_types.get(tipo, {}).get("paredes", true))
+
+
 func room_plan_cost(tipo: String, rect: Rect2i, options: Dictionary = {}) -> Dictionary:
 	var plan := { "zona": room_cost(tipo, rect), "suelo": 0.0, "equipo": 0.0, "paredes": 0.0 }
 	var def: Dictionary = layout.room_types.get(tipo, {})
@@ -1051,7 +1057,7 @@ func room_plan_cost(tipo: String, rect: Rect2i, options: Dictionary = {}) -> Dic
 					continue
 				seen[group] = true
 			plan["equipo"] += furniture_price(item["tipo"])
-	if options.get("paredes", false):
+	if options.get("paredes", false) and room_has_walls(tipo):
 		var ring := layout.ring_around(rect)
 		var count: int = ring["celdas"].size()
 		if count > 0:
@@ -1090,7 +1096,7 @@ func create_room(tipo: String, a: Vector2i, b: Vector2i, options: Dictionary = {
 		var left := _equip_room(room)
 		if left > 0:
 			notes.append("no cabe todo el equipo")
-	if options.get("paredes", false):
+	if options.get("paredes", false) and room_has_walls(tipo):
 		var walled := surround_rect(rect)
 		if walled != "":
 			notes.append("sin paredes: " + walled.to_lower())

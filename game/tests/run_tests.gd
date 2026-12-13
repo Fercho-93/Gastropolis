@@ -56,6 +56,7 @@ func _initialize() -> void:
 	test_local_expansion()
 	test_open_plan()
 	test_room_stamp()
+	test_open_rooms()
 	test_furniture_design()
 	test_debug_tools()
 	test_save_and_load()
@@ -2522,3 +2523,21 @@ func test_room_stamp() -> void:
 	var pantry := RoomStamp.place(layout, "almacen", 2, kitchen.get_center())
 	check(layout.room_problem("almacen", pantry) == "" and not pantry.intersects(kitchen), "tocando encima de la cocina, la despensa se encaja al lado: %s" % pantry)
 	check(Vector2(pantry.get_center()).distance_to(Vector2(kitchen.get_center())) <= 5.0, "y lo más cerca posible del dedo")
+
+
+## Habitaciones abiertas: la barra de bar no se rodea de paredes ni lleva puerta.
+func test_open_rooms() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 13 * 60, 3)
+	data.free()
+	var w := sim.layout.size.x
+	var all := { "paredes": true, "suelo": true }
+	check(not sim.room_has_walls("barra") and sim.room_has_walls("cocina"), "la barra es abierta; la cocina, no")
+	var bar_rect := Rect2i(Vector2i(1, 1), Vector2i(3, 2))
+	check(sim.room_plan_cost("barra", bar_rect, all)["paredes"] == 0.0, "la barra no cobra paredes")
+	var before := sim.layout.inner_walls.size()
+	check(sim.create_room("barra", bar_rect.position, bar_rect.end - Vector2i.ONE, all) == "", "se hace la barra")
+	check(sim.layout.inner_walls.size() == before, "la barra no levanta paredes ni puerta")
+	check(sim.create_room("cocina", Vector2i(w - 3, 0), Vector2i(w - 1, 2), all) == "", "se hace la cocina")
+	check(sim.layout.inner_walls.size() > before, "la cocina sí sale con sus paredes")

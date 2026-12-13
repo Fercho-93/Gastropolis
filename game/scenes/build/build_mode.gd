@@ -208,7 +208,8 @@ func _room_hint() -> String:
 	var def: Dictionary = sim.layout.room_types.get(room_type, {})
 	if room_size > 0:
 		return "%s %d×%d: toca el suelo para ponerla; arrástrala para moverla." % [def.get("nombre", ""), room_size, room_size]
-	return "%s: arrastra por el suelo para dibujarla. Salen el suelo y las paredes con su puerta." % def.get("nombre", "")
+	var extras := "Salen el suelo y las paredes con su puerta." if sim.room_has_walls(room_type) else "Es un espacio abierto: sin paredes."
+	return "%s: arrastra por el suelo para dibujarla. %s" % [def.get("nombre", ""), extras]
 
 
 ## Habitación de tamaño fijo: se encaja cerca de la casilla y queda como plano.
@@ -422,7 +423,7 @@ func _update_preview() -> void:
 		var def: Dictionary = sim.layout.room_types[room_type]
 		var problem := sim.layout.room_problem(room_type, rect)
 		var plan := sim.room_plan_cost(room_type, rect, _room_options())
-		if room_walls:
+		if room_walls and sim.room_has_walls(room_type):
 			_preview_ring.assign(sim.layout.ring_around(rect)["celdas"])
 		var total: float = 0.0 if sim.free_build else plan["total"]
 		if problem == "" and total > sim.finances.money:

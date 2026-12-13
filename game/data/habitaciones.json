@@ -80,6 +80,7 @@
 			"taburete"
 		],
 		"dentro_de": "una barra de bar",
+		"paredes": false,
 		"descripcion": "Los que esperan mesa se sientan en la barra a tomar algo: aguantan más y dejan dinero.",
 		"suelo": "madera_natural",
 		"creada": "creada"
