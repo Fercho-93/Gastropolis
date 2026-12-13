@@ -55,6 +55,7 @@ func _initialize() -> void:
 	test_room_tools()
 	test_local_expansion()
 	test_open_plan()
+	test_room_stamp()
 	test_furniture_design()
 	test_debug_tools()
 	test_save_and_load()
@@ -2495,3 +2496,29 @@ func test_save_library() -> void:
 	check(SaveLibrary.when_text(1000.0, 1000.0 + 3 * 3600) == "hace 3 h", "Hace horas")
 	lib.delete_all()
 	check(lib.list().is_empty(), "La biblioteca de prueba queda vacía")
+
+
+## Habitaciones de tamaño fijo: se encajan solas en el hueco libre más cercano al dedo.
+func test_room_stamp() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 13 * 60, 3)
+	data.free()
+	var layout := sim.layout
+	var w := layout.size.x
+	var h := layout.size.y
+	check(not RoomStamp.size_fits(layout, "comedor", 2), "un comedor de 2×2 no llega al mínimo")
+	check(RoomStamp.size_fits(layout, "almacen", 2), "una despensa de 2×2 sí")
+	check(not RoomStamp.size_fits(layout, "comedor", maxi(w, h) + 1), "un tamaño mayor que el local no se ofrece")
+	var mid := Vector2i(w / 2, h / 2)
+	var r3 := RoomStamp.centered(layout, 3, mid)
+	check(r3.size == Vector2i(3, 3) and r3.position == mid - Vector2i.ONE, "3×3 centrado en la casilla tocada: %s" % r3)
+	var corner := RoomStamp.centered(layout, 4, Vector2i(w + 5, h + 5))
+	check(corner.end == Vector2i(w, h), "si se toca fuera, se mete dentro del local: %s" % corner)
+	# Una cocina 3×3 en una esquina; al tocar encima, la despensa se encaja al lado.
+	var kitchen := RoomStamp.place(layout, "cocina", 3, Vector2i(w - 1, 0))
+	check(layout.room_problem("cocina", kitchen) == "", "la cocina 3×3 encaja en la esquina: %s" % kitchen)
+	check(sim.create_room("cocina", kitchen.position, kitchen.end - Vector2i.ONE) == "", "se construye la cocina de tamaño fijo")
+	var pantry := RoomStamp.place(layout, "almacen", 2, kitchen.get_center())
+	check(layout.room_problem("almacen", pantry) == "" and not pantry.intersects(kitchen), "tocando encima de la cocina, la despensa se encaja al lado: %s" % pantry)
+	check(Vector2(pantry.get_center()).distance_to(Vector2(kitchen.get_center())) <= 5.0, "y lo más cerca posible del dedo")

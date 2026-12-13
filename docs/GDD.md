@@ -262,6 +262,12 @@ Plan por pasos:
      puerta (cada cosa se puede apagar). "Equipar habitación" completa lo que falte en una ya
      hecha y **Deshacer** devuelve el local y el dinero a como estaban antes de cada reforma
      (hasta 25 pasos).
+   - ✅ **Habitaciones de tamaño fijo**: junto a «Libre» (dibujarla) hay botones **2×2 a
+     6×6**. Con un tamaño elegido, un toque pone la habitación entera y se **encaja sola** en
+     el hueco libre más cercano al dedo (sin salirse del local ni pisar otra habitación);
+     arrastrando se mueve antes de aceptarla con el tic verde. Los tamaños que no llegan al
+     mínimo de la habitación o no caben en el local salen apagados
+     (`simulation/room_stamp.gd`).
 
 4. ✅ **Decorar y Construir, dinámico y flexible** (estilo de los juegos de vida y
    construcción para móvil). La hoja de abajo se separa en **Decorar** (Mesas, Decoración,

@@ -46,6 +46,8 @@ var room_floor := true
 var drag_from := Vector2i(-999, -999)
 var drag_to := Vector2i(-999, -999)
 var dragging := false
+## Última casilla bajo el dedo al mover una habitación de tamaño fijo.
+var _last_drag_cell := Vector2i(-999, -999)
 var _preview_cells: Array[Vector2i] = []
 var _preview_ring: Array[Vector2i] = []
 var _preview_ok := false
@@ -68,6 +70,9 @@ var exp_dh := 0
 var _undo: Array[Dictionary] = []
 const MAX_UNDO := 25
 var room_type := ""
+## Tamaño fijo de la habitación (lado en casillas; 0 = libre, se dibuja a mano). Se recuerda
+## al cambiar de habitación.
+var room_size := 0
 var room_corner := Vector2i(-999, -999)
 ## Mueble del catálogo que se está colocando (nuevo o movido).
 var tipo := ""
@@ -175,9 +180,43 @@ func choose_room(tipo: String) -> void:
 	if tipo == "__equipar":
 		message = "Toca una habitación para equiparla con lo básico que le falte."
 	elif tipo != "":
-		var def: Dictionary = sim.layout.room_types[tipo]
-		message = "%s: arrastra por el suelo para dibujarla. Salen el suelo y las paredes con su puerta." % def["nombre"]
+		if room_size > 0 and not RoomStamp.size_fits(sim.layout, tipo, room_size):
+			room_size = 0
+		message = _room_hint()
 	_set_mode(Mode.HABITACION)
+
+
+## Elige el tamaño de la habitación (0 = libre). Si ya había un plano, se rehace con el
+## nuevo tamaño en el mismo sitio.
+func set_room_size(n: int) -> void:
+	room_size = n
+	if pending and n > 0:
+		var center := RestaurantLayout.rect_between(drag_from, drag_to).get_center()
+		_stamp_at(Vector2i(center), true)
+		return
+	pending = false
+	room_corner = Vector2i(-999, -999)
+	message = _room_hint()
+	_refresh()
+
+
+func _room_hint() -> String:
+	var def: Dictionary = sim.layout.room_types.get(room_type, {})
+	if room_size > 0:
+		return "%s %d×%d: toca el suelo para ponerla; arrástrala para moverla." % [def.get("nombre", ""), room_size, room_size]
+	return "%s: arrastra por el suelo para dibujarla. Salen el suelo y las paredes con su puerta." % def.get("nombre", "")
+
+
+## Habitación de tamaño fijo: se encaja cerca de la casilla y queda como plano.
+func _stamp_at(c: Vector2i, as_pending: bool) -> void:
+	var rect := RoomStamp.place(sim.layout, room_type, room_size, c)
+	if as_pending:
+		_set_pending(rect.position, rect.end - Vector2i.ONE)
+	else:
+		drag_from = rect.position
+		drag_to = rect.end - Vector2i.ONE
+		_update_preview()
+		_refresh()
 
 
 func choose_inner(tool: String) -> void:
@@ -253,18 +292,32 @@ func drag_begin(screen_pos: Vector2) -> void:
 		return
 	dragging = true
 	pending = false
-	drag_from = _cell_at(screen_pos)
-	drag_to = drag_from
 	room_corner = Vector2i(-999, -999)
 	inner_corner = Vector2i(-999, -999)
+	if _stamping():
+		_last_drag_cell = _cell_at(screen_pos)
+		_stamp_at(_last_drag_cell, false)
+		return
+	drag_from = _cell_at(screen_pos)
+	drag_to = drag_from
 	_update_preview()
 	_refresh()
+
+
+## ¿Se ponen habitaciones de tamaño fijo? (en vez de dibujarlas)
+func _stamping() -> bool:
+	return mode == Mode.HABITACION and room_size > 0 and room_type != "" and room_type != "__equipar"
 
 
 func drag_update(screen_pos: Vector2) -> void:
 	if not dragging:
 		return
 	var c := _cell_at(screen_pos)
+	if _stamping():
+		if c != _last_drag_cell:
+			_last_drag_cell = c
+			_stamp_at(c, false)
+		return
 	if c == drag_to:
 		return
 	drag_to = c
@@ -284,8 +337,11 @@ func drag_cancel() -> void:
 func drag_end(screen_pos: Vector2) -> void:
 	if not dragging:
 		return
-	drag_to = _cell_at(screen_pos)
 	dragging = false
+	if _stamping():
+		_set_pending(drag_from, drag_to)
+		return
+	drag_to = _cell_at(screen_pos)
 	_set_pending(drag_from, drag_to)
 
 
@@ -608,6 +664,9 @@ func _tap_room(screen_pos: Vector2) -> void:
 		if result2 == "":
 			_commit(snap2)
 		_refresh()
+		return
+	if room_size > 0:
+		_stamp_at(c, true)
 		return
 	if room_corner == Vector2i(-999, -999):
 		pending = false

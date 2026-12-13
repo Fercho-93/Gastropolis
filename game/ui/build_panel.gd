@@ -820,6 +820,8 @@ func _refresh() -> void:
 					text = "Arrastra para dibujar la habitación (o toca dos esquinas)."
 				else:
 					text = "Toca la habitación que quieras derribar."
+			if build.room_type != "" and build.room_type != "__equipar":
+				_room_sizes()
 			if build.pending:
 				_plan_buttons()
 				color = INK if build.plan_ok() else UiStyle.RED
@@ -896,6 +898,17 @@ static func _notes_text(table: RestaurantLayout.Table) -> String:
 	for n in table.ambience_notes.slice(0, 3):
 		parts.append("%s %+d" % [n[0], roundi(n[1])])
 	return "" if parts.is_empty() else " (" + ", ".join(parts) + ")"
+
+
+## Tamaño de la habitación: libre (dibujarla) o un cuadrado fijo que se encaja con un toque.
+## Los tamaños que no llegan al mínimo de la habitación o no caben en el local, apagados.
+func _room_sizes() -> void:
+	_choice("Libre", build.room_size == 0, build.set_room_size.bind(0))
+	for n in RoomStamp.SIZES:
+		var b := _button("%d×%d" % [n, n], BLUE if build.room_size == n else UiStyle.SOFT,
+				Color.WHITE if build.room_size == n else INK, build.set_room_size.bind(n))
+		b.custom_minimum_size = Vector2(96, 66)
+		b.disabled = not RoomStamp.size_fits(build.sim.layout, build.room_type, n)
 
 
 ## Aspa roja y tic verde del plano dibujado.
