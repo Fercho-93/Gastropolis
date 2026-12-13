@@ -10,7 +10,7 @@ El detalle de cada cambio está en los pull requests y en `docs/GDD.md`, apartad
   pull requests, etiquetas por área, tipo y prioridad, e hitos en GitHub.
 - Versiones de prueba: cada rama se publica en `…/Gastropolis/pruebas/<rama>/` tras pasar
   las pruebas, con su enlace en el pull request.
-- Intro con el logotipo, menú principal (Continuar, Nueva partida, Cargar partida) y varias
+- Menú principal animado, sin pantalla de presentación (Continuar, Nueva partida, Cargar partida) y varias
   partidas guardadas: autoguardado, inicios de día y guardados manuales, con menú ☰ dentro
   de la partida (#3).
 - Versión visible en una esquina y menú de pruebas (tiempo, dinero, clientes, sucesos y

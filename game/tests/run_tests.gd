@@ -2459,6 +2459,13 @@ func test_save_library() -> void:
 	check(lib.latest()["partida"] == "b" and lib.latest()["dia"] == 2, "«Continuar» coge el guardado más reciente")
 	check(lib.list().size() == 7, "Todos los guardados")
 
+	# Aviso de cambios: el menú principal se rehace al guardar o borrar.
+	var changes := [0]
+	lib.changed.connect(func(): changes[0] += 1)
+	var extra := lib.write("b", "Partida B", SaveLibrary.TYPE_MANUAL, at.call(2, 21))
+	lib.delete(extra)
+	check(changes[0] == 2, "La biblioteca avisa al guardar y al borrar (%d avisos)" % changes[0])
+
 	# Borrar: un guardado, una partida entera.
 	lib.delete(m1)
 	check(lib.list_game("a").size() == 5 and not FileAccess.file_exists(m1), "Se borra un guardado")

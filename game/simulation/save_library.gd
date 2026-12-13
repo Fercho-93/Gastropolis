@@ -9,6 +9,10 @@ extends RefCounted
 ## Cada archivo lleva primero sus datos de cabecera (nombre, día, dinero...) y luego la
 ## partida (SaveGame): para listar solo se lee la cabecera.
 
+## Cambió lo que hay guardado (se escribió o se borró algo). El menú principal lo escucha
+## para que «Continuar» y «Cargar partida» digan siempre la verdad.
+signal changed
+
 const ROOT := "user://partidas"
 const DAY_SLOTS_KEPT := 3
 const TYPE_AUTO := "auto"
@@ -61,6 +65,7 @@ func write(game_id: String, game_name: String, kind: String, state: Dictionary) 
 		return ""
 	if kind == TYPE_DAY:
 		_prune_days(game_id)
+	changed.emit()
 	return path
 
 
@@ -152,6 +157,7 @@ func delete(path: String) -> void:
 	var folder := path.get_base_dir()
 	if DirAccess.dir_exists_absolute(folder) and DirAccess.get_files_at(folder).is_empty():
 		DirAccess.remove_absolute(folder)
+	changed.emit()
 
 
 func delete_game(game_id: String) -> void:
@@ -159,6 +165,7 @@ func delete_game(game_id: String) -> void:
 	for file_name in DirAccess.get_files_at(folder):
 		DirAccess.remove_absolute(folder.path_join(file_name))
 	DirAccess.remove_absolute(folder)
+	changed.emit()
 
 
 func delete_all() -> void:

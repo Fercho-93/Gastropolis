@@ -645,9 +645,11 @@ Hito 1 en curso:
   - pestañas Plantas y Servicio (bancos de espera, estación de camareros, aparador,
     papelera);
   - en Decorar: muestras de color, alcance visible y mapa de ambiente por mesa.
-- ✅ Intro, menú principal y partidas guardadas ([#3](https://github.com/Fercho-93/Gastropolis/issues/3)):
-  - al abrir, intro con el logotipo de **Gastrópolis** (un toque la salta) y menú principal:
-    **Continuar** (el guardado más reciente, con restaurante, día, hora y dinero), **Nueva
+- ✅ Menú principal y partidas guardadas ([#3](https://github.com/Fercho-93/Gastropolis/issues/3)):
+  - al abrir, directamente el menú principal (sin pantalla de presentación): el logotipo de
+    **Gastrópolis** animado (la campana respira, ondas y un brillo en el título), luces que
+    flotan sobre la ciudad y botones de cristal que se hunden al tocarlos. **Continuar** (solo
+    si hay algún guardado: si se borran todos, desaparece al momento) (el guardado más reciente, con restaurante, día, hora y dinero), **Nueva
     partida** (elegir barrio y local) y **Cargar partida** (todas las partidas guardadas);
   - cada partida (restaurante) tiene sus guardados: **autoguardado** (uno, se sobrescribe:
     cada hora de juego, tras obras y compras, al salir de la app, al cargar otra y al volver

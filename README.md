@@ -39,7 +39,7 @@ En el móvil, gíralo en horizontal.
 2. En el gestor de proyectos: **Importar** → selecciona `game/project.godot`.
 3. Pulsa **F5** para jugar.
 
-Al abrir: intro y menú principal con **Continuar**, **Nueva partida** y **Cargar partida**.
+Al abrir: menú principal con **Continuar**, **Nueva partida** y **Cargar partida**.
 La partida se guarda sola (cada hora de juego, al empezar cada día y al salir); el botón ☰
 de arriba a la izquierda guarda a mano, carga otra partida o vuelve al menú. Al cargar se
 sigue donde se dejó, con la sala vacía. En una partida nueva se elige el barrio (universitario, acomodado, alternativo u oficinas): cada
