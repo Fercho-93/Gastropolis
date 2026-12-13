@@ -311,6 +311,17 @@ func drag_begin(screen_pos: Vector2) -> void:
 	_refresh()
 
 
+## ¿Este arrastre de un dedo es para la herramienta (dibujar o mover el plano)? Si no, mueve
+## la cámara. Con tamaño fijo, solo arrastrando el plano ya puesto; dibujando a mano (Libre)
+## o paredes, siempre (la cámara, con dos dedos).
+func wants_drag(screen_pos: Vector2) -> bool:
+	if not is_drag_tool():
+		return false
+	if _stamping():
+		return pending and _preview_cells.has(_cell_at(screen_pos))
+	return true
+
+
 ## ¿Se ponen habitaciones de tamaño fijo? (en vez de dibujarlas)
 func _stamping() -> bool:
 	return mode == Mode.HABITACION and room_size > 0 and room_type != "" and room_type != "__equipar"
@@ -581,16 +592,14 @@ func _in_ghost(c: Vector2i) -> bool:
 	return c in fp["solid"] or c in fp["seats"]
 
 
-## ¿Empieza aquí un arrastre de mueble? Sobre el levantado, o sobre uno del local.
+## ¿Empieza aquí un arrastre de mueble? Solo sobre el que está elegido (el fantasma): el
+## resto de arrastres con un dedo mueven la cámara, como en los juegos de móvil. Para mover
+## otro mueble, primero se toca (se elige) y luego se arrastra. Antes, cualquier mueble
+## bajo el dedo se cogía y en un local lleno no había por dónde mover la vista.
 func carry_hit(screen_pos: Vector2) -> bool:
-	if not active or mode in [Mode.PINTANDO, Mode.PARED, Mode.HABITACION, Mode.TABIQUE, Mode.AMPLIAR]:
+	if not active or mode != Mode.COLOCANDO:
 		return false
-	var c := _cell_at(screen_pos)
-	if mode == Mode.COLOCANDO and _in_ghost(c):
-		return true
-	if mode == Mode.COLOCANDO and (uid == -1 or _moved()):
-		return false
-	return not sim.layout.furniture_all_at(c).is_empty()
+	return _in_ghost(_cell_at(screen_pos))
 
 
 func carry_begin(screen_pos: Vector2) -> void:

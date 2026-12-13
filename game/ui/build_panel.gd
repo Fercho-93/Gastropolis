@@ -48,6 +48,9 @@ var _ambience_toggle: Button
 var _size_row: HBoxContainer
 ## Para encuadrar el local al entrar en el modo (y no cada vez que cambia algo).
 var _was_visible := false
+## Barra flotante de la pieza elegida: distancia a la pieza y altura mínima (bajo la cabecera).
+const FLOAT_GAP := 70.0
+const FLOAT_TOP := 200.0
 ## Alto del catálogo desplegado y plegado (lo que tapa de la pantalla).
 const SHEET_OPEN := 356.0
 const SHEET_FOLDED := 160.0
@@ -239,10 +242,15 @@ func _process(delta: float) -> void:
 		var p := build.camera.unproject_position(build.focus_point())
 		_float.reset_size()
 		var size := _float.get_combined_minimum_size()
-		var pos := p - Vector2(size.x / 2.0, size.y + 70.0)
+		var pos := p - Vector2(size.x / 2.0, size.y + FLOAT_GAP)
 		var bottom_limit := view.y - _bottom.size.y - (_actions.size.y + 30.0 if _actions.visible else 16.0) - size.y
 		pos.x = clampf(pos.x, 16.0, view.x - size.x - 16.0)
-		pos.y = clampf(pos.y, 200.0, maxf(200.0, bottom_limit))
+		# Si no cabe encima (bajo la cabecera), va debajo de la pieza: antes se quedaba pegada
+		# a la cabecera, justo encima de la pieza, y tapaba el sitio donde se apoya el dedo
+		# para arrastrarla.
+		if pos.y < FLOAT_TOP and p.y + FLOAT_GAP <= bottom_limit:
+			pos.y = p.y + FLOAT_GAP
+		pos.y = clampf(pos.y, FLOAT_TOP, maxf(FLOAT_TOP, bottom_limit))
 		_float.position = pos
 	for axis in _handles:
 		var h: WallHandle = _handles[axis]

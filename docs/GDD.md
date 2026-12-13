@@ -282,6 +282,11 @@ Plan por pasos:
      paredes y su puerta (no las que comparte con otra habitación) y se recupera la mitad
      (todo, si se compró en esta misma sesión de obras). El suelo se queda. Se puede deshacer
      (`simulation/room_demolition.gd`).
+   - ✅ **Un dedo mueve la vista también en Construir**, como en los juegos de móvil: un
+     arrastre solo coge la pieza que está elegida (el mueble levantado o el plano de una
+     habitación de tamaño fijo). Para mover otro mueble se toca primero y luego se arrastra.
+     En «Libre» un dedo dibuja la habitación y dos mueven la vista. La barra flotante de la
+     pieza (girar, quitar, aceptar) se pone debajo si no cabe encima, para no tapar la pieza.
    - ✅ **Ilustraciones de las habitaciones**: cada tarjeta de Construir → Habitaciones lleva
      un dibujo de la habitación (comedor con su mesa, cocina con fogones y campana, despensa
      con estanterías, baños, ropero, barra de bar y despacho) en vez del recuadro con el

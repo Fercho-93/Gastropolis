@@ -179,6 +179,10 @@ func _drag_to_draw(event: InputEvent) -> void:
 				_draw_finger = -1
 	elif event is InputEventScreenDrag and event.index == _draw_finger and _fingers.size() == 1:
 		if not _drawing and event.position.distance_to(_draw_start) >= camera.tap_slop():
+			if not build.wants_drag(_draw_start):
+				# Este arrastre es de la cámara (por ejemplo, con tamaño fijo y fuera del plano).
+				_draw_finger = -1
+				return
 			_drawing = true
 			build.drag_begin(_draw_start)
 		if _drawing:
