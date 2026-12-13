@@ -57,6 +57,7 @@ func _initialize() -> void:
 	test_open_plan()
 	test_room_stamp()
 	test_open_rooms()
+	test_room_demolition()
 	test_furniture_design()
 	test_debug_tools()
 	test_save_and_load()
@@ -1827,7 +1828,8 @@ func test_rooms() -> void:
 	check(sim.build_problem("inodoro", Vector2i(0, 4), 0) != "", "un inodoro fuera de unos baños no vale")
 	check(sim.build_problem("mesa_2", Vector2i(9, 8), 0) != "", "las mesas no van en el despacho")
 	# Derribar: solo si no tiene equipo.
-	check(sim.remove_room_at(Vector2i(9, 8)) != "", "no se derriba el despacho con el ordenador dentro")
+	var office_plan := RoomDemolition.plan(sim, Vector2i(9, 8))
+	check(office_plan["problema"] == "" and office_plan["muebles"].size() >= 1, "derribar el despacho vende su ordenador")
 	check(sim.remove_room_at(Vector2i(0, 4)) != "", "ni donde no hay habitación")
 	var rooms := _equipped_local(true, 7)
 	check(rooms.layout.rooms.size() == 6, "cocina, despensa, despacho, ropero, barra y baños (%d)" % rooms.layout.rooms.size())
@@ -2191,7 +2193,8 @@ func test_open_plan() -> void:
 	check(sim.buy_furniture("pase", Vector2i(w - 3, 2), 1) == "", "el pase en el borde, mirando al comedor")
 	check(sim.layout.pass_cell == Vector2i(w - 4, 2) and sim.layout.kitchen_works(), "los camareros recogen al otro lado del pase")
 	check(sim.layout.waiter_homes.all(func(c: Vector2i): return sim.layout.room_at(c).is_empty() and c != sim.layout.pass_cell), "los camareros esperan fuera de la cocina")
-	check(sim.remove_room_at(Vector2i(w - 2, 1)) != "", "no se derriba una cocina con su equipo dentro")
+	var kitchen_plan := RoomDemolition.plan(sim, Vector2i(w - 2, 1))
+	check(kitchen_plan["problema"] == "" and kitchen_plan["muebles"].size() == 2, "derribar la cocina vendería el fogón y el pase")
 	check(sim.layout.missing_essentials() == ["Despensa"], "ya solo falta la despensa")
 	check(sim.create_room("almacen", Vector2i(w - 3, 4), Vector2i(w - 1, 5), { "equipo": true }) == "", "se hace la despensa con su estantería")
 	check(sim.layout.zone_name_at(Vector2i(w - 2, 5)) == "Despensa", "y se llama Despensa")
@@ -2544,3 +2547,32 @@ func test_open_rooms() -> void:
 	check(sim.layout.inner_walls.size() == before, "la barra no levanta paredes ni puerta")
 	check(sim.create_room("cocina", Vector2i(w - 3, 0), Vector2i(w - 1, 2), all) == "", "se hace la cocina")
 	check(sim.layout.inner_walls.size() > before, "la cocina sí sale con sus paredes")
+
+
+## Derribar habitaciones: se vende su equipo, se tiran sus paredes y se recupera la mitad.
+func test_room_demolition() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 13 * 60, 3)
+	data.free()
+	var w := sim.layout.size.x
+	var all := { "paredes": true, "suelo": true, "equipo": true }
+	var walls_before := sim.layout.inner_walls.size()
+	check(sim.create_room("aseos", Vector2i(w - 3, 0), Vector2i(w - 1, 1), all) == "", "se hacen unos baños equipados y con paredes")
+	var toilets := sim.layout.room_at(Vector2i(w - 2, 0))
+	var equipment := sim.layout.furniture_in(toilets).size()
+	check(equipment >= 2 and sim.layout.inner_walls.size() > walls_before, "con inodoro, lavabo y paredes")
+	check(sim.create_room("almacen", Vector2i(w - 3, 3), Vector2i(w - 1, 4), all) == "", "y una despensa justo debajo")
+	var shared := sim.layout.inner_walls.size()
+	var plan := RoomDemolition.plan(sim, Vector2i(w - 2, 0))
+	check(plan["problema"] == "" and plan["muebles"].size() == equipment, "el plan vende todo el equipo de los baños")
+	check(not (plan["paredes"] as Array).is_empty() and float(plan["devuelve"]) > 0.0, "y tira sus paredes, recuperando dinero")
+	check((plan["paredes"] as Array).all(func(c: Vector2i): return c.y < 3), "la pared que también es de la despensa no se toca")
+	var money := sim.finances.money
+	check(sim.remove_room_at(Vector2i(w - 2, 0)) == "", "se derriban los baños")
+	check(sim.layout.room_at(Vector2i(w - 2, 0)).is_empty(), "la habitación ya no está")
+	check(sim.layout.furniture_in({ "rect": Rect2i(Vector2i(w - 3, 0), Vector2i(3, 2)) }).is_empty(), "ni su equipo")
+	check(sim.layout.inner_walls.size() == shared - (plan["paredes"] as Array).size(), "ni sus paredes")
+	check(is_equal_approx(sim.finances.money, money + float(plan["devuelve"])), "se recupera lo anunciado (%d €)" % int(plan["devuelve"]))
+	check(not sim.layout.room_at(Vector2i(w - 2, 4)).is_empty(), "la despensa sigue en pie")
+	check(RoomDemolition.plan(sim, Vector2i(0, 0))["problema"] != "", "donde no hay habitación no se derriba nada")

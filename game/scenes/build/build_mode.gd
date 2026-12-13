@@ -77,6 +77,8 @@ var room_type := ""
 ## Tamaño fijo de la habitación (lado en casillas; 0 = libre, se dibuja a mano). Se recuerda
 ## al cambiar de habitación.
 var room_size := 0
+## Habitación marcada para derribar (RoomDemolition.plan), a la espera del tic verde.
+var _demolition := {}
 var room_corner := Vector2i(-999, -999)
 ## Mueble del catálogo que se está colocando (nuevo o movido).
 var tipo := ""
@@ -364,12 +366,15 @@ func _set_pending(a: Vector2i, b: Vector2i) -> void:
 func accept_plan() -> void:
 	if not pending:
 		return
-	_update_preview()
+	if not (mode == Mode.HABITACION and room_type == ""):
+		_update_preview()
 	if not _preview_ok:
 		_refresh()
 		return
 	pending = false
-	if mode == Mode.HABITACION:
+	if mode == Mode.HABITACION and room_type == "":
+		_demolish()
+	elif mode == Mode.HABITACION:
 		_make_room(drag_from, drag_to)
 	else:
 		_make_wall(drag_from, drag_to)
@@ -650,17 +655,55 @@ func _tap_inner(screen_pos: Vector2) -> void:
 	_refresh()
 
 
+## Derribar: el primer toque marca en rojo la habitación y sus paredes y dice qué pasará
+## (muebles que se venden, lo que se recupera); el tic verde la derriba.
+func _plan_demolition(c: Vector2i) -> void:
+	var p := RoomDemolition.plan(sim, c)
+	_demolition = p
+	_preview_cells.clear()
+	_preview_ring.clear()
+	if p["problema"] != "":
+		pending = false
+		message = p["problema"]
+		_refresh()
+		return
+	var rect: Rect2i = p["habitacion"]["rect"]
+	for x in range(rect.position.x, rect.end.x):
+		for y in range(rect.position.y, rect.end.y):
+			_preview_cells.append(Vector2i(x, y))
+	_preview_ring.assign(p["paredes"])
+	_preview_ok = true
+	pending = true
+	var def: Dictionary = sim.layout.room_types.get(p["habitacion"]["tipo"], {})
+	var parts: Array[String] = []
+	var n: int = (p["muebles"] as Array).size()
+	if n > 0:
+		parts.append("se venden %d mueble%s" % [n, "" if n == 1 else "s"])
+	if not (p["paredes"] as Array).is_empty():
+		parts.append("se tiran sus paredes")
+	var what := (", ".join(parts).capitalize().substr(0, 1) + ", ".join(parts).substr(1) + " · ") if not parts.is_empty() else ""
+	message = "¿Derribar %s? %s%s" % [String(def.get("nombre", "la habitación")).to_lower(), what,
+			"+%d €" % int(p["devuelve"]) if float(p["devuelve"]) > 0.0 else "no se recupera nada"]
+	_refresh()
+
+
+func _demolish() -> void:
+	var snap := _checkpoint()
+	var result := sim.remove_room_at(_demolition["habitacion"]["rect"].position)
+	if result == "":
+		_commit(snap)
+		message = "Derribada. Puedes deshacerlo con «Deshacer»."
+	else:
+		message = result
+	_demolition = {}
+
+
 ## Dibujar una habitación: un toque marca una esquina y el siguiente la esquina opuesta.
 func _tap_room(screen_pos: Vector2) -> void:
 	var ground := camera.screen_to_ground(screen_pos)
 	var c := Vector2i(roundi(ground.x), roundi(ground.z))
 	if room_type == "":
-		var snap := _checkpoint()
-		var result := sim.remove_room_at(c)
-		message = "Habitación derribada." if result == "" else result
-		if result == "":
-			_commit(snap)
-		_refresh()
+		_plan_demolition(c)
 		return
 	if room_type == "__equipar":
 		var snap2 := _checkpoint()
@@ -962,10 +1005,11 @@ func _refresh() -> void:
 		_draw_footprint(OK_COLOR if problem == "" else BAD_COLOR)
 	elif mode == Mode.TABIQUE or mode == Mode.HABITACION:
 		if dragging or pending:
+			var tearing := mode == Mode.HABITACION and room_type == ""
 			for c in _preview_cells:
-				_tiles.add_child(_tile(c, OK_COLOR if _preview_ok else BAD_COLOR, 0.02))
+				_tiles.add_child(_tile(c, BAD_COLOR if tearing or not _preview_ok else OK_COLOR, 0.02))
 			for c in _preview_ring:
-				_tiles.add_child(_tile(c, Color(0.45, 0.65, 0.95, 0.5), 0.02))
+				_tiles.add_child(_tile(c, BAD_COLOR if tearing else Color(0.45, 0.65, 0.95, 0.5), 0.05 if tearing else 0.02))
 		elif mode == Mode.TABIQUE and inner_corner != Vector2i(-999, -999):
 			_tiles.add_child(_tile(inner_corner, PICK_COLOR, 0.02))
 		elif mode == Mode.HABITACION and room_corner != Vector2i(-999, -999):

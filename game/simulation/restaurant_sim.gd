@@ -1138,17 +1138,12 @@ func equip_room_at(cell: Vector2i) -> String:
 
 
 ## Derriba la habitación que contiene esta casilla. "" si se hizo, o el motivo.
+## Derriba la habitación de esta casilla con su equipo y sus paredes (RoomDemolition).
 func remove_room_at(cell: Vector2i) -> String:
-	var room := layout.room_at(cell)
-	if room.is_empty():
-		return "Ahí no hay ninguna habitación"
-	var problem := layout.room_removal_problem(room)
-	if problem != "":
-		return problem
-	layout.remove_room(room["id"])
-	finishes_changed.emit()
-	_after_layout_change()
-	return ""
+	var result := RoomDemolition.apply(self, RoomDemolition.plan(self, cell))
+	if result == "":
+		_after_layout_change()
+	return result
 
 
 ## Precio de cada casilla de pared y de puerta.

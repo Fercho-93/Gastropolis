@@ -275,6 +275,13 @@ Plan por pasos:
      **despensa**, los **baños** y el **despacho** salen cerrados, con paredes y puerta. Cada
      habitación lo dice en `habitaciones.json` (`"paredes": false` = abierta); con
      Tabiques → «Rodear con paredes» se puede cerrar a mano cualquier zona.
+   - ✅ **Derribar habitaciones como en los Sims**: al tocar una habitación con «Derribar» se
+     marca en rojo con sus paredes y se dice qué pasará («¿Derribar baños? Se venden 3
+     muebles, se tiran sus paredes · +685 €»); con el tic verde se derriba. Se vende su
+     equipo (lo que es de esa habitación; mesas, plantas y decoración se quedan), se tiran sus
+     paredes y su puerta (no las que comparte con otra habitación) y se recupera la mitad
+     (todo, si se compró en esta misma sesión de obras). El suelo se queda. Se puede deshacer
+     (`simulation/room_demolition.gd`).
    - ✅ **Ilustraciones de las habitaciones**: cada tarjeta de Construir → Habitaciones lleva
      un dibujo de la habitación (comedor con su mesa, cocina con fogones y campana, despensa
      con estanterías, baños, ropero, barra de bar y despacho) en vez del recuadro con el

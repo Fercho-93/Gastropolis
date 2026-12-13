@@ -1172,16 +1172,7 @@ func add_room(tipo: String, rect: Rect2i) -> int:
 	return id
 
 
-## Por qué no se puede derribar la habitación ("" si se puede): antes hay que retirar su equipo.
-func room_removal_problem(room: Dictionary) -> String:
-	var needed := 0
-	for f in furniture_in(room):
-		var def: Dictionary = catalog.get(f["tipo"], {})
-		if def.get("solo_en", "") == room["tipo"] or (room["tipo"] == "cocina" and def.get("zona", "") == "Cocina"):
-			needed += 1
-	return "" if needed == 0 else "Antes retira lo que hay dentro (%d mueble%s de la habitación)" % [needed, "" if needed == 1 else "s"]
-
-
+## Quita la zona de la habitación (su equipo y sus paredes los gestiona RoomDemolition).
 func remove_room(id: int) -> void:
 	rooms = rooms.filter(func(r: Dictionary): return r["id"] != id)
 	_rebuild()
