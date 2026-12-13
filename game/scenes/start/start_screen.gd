@@ -281,7 +281,7 @@ func _ready() -> void:
 	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin.add_child(column)
 
-	var brand := UiStyle.label("GASTROPOLIS", 26, UiStyle.BLUE_DARK, 900)
+	var brand := UiStyle.label("GASTRÓPOLIS", 26, UiStyle.BLUE_DARK, 900)
 	brand.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	brand.add_theme_constant_override("outline_size", 0)
 	column.add_child(brand)
@@ -312,6 +312,9 @@ func _ready() -> void:
 		i += 1
 
 	_build_footer()
+	var back := UiStyle.button("Menú", "blanco", func(): get_tree().change_scene_to_file(Game.MENU_SCENE), Vector2(0, 58), 22, "chevron_left")
+	back.position = Vector2(28, 24)
+	add_child(back)
 	resized.connect(_on_resized)
 	_on_resized()
 	_select(0)
@@ -377,8 +380,9 @@ func _select(i: int) -> void:
 
 
 func _confirm() -> void:
-	if _selected >= 0:
-		Game.choose_barrio(_ids[_selected])
+	if _selected < 0:
+		return
+	Game.choose_barrio(_ids[_selected])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -390,6 +394,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down"):
 		_select((maxi(_selected, 0) + 1) % n)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_cancel"):
+		get_tree().change_scene_to_file(Game.MENU_SCENE)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept") and _selected >= 0:
 		_confirm()

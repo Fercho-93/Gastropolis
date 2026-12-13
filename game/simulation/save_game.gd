@@ -1,0 +1,218 @@
+class_name SaveGame
+extends RefCounted
+## Guardar y cargar la partida. Lógica pura: pasa una simulación a un diccionario de datos
+## (y al revés) sin tocar archivos ni pantalla; Game se encarga de escribirlo en el móvil.
+##
+## Se guarda todo lo que dura: el local con lo construido, el dinero y el historial, el
+## personal, la carta y la despensa, el horario, los permisos, los vecinos con su memoria y
+## la fecha y hora. No se guarda lo que está pasando en ese momento (clientes en la sala,
+## platos en marcha, tareas a medias): al cargar, el restaurante sigue a la misma hora con la
+## sala vacía y cada uno en su puesto.
+
+## Sube si cambia el formato, para poder adaptar (o rechazar) partidas antiguas.
+const VERSION := 1
+
+
+## La partida en un diccionario guardable (solo tipos básicos de Godot).
+static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
+	var layout := sim.layout
+	var dirty_tables: Array[int] = []
+	for t in layout.tables:
+		if t.dirty:
+			dirty_tables.append(t.uid)
+	var staff: Array[Dictionary] = []
+	for s in sim.staff:
+		staff.append({ "id": s.id, "nombre": s.nombre, "puesto": s.puesto, "rol": s.rol, "velocidad": s.velocidad,
+				"trato": s.trato, "habilidad": s.habilidad, "salario_dia": s.salario_dia, "moral": s.moral })
+	var neighbors: Array[Dictionary] = []
+	if sim.population != null:
+		for n in sim.population.neighbors:
+			var trait_ids: Array[String] = []
+			for t in n.traits:
+				trait_ids.append(t["id"])
+			neighbors.append({ "id": n.id, "nombre": n.nombre, "perfil": n.profile["id"], "rasgos": trait_ids,
+					"presupuesto": n.budget, "favoritos": n.favorites.duplicate(), "opinion": n.opinion,
+					"visitas": n.visits, "ultima_satisfaccion": n.last_satisfaction,
+					"ultima_visita": n.last_visit_day, "recuerdos": n.memories.duplicate() })
+	return {
+		"version": VERSION,
+		"barrio": sim.barrio.get("id", ""),
+		"local": sim.property_local.get("id", ""),
+		"reloj": clock_minutes,
+		"minutos": sim.minutes,
+		"azar": sim.rng.state,
+		"plano": {
+			"tamano": layout.size,
+			"habitaciones": layout.rooms.duplicate(true),
+			"tabiques": layout.inner_walls.duplicate(),
+			"muebles": layout.furniture.duplicate(true),
+			"suelos": layout.floors.duplicate(),
+			"paredes": layout.walls.duplicate(true),
+			"siguiente_mueble": layout._next_uid,
+			"siguiente_habitacion": layout._next_room_id,
+			"mesas_sucias": dirty_tables,
+		},
+		"caja": { "dinero": sim.finances.money, "ingresos": sim.finances.income.duplicate(),
+				"gastos": sim.finances.expenses.duplicate() },
+		"historial": sim.history.duplicate(true),
+		"costes_fijos": sim.fixed_costs.duplicate(),
+		"local_comprado": sim.property_local.duplicate(true),
+		"reputacion": sim.reputation,
+		"carta": sim.menu.duplicate(),
+		"existencias": sim.inventory.stock.duplicate(),
+		"stock_objetivo": sim.stock_targets.duplicate(),
+		"raciones": sim.portions,
+		"pedido_automatico": sim.automatic_orders,
+		"pedido_hecho": sim.order_placed,
+		"horario": sim.schedule.days.duplicate(true),
+		"licencia": sim.license.duplicate(true),
+		"normativa": { "quejas_ruido": sim.noise_strikes, "ultima_queja": sim._last_noise_day,
+				"ruido": sim._noise, "avisos_inspeccion": sim._inspection_warnings.duplicate(),
+				"inspeccion": sim._inspection_minute },
+		"suciedad": { "barra": sim.bar_dirty, "banos": sim.wc_dirt.duplicate(), "manchas": sim.stains.keys() },
+		"personal": staff,
+		"siguiente_empleado": sim._next_staff_id,
+		"candidatos": sim.candidates.duplicate(true),
+		"gestor": { "energia": sim.manager.energy, "cubre": sim.manager.covering, "trato": sim.manager.trato,
+				"habilidad": sim.manager.habilidad, "velocidad": sim.manager.velocidad },
+		"vecinos": neighbors,
+		"hoy": sim.day_stats.duplicate(true),
+		"siguiente_grupo": sim._next_group_id,
+	}
+
+
+## Rehace la simulación guardada. data: lo que da GameData.sim_data(barrio, local) para esa
+## partida (catálogos, recetas, barrio...); state: lo que devolvió serialize().
+static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
+	var sim := RestaurantSim.new(data, float(state["minutos"]))
+	sim.rng.state = int(state["azar"])
+
+	# El local: si se amplió, el plano base es más grande; luego, todo lo construido.
+	var plan: Dictionary = state["plano"]
+	var size: Vector2i = plan["tamano"]
+	if sim.layout.open_plan and size != sim.layout.size:
+		var old := sim.layout
+		var finishes := { "suelos": old.floor_catalog, "paredes": old.wall_catalog,
+				"habitaciones": old.room_types, "colecciones": old.collections }
+		sim.layout = RestaurantLayout.new(LocalFactory.build(size.x - LocalFactory.BACK_WIDTH, size.y), old.catalog, finishes)
+	var layout := sim.layout
+	layout.rooms.assign(plan["habitaciones"].duplicate(true))
+	layout.inner_walls = plan["tabiques"].duplicate()
+	layout.furniture.assign(plan["muebles"].duplicate(true))
+	layout.floors = plan["suelos"].duplicate()
+	layout.walls = plan["paredes"].duplicate(true)
+	layout._next_uid = int(plan["siguiente_mueble"])
+	layout._next_room_id = int(plan["siguiente_habitacion"])
+	layout._rebuild()
+	for t in layout.tables:
+		t.dirty = t.uid in plan["mesas_sucias"]
+
+	var cash: Dictionary = state["caja"]
+	sim.finances.money = float(cash["dinero"])
+	sim.finances.income = cash["ingresos"].duplicate()
+	sim.finances.expenses = cash["gastos"].duplicate()
+	sim.history.assign(state["historial"].duplicate(true))
+	sim.fixed_costs = state["costes_fijos"].duplicate()
+	sim.property_local = state["local_comprado"].duplicate(true)
+	sim.reputation = float(state["reputacion"])
+	sim.menu = state["carta"].duplicate()
+	sim.inventory.stock = state["existencias"].duplicate()
+	sim.stock_targets = state["stock_objetivo"].duplicate()
+	sim.portions = int(state["raciones"])
+	sim.automatic_orders = bool(state["pedido_automatico"])
+	sim.order_placed = bool(state["pedido_hecho"])
+	sim.schedule.days.assign(state["horario"].duplicate(true))
+	sim._apply_today_schedule()
+	sim.license = state["licencia"].duplicate(true)
+
+	var rules: Dictionary = state["normativa"]
+	sim.noise_strikes = int(rules["quejas_ruido"])
+	sim._last_noise_day = int(rules["ultima_queja"])
+	sim._noise = float(rules["ruido"])
+	sim._inspection_warnings = rules["avisos_inspeccion"].duplicate()
+	sim._inspection_minute = float(rules["inspeccion"])
+
+	var dirt: Dictionary = state["suciedad"]
+	sim.bar_dirty = int(dirt["barra"])
+	sim.wc_dirt = dirt["banos"].duplicate()
+	sim.stains.clear()
+	for cell in dirt["manchas"]:
+		sim.stains[cell] = null
+
+	sim.staff.clear()
+	for d in state["personal"]:
+		var s := StaffMember.new(d, int(d["id"]), layout.waiter_homes[0])
+		s.moral = float(d["moral"])
+		sim.staff.append(s)
+	sim._next_staff_id = int(state["siguiente_empleado"])
+	sim.candidates.assign(state["candidatos"].duplicate(true))
+	sim.assign_homes(true)
+
+	var boss: Dictionary = state["gestor"]
+	sim.manager = Manager.new(layout.manager_home)
+	sim.manager.energy = float(boss["energia"])
+	sim.manager.covering = String(boss["cubre"])
+	sim.manager.trato = float(boss["trato"])
+	sim.manager.habilidad = float(boss["habilidad"])
+	sim.manager.velocidad = float(boss["velocidad"])
+
+	if sim.population != null:
+		var profiles := sim.population.profiles
+		var traits := sim.population.traits
+		sim.population.neighbors.clear()
+		for d in state["vecinos"]:
+			var n := Neighbor.new()
+			n.id = int(d["id"])
+			n.nombre = d["nombre"]
+			n.profile = profiles.get(d["perfil"], {})
+			for trait_id in d["rasgos"]:
+				if traits.has(trait_id):
+					n.traits.append(traits[trait_id])
+			n.budget = float(d["presupuesto"])
+			n.favorites.assign(d["favoritos"])
+			n.opinion = float(d["opinion"])
+			n.visits = int(d["visitas"])
+			n.last_satisfaction = float(d["ultima_satisfaccion"])
+			n.last_visit_day = int(d["ultima_visita"])
+			n.memories.assign(d["recuerdos"])
+			sim.population.neighbors.append(n)
+
+	sim.day_stats = state["hoy"].duplicate(true)
+	sim._next_group_id = int(state["siguiente_grupo"])
+	if sim.competition != null:
+		sim._update_market(true)
+	return sim
+
+
+## La partida en bytes para el archivo, y al revés ({} si no es una partida que se pueda
+## cargar). Formato binario de Godot: guarda los números exactos (el de texto redondea
+## decimales y la partida cargada no sería idéntica).
+static func to_bytes(state: Dictionary) -> PackedByteArray:
+	return var_to_bytes(state)
+
+
+static func from_bytes(bytes: PackedByteArray) -> Dictionary:
+	if bytes.size() < 8:
+		return {}
+	var parsed = bytes_to_var(bytes)
+	if not parsed is Dictionary or not parsed.has("version") or int(parsed["version"]) > VERSION:
+		return {}
+	return parsed
+
+
+## Lo que enseña el botón «Continuar» de la portada: {dia, hora, dinero}.
+## Nombre de la partida para la lista de guardados: el local y el barrio
+## («Local pequeño · Barrio alternativo»).
+static func game_name(sim: RestaurantSim) -> String:
+	var local_name: String = sim.property_local.get("nombre", "Restaurante")
+	return "%s · %s" % [local_name, sim.barrio.get("nombre", "")]
+
+
+static func summary(state: Dictionary) -> Dictionary:
+	var minutes := float(state.get("reloj", 0.0))
+	return {
+		"dia": int(minutes) / RestaurantSim.MINUTES_PER_DAY + 1,
+		"hora": "%02d:%02d" % [(int(minutes) % RestaurantSim.MINUTES_PER_DAY) / 60, int(minutes) % 60],
+		"dinero": float(state.get("caja", {}).get("dinero", 0.0)),
+		"barrio": String(state.get("barrio", "")),
+	}

@@ -2229,7 +2229,9 @@ func start_task(w, task: Dictionary) -> void:
 				bar_cleaner = w
 			task["fase"] = "ir_barra"
 			var posts := layout.bar_posts()
-			w.mover.go_to(layout, w.home if posts.has(w.home) or posts.is_empty() else posts[0])
+			# El gestor (cuando cubre la barra) no tiene puesto propio: va al primero de la barra.
+			var home: Vector2i = w.home if w is StaffMember else layout.manager_home
+			w.mover.go_to(layout, home if posts.has(home) or posts.is_empty() else posts[0])
 
 
 func _progress_waiter_task(w, dt: float) -> void:

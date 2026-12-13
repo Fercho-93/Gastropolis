@@ -46,6 +46,9 @@ var _office_badge: Label
 ## Sección del ordenador que se abrirá cuando el gestor llegue a él.
 var _pending_module := ""
 var _badge_left := 0.0
+## Menú de la partida (guardar, cargar, salir) y su botón ☰.
+var game_menu: GameMenu
+var _menu_button: Button
 
 
 func _ready() -> void:
@@ -68,6 +71,9 @@ func _ready() -> void:
 	build_panel.visible = false
 	add_child(build_panel)
 	move_child(build_panel, top_bar.get_index())
+	game_menu = GameMenu.new()
+	add_child(game_menu)
+	move_child(game_menu, rotate_hint.get_index())
 	rotate_hint.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.CREAM, 0, 0))
 	rotate_hint.get_node("Label").add_theme_color_override("font_color", UiStyle.NAVY)
 
@@ -75,6 +81,12 @@ func _ready() -> void:
 ## Fila de arriba: fecha, velocidades, dinero, reputación y energía en píldoras.
 func _build_top_row() -> void:
 	var row: HBoxContainer = %Row
+	_menu_button = UiStyle.button("", "blanco", func(): game_menu.open(), Vector2(76, 76), 30, "menu")
+	_menu_button.add_theme_constant_override("icon_max_width", 38)
+	_menu_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_menu_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_menu_button)
+	row.move_child(_menu_button, 0)
 	_pillify(time_label, "calendar", UiStyle.BLUE)
 	var icons := { 0: "pause", 1: "play", 2: "ff", 4: "fff" }
 	for speed in speed_buttons:
@@ -254,6 +266,7 @@ func _on_build_changed() -> void:
 	build_button.disabled = building
 	for s in speed_buttons:
 		speed_buttons[s].disabled = building
+	_menu_button.disabled = building
 	if building:
 		show_info("Modo construcción · el tiempo está parado")
 	else:
@@ -319,7 +332,7 @@ func follow_manager() -> void:
 
 ## ¿Hay interfaz bajo ese punto de la pantalla? (para no mover al gestor al tocar botones)
 func blocks_point(screen_pos: Vector2) -> bool:
-	if computer.visible or day_report.is_visible_in_tree() or rotate_hint.visible:
+	if computer.visible or day_report.is_visible_in_tree() or rotate_hint.visible or game_menu.visible:
 		return true
 	if dialogue.visible and dialogue.get_global_rect().has_point(screen_pos):
 		return true
@@ -376,7 +389,12 @@ func _dishes_cooking() -> int:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_pressed() and event.keycode == KEY_SPACE and not build_panel.visible:
+	if event.is_pressed() and event.keycode == KEY_ESCAPE and not build_panel.visible and not computer.visible:
+		if game_menu.visible:
+			game_menu.close()
+		else:
+			game_menu.open()
+	if event.is_pressed() and event.keycode == KEY_SPACE and not build_panel.visible and not game_menu.visible:
 		Game.clock.toggle_pause()
 
 

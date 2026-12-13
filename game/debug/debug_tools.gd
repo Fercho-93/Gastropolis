@@ -136,6 +136,13 @@ func _build_panel() -> void:
 	_add(row, "Cumpleaños", func(): DebugActions.spawn_group(Game.sim, 4, "cumple"), "Llega un cumpleaños")
 	_add(row, "Inspección", func(): DebugActions.inspect_now(Game.sim), "Ha pasado un inspector")
 
+	row = _section(body, "Partidas guardadas")
+	_add(row, "Autoguardar ahora", func(): Game.save_game(), "Autoguardado hecho")
+	_add(row, "Guardado manual", func(): Game.save_manual(), "Guardado manual hecho")
+	_add(row, "Cargar la última", func(): _reload(), "", false)
+	_add(row, "Menú principal", func(): _to_menu(), "")
+	_add(row, "Borrar todas", func(): Game.delete_saved_game(), "Partidas guardadas borradas (la de ahora sigue)", false)
+
 	row = _section(body, "Situaciones preparadas (empiezan partida nueva)")
 	_add(row, "Restaurante montado", func(): _scenario("montado"), "", false)
 	_add(row, "Local vacío", func(): _scenario("vacio"), "", false)
@@ -164,6 +171,20 @@ func _add(parent: Control, text: String, action: Callable, done: String, needs_g
 	parent.add_child(b)
 	if needs_game:
 		_needs_game.append(b)
+
+
+## Vuelve a la partida guardada, como al abrir la app y pulsar «Continuar».
+func _reload() -> void:
+	if not Game.has_saved_game():
+		_status.text = "No hay partida guardada"
+		return
+	_toggle_panel()
+	Game.load_saved_game()
+
+
+func _to_menu() -> void:
+	_toggle_panel()
+	Game.quit_to_menu()
 
 
 func _scenario(scenario: String) -> void:

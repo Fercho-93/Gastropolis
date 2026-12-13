@@ -10,7 +10,7 @@ BODY="$MARK
 
 Tarda un minuto en estar disponible tras cada subida. En el juego, la esquina de abajo a la izquierda dice qué versión estás viendo (debe incluir \`$SHORT\`), y el botón **Pruebas** del borde izquierdo abre el menú de pruebas.
 
-Si tienes instalada la app **Gastropolis Prueba** (pantalla completa), abre siempre la última prueba subida: esta, mientras no se suba otra rama.
+Si tienes instalada la app **Gastrópolis Prueba** (pantalla completa), abre siempre la última prueba subida: esta, mientras no se suba otra rama.
 Todas las versiones de prueba: [lista](${URL%/*/}/)"
 
 PRS=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[].number')

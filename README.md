@@ -25,8 +25,8 @@ desde el icono (en horizontal, sin barras). En Android, Chrome: menú **⋮ → 
 
 | App | Dirección para instalarla | Qué abre |
 |---|---|---|
-| **Gastropolis** | https://fercho-93.github.io/Gastropolis/ | la versión estable |
-| **Gastropolis Prueba** | https://fercho-93.github.io/Gastropolis/pruebas/ultima/ | la última versión de prueba subida, sea de la rama que sea |
+| **Gastrópolis** | https://fercho-93.github.io/Gastropolis/ | la versión estable |
+| **Gastrópolis Prueba** | https://fercho-93.github.io/Gastropolis/pruebas/ultima/ | la última versión de prueba subida, sea de la rama que sea |
 
 Las dos se actualizan solas: al abrirlas cargan la versión más reciente (la esquina de
 abajo a la izquierda dice cuál es). Si alguna vez se queda en una versión antigua, ciérrala
@@ -39,7 +39,10 @@ En el móvil, gíralo en horizontal.
 2. En el gestor de proyectos: **Importar** → selecciona `game/project.godot`.
 3. Pulsa **F5** para jugar.
 
-Al empezar se elige el barrio (universitario, acomodado, alternativo u oficinas): cada
+Al abrir: menú principal con **Continuar**, **Nueva partida** y **Cargar partida**.
+La partida se guarda sola (cada hora de juego, al empezar cada día y al salir); el botón ☰
+de arriba a la izquierda guarda a mano, carga otra partida o vuelve al menú. Al cargar se
+sigue donde se dejó, con la sala vacía. En una partida nueva se elige el barrio (universitario, acomodado, alternativo u oficinas): cada
 uno tiene su gente, sus precios, su alquiler y sus horas fuertes.
 
 Botón **Construir** (arriba): con el tiempo parado se compran, colocan, giran, mueven y

@@ -3,7 +3,8 @@
 #   exportar.sh <carpeta del repo> <carpeta de salida> <canal: estable|prueba> <rama> <commit>
 # Antes de exportar escribe en game/build_info.gd qué versión es (se ve en una esquina del
 # juego). Las dos se pueden instalar como app (pantalla completa en el móvil); la de prueba
-# se llama «Gastropolis Prueba» para que su app y su caché no se mezclen con las estables.
+# se llama «Gastrópolis Prueba» y guarda sus partidas en otra carpeta, para que su app, su
+# caché y sus partidas no se mezclen con las estables.
 set -euo pipefail
 SRC=$1 OUT=$2 CHANNEL=$3 BRANCH=$4 SHA=$5
 GODOT=${GODOT:-godot}
@@ -23,7 +24,10 @@ fi
 if [ "$CHANNEL" != "estable" ]; then
   # Godot usa los 16 primeros caracteres del nombre para la caché de la app: deben ser
   # distintos de los de la estable.
-  sed -i 's/^config\/name=.*/config\/name="Gastropolis Prueba"/' "$GAME/project.godot"
+  sed -i \
+    -e 's/^config\/name=.*/config\/name="Gastrópolis Prueba"/' \
+    -e 's/^config\/custom_user_dir_name=.*/config\/custom_user_dir_name="gastropolis_prueba"/' \
+    "$GAME/project.godot"
 fi
 
 "$GODOT" --headless --path "$GAME" --import

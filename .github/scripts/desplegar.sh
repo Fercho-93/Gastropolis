@@ -58,8 +58,8 @@ for attempt in 1 2 3 4 5; do
   # Índice de versiones de prueba.
   {
     echo '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-    echo '<title>Gastropolis · versiones de prueba</title><style>body{font-family:system-ui,sans-serif;max-width:720px;margin:2em auto;padding:0 1em;color:#24324d}a{color:#2f6fc4}li{margin:.8em 0}small{color:#6b778c}</style></head><body>'
-    echo '<h1>Gastropolis · versiones de prueba</h1><p><a href="../">Versión estable</a></p>'
+    echo '<title>Gastrópolis · versiones de prueba</title><style>body{font-family:system-ui,sans-serif;max-width:720px;margin:2em auto;padding:0 1em;color:#24324d}a{color:#2f6fc4}li{margin:.8em 0}small{color:#6b778c}</style></head><body>'
+    echo '<h1>Gastrópolis · versiones de prueba</h1><p><a href="../">Versión estable</a></p>'
     if [ -f site/pruebas/ultima/version.txt ]; then
       mapfile -t info < site/pruebas/ultima/version.txt
       echo "<p><b><a href=\"ultima/\">Última versión de prueba</a></b> (${info[0]} · ${info[1]} · ${info[2]})<br>"

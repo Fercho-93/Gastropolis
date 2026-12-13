@@ -1,6 +1,6 @@
 # CLAUDE.md — Reglas del proyecto
 
-**Gastropolis**: juego de gestión de restaurantes para móvil (en horizontal), hecho con
+**Gastrópolis**: juego de gestión de restaurantes para móvil (en horizontal), hecho con
 **Godot 4.5** (GDScript, renderizador *GL Compatibility*). Repositorio
 `Fercho-93/Gastropolis`. Se juega en el navegador gracias a GitHub Pages:
 
@@ -61,7 +61,7 @@ Claude propone; el dueño decide. Si una petición choca con el diseño ya acord
 
 ## Cómo se prueba (QA)
 
-- **Apps a pantalla completa:** la estable (`…/Gastropolis/`) y «Gastropolis Prueba»
+- **Apps a pantalla completa:** la estable (`…/Gastropolis/`) y «Gastrópolis Prueba»
   (`…/Gastropolis/pruebas/ultima/`, copia fija de la última rama publicada) se instalan en el
   móvil desde Safari/Chrome («Añadir a pantalla de inicio»). El manifiesto de la app se
   corrige al exportar para que abra `./` (index.html), no el archivo del commit.
@@ -71,7 +71,7 @@ Claude propone; el dueño decide. Si una petición choca con el diseño ya acord
 - **Menú de pruebas** (`game/debug/debug_tools.gd`, autoload `DebugTools`): botón
   **Pruebas** en el borde izquierdo, en todas las versiones salvo la estable. Adelantar el
   tiempo, velocidades x8/x16, dinero, reputación, clientes, críticos, cumpleaños,
-  inspecciones y **situaciones preparadas** (restaurante montado, local vacío, hora punta de
+  inspecciones, guardar/cargar/borrar partidas, volver al menú y **situaciones preparadas** (restaurante montado, local vacío, hora punta de
   comida y cena, al borde de la quiebra). La lógica está en
   `game/simulation/debug_actions.gd` (probada en `game/tests`) y en `Game.fast_forward` /
   `Game.start_scenario`.
@@ -121,6 +121,7 @@ docs/
 | Economía y finanzas | `simulation/restaurant_sim.gd`, `ui/day_report.gd` | `restaurant_start.json`, `locales.json` | GDD 5.9 |
 | Construcción y mobiliario | `simulation/restaurant_layout.gd`, `local_expansion.gd`, `scenes/build/`, `ui/build_panel.gd` | `muebles.json`, `colecciones.json`, `habitaciones.json`, `suelos.json`, `paredes.json` | GDD 5.3, MOBILIARIO.md |
 | Barrio | `simulation/population.gd`, `restaurant_sim.gd` | `barrios.json` | GDD 5.1 |
+| Partidas y menús | `simulation/save_game.gd` (qué se guarda), `simulation/save_library.gd` (los guardados de cada partida en `user://partidas`), `simulation/game.gd` (cuándo se guarda), `scenes/start/` (menú principal, elegir barrio y local), `ui/save_browser.gd`, `ui/game_menu.gd` | — | GDD 10 |
 | Gestor (avatar) | `simulation/manager.gd`, `mover.gd` | — | GDD 2, 5.4.1 |
 | Gráficos y cámara | `scenes/world3d/`, `scenes/characters/` | — | GDD 6 |
 | Interfaz | `ui/` | `ui/theme/` | GDD 7 |
@@ -141,6 +142,10 @@ docs/
 5. **Pensado para el móvil.** Pantalla horizontal, controles táctiles (un dedo, pellizco,
    dos dedos para girar), rendimiento de navegador móvil (*GL Compatibility*, poca
    geometría).
+
+**Partidas guardadas:** si se añade estado que dura (un sistema nuevo, un dato del jugador),
+se añade también a `SaveGame.serialize`/`restore` y a `test_save_and_load`. Si cambia el
+formato, se sube `SaveGame.VERSION` y se adaptan las partidas antiguas al cargarlas.
 
 ## Estilo de código
 
