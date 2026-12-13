@@ -268,6 +268,11 @@ Plan por pasos:
      arrastrando se mueve antes de aceptarla con el tic verde. Los tamaños que no llegan al
      mínimo de la habitación o no caben en el local salen apagados
      (`simulation/room_stamp.gd`).
+   - ✅ **Ilustraciones de las habitaciones**: cada tarjeta de Construir → Habitaciones lleva
+     un dibujo de la habitación (comedor con su mesa, cocina con fogones y campana, despensa
+     con estanterías, baños, ropero, barra de bar y despacho) en vez del recuadro con el
+     nombre. Están en `game/ui/art/habitaciones/<id>.svg`; una habitación nueva sin dibujo
+     sigue saliendo con el recuadro de su color.
 
 4. ✅ **Decorar y Construir, dinámico y flexible** (estilo de los juegos de vida y
    construcción para móvil). La hoja de abajo se separa en **Decorar** (Mesas, Decoración,

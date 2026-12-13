@@ -522,15 +522,20 @@ func _color_swatch(color: Color) -> Control:
 
 ## Dibujo de una ventana, un adorno de pared o el borrador, para las tarjetas.
 class Icon extends Control:
+	const ROOM_ART := "res://ui/art/habitaciones/%s.svg"
 	const OPENINGS := { "ventana_pequena": [0.5, 0.95, 1.35], "ventana": [0.7, 0.7, 1.35], "ventanal": [0.9, 0.1, 1.45] }
 	var kind := ""
 	var id := ""
 	var tint := Color.WHITE
+	## Ilustración de la habitación; se carga al crear la tarjeta, no al dibujarla.
+	var art: Texture2D
 
 	func _init(k: String, i: String, c: Color = Color.WHITE) -> void:
 		kind = k
 		id = i
 		tint = c
+		if kind == "habitacion":
+			art = _room_art(id)
 		custom_minimum_size = Vector2(220, 116)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -551,6 +556,9 @@ class Icon extends Control:
 				draw_rect(glass, Color("a9d3f0"))
 				draw_line(Vector2(c.x, glass.position.y), Vector2(c.x, glass.end.y), Color.WHITE, 2.0)
 			"habitacion":
+				if art != null:
+					_draw_cover(art)
+					return
 				draw_rect(Rect2(Vector2.ZERO, size), Color("e9dfcb"))
 				draw_rect(Rect2(c - Vector2(70, 40), Vector2(140, 80)), Color(tint, 0.55))
 				draw_rect(Rect2(c - Vector2(70, 40), Vector2(140, 80)), tint.darkened(0.3), false, 3.0)
@@ -589,6 +597,20 @@ class Icon extends Control:
 				draw_line(c + Vector2(-34, 24), c + Vector2(34, -24), Color("e57373"), 5.0)
 			"adorno":
 				_draw_ornament(c)
+
+	## Ilustración de la habitación (ui/art/habitaciones/<id>.svg), o null si no la tiene:
+	## entonces se dibuja el recuadro de color con el nombre.
+	static func _room_art(room_id: String) -> Texture2D:
+		var path := ROOM_ART % room_id
+		return load(path) if ResourceLoader.exists(path) else null
+
+	## Dibuja la textura cubriendo toda la miniatura (recortando lo que sobre, sin deformarla).
+	func _draw_cover(tex: Texture2D) -> void:
+		var tex_size := tex.get_size()
+		var k := maxf(size.x / tex_size.x, size.y / tex_size.y)
+		var shown := size / k
+		var src := Rect2((tex_size - shown) / 2.0, shown)
+		draw_texture_rect_region(tex, Rect2(Vector2.ZERO, size), src)
 
 	func _draw_ornament(c: Vector2) -> void:
 		match id:
