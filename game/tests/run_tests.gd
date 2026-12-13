@@ -2525,7 +2525,7 @@ func test_room_stamp() -> void:
 	check(Vector2(pantry.get_center()).distance_to(Vector2(kitchen.get_center())) <= 5.0, "y lo más cerca posible del dedo")
 
 
-## Habitaciones abiertas: la barra de bar no se rodea de paredes ni lleva puerta.
+## Habitaciones abiertas (comedor, barra, ropero): no se rodean de paredes ni llevan puerta.
 func test_open_rooms() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
@@ -2533,7 +2533,10 @@ func test_open_rooms() -> void:
 	data.free()
 	var w := sim.layout.size.x
 	var all := { "paredes": true, "suelo": true }
-	check(not sim.room_has_walls("barra") and sim.room_has_walls("cocina"), "la barra es abierta; la cocina, no")
+	for open_id in ["comedor", "barra", "ropero"]:
+		check(not sim.room_has_walls(open_id), "%s: espacio abierto, sin paredes" % open_id)
+	for closed_id in ["cocina", "almacen", "aseos", "despacho"]:
+		check(sim.room_has_walls(closed_id), "%s: cerrada, con paredes y puerta" % closed_id)
 	var bar_rect := Rect2i(Vector2i(1, 1), Vector2i(3, 2))
 	check(sim.room_plan_cost("barra", bar_rect, all)["paredes"] == 0.0, "la barra no cobra paredes")
 	var before := sim.layout.inner_walls.size()

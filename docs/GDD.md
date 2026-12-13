@@ -269,9 +269,12 @@ Plan por pasos:
      arrastrando se mueve antes de aceptarla con el tic verde. Los tamaños que no llegan al
      mínimo de la habitación o no caben en el local salen apagados
      (`simulation/room_stamp.gd`).
-   - ✅ **Habitaciones abiertas**: la **barra de bar** no se rodea de paredes ni lleva puerta
-     (es un espacio abierto dentro del comedor). Cada habitación lo dice en
-     `habitaciones.json` con `"paredes": false`; las demás siguen saliendo con sus paredes.
+   - ✅ **Habitaciones abiertas y cerradas, como en un restaurante de verdad**: el
+     **comedor** (la sala), la **barra de bar** y el **ropero** (un rincón junto a la entrada)
+     son espacios abiertos: no se rodean de paredes ni llevan puerta. La **cocina**, la
+     **despensa**, los **baños** y el **despacho** salen cerrados, con paredes y puerta. Cada
+     habitación lo dice en `habitaciones.json` (`"paredes": false` = abierta); con
+     Tabiques → «Rodear con paredes» se puede cerrar a mano cualquier zona.
    - ✅ **Ilustraciones de las habitaciones**: cada tarjeta de Construir → Habitaciones lleva
      un dibujo de la habitación (comedor con su mesa, cocina con fogones y campana, despensa
      con estanterías, baños, ropero, barra de bar y despacho) en vez del recuadro con el
