@@ -38,6 +38,16 @@ const GAMA_COLORS := { "B": Color("8e9aab"), "E": Color("2f7fd6"), "P": Color("c
 ## Botones que flotan junto al mueble o al plano, y las flechas para ampliar el local.
 var _float: HBoxContainer
 var _handles := {}
+## Catálogo plegado: solo quedan las pestañas, para ver más local.
+var _collapsed := false
+var _scroll: ScrollContainer
+var _handle_icon: TextureRect
+var _ambience_toggle: Button
+## Para encuadrar el local al entrar en el modo (y no cada vez que cambia algo).
+var _was_visible := false
+## Alto del catálogo desplegado y plegado (lo que tapa de la pantalla).
+const SHEET_OPEN := 356.0
+const SHEET_FOLDED := 160.0
 
 
 func setup(build_mode: BuildMode) -> void:
@@ -57,7 +67,7 @@ func _build_ui() -> void:
 	# Hoja blanca de abajo: asa, pestañas con icono y el catálogo.
 	_bottom = PanelContainer.new()
 	_bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_bottom.offset_top = -356
+	_bottom.offset_top = -SHEET_OPEN
 	var sheet := UiStyle.box(PAPER, 0, 26, true, UiStyle.LINE, 2)
 	sheet.corner_radius_top_left = 40
 	sheet.corner_radius_top_right = 40
@@ -71,12 +81,28 @@ func _build_ui() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 12)
 	_bottom.add_child(column)
-	var handle_row := CenterContainer.new()
+	# El asa pliega y despliega el catálogo (un toque), como la hoja de abajo de los
+	# juegos de móvil: así se ve el local entero mientras se coloca.
+	var handle_row := Button.new()
+	handle_row.flat = true
+	handle_row.focus_mode = Control.FOCUS_NONE
+	handle_row.custom_minimum_size = Vector2(0, 22)
+	handle_row.pressed.connect(_toggle_catalog)
+	column.add_child(handle_row)
+	var handle_box := HBoxContainer.new()
+	handle_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	handle_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	handle_box.add_theme_constant_override("separation", 10)
+	handle_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	handle_row.add_child(handle_box)
 	var handle := Panel.new()
 	handle.custom_minimum_size = Vector2(90, 8)
+	handle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	handle.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.LINE, 4, 0))
-	handle_row.add_child(handle)
-	column.add_child(handle_row)
+	handle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	handle_box.add_child(handle)
+	_handle_icon = UiStyle.icon_rect("chevron_down", UiStyle.FAINT, 22)
+	handle_box.add_child(_handle_icon)
 
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
@@ -119,13 +145,13 @@ func _build_ui() -> void:
 	finish.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(finish)
 
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 184)
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	column.add_child(scroll)
+	_scroll = ScrollContainer.new()
+	_scroll.custom_minimum_size = Vector2(0, 184)
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(_scroll)
 	_cards = HBoxContainer.new()
 	_cards.add_theme_constant_override("separation", 14)
-	scroll.add_child(_cards)
+	_scroll.add_child(_cards)
 
 	_actions = PanelContainer.new()
 	_actions.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -187,9 +213,15 @@ func _round(icon_name: String, bg: Color, fg: Color, action: Callable, size: flo
 
 
 ## Pone los botones flotantes y las flechas de las paredes en su sitio de la pantalla.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if build == null or not build.active:
 		return
+	# Mientras se arrastra un mueble o se dibuja, el catálogo se vuelve casi transparente
+	# para ver qué hay debajo del dedo (como en los Sims al llevar un objeto).
+	var busy := build.carrying or build.dragging
+	var alpha := 0.3 if busy else 1.0
+	_bottom.modulate.a = move_toward(_bottom.modulate.a, alpha, delta * 5.0)
+	_header.modulate.a = _bottom.modulate.a
 	var view := get_viewport().get_visible_rect().size
 	if _float.visible:
 		var p := build.camera.unproject_position(build.focus_point())
@@ -247,28 +279,41 @@ class WallHandle extends Control:
 func _build_header() -> void:
 	_header = PanelContainer.new()
 	_header.add_theme_stylebox_override("panel", UiStyle.box(Color(1, 1, 1, 0.96), 30, 22, true, UiStyle.LINE, 2))
-	_header.position = Vector2(24, 112)
+	_header.position = Vector2(24, 104)
 	add_child(_header)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	_header.add_child(row)
-	row.add_child(UiStyle.icon_badge("hammer", Color("e6f0fd"), BLUE, 60))
-	var texts := VBoxContainer.new()
-	texts.add_theme_constant_override("separation", -4)
-	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	texts.add_child(UiStyle.label("Modo Construir y Decorar", 28, INK, 900))
-	texts.add_child(UiStyle.label("Diseña, amuebla y personaliza tu restaurante · el tiempo está parado", 19, UiStyle.MUTED, 700))
-	row.add_child(texts)
+	# Una sola línea: qué modo es, que el tiempo está parado y los interruptores. Ocupa poco
+	# para dejar ver el local.
+	row.add_child(UiStyle.icon_badge("hammer", Color("e6f0fd"), BLUE, 46))
+	var title := UiStyle.label("Construir y decorar", 26, INK, 900)
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(title)
+	row.add_child(UiStyle.chip("Tiempo parado", UiStyle.MUTED, "pause", 17, UiStyle.SOFT))
 	var divider := ColorRect.new()
 	divider.color = UiStyle.LINE
-	divider.custom_minimum_size = Vector2(2, 50)
+	divider.custom_minimum_size = Vector2(2, 40)
 	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(divider)
+	_ambience_toggle = Button.new()
+	_ambience_toggle.toggle_mode = true
+	_ambience_toggle.text = "Ambiente"
+	_ambience_toggle.icon = UiStyle.icon("heart")
+	_ambience_toggle.focus_mode = Control.FOCUS_NONE
+	_ambience_toggle.add_theme_constant_override("icon_max_width", 24)
+	_ambience_toggle.add_theme_font_override("font", UiStyle.font(800))
+	_ambience_toggle.add_theme_font_size_override("font_size", 20)
+	_ambience_toggle.custom_minimum_size = Vector2(0, 50)
+	_ambience_toggle.tooltip_text = "Ver el ambiente de cada mesa"
+	UiStyle.style_tab(_ambience_toggle, UiStyle.PINK, Color.WHITE, UiStyle.SOFT, INK)
+	_ambience_toggle.toggled.connect(func(on: bool): build.set_show_ambience(on))
+	row.add_child(_ambience_toggle)
 	_free_toggle = CheckButton.new()
 	_free_toggle.text = "Modo libre (gratis)"
 	_free_toggle.focus_mode = Control.FOCUS_NONE
 	_free_toggle.add_theme_font_override("font", UiStyle.font(800))
-	_free_toggle.add_theme_font_size_override("font_size", 22)
+	_free_toggle.add_theme_font_size_override("font_size", 20)
 	for key in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
 		_free_toggle.add_theme_color_override(key, INK)
 	_free_toggle.toggled.connect(_on_free_toggled)
@@ -308,7 +353,10 @@ func _show_section(section: String) -> void:
 
 func _show_tab(tab: String) -> void:
 	var leaving_expand := _tab == "ampliar" and tab != "ampliar"
+	var changing := tab != _tab
 	_tab = tab
+	if _collapsed:
+		_set_collapsed(false)
 	var section := _section_of(tab)
 	for sec in _section_buttons:
 		_section_buttons[sec].set_pressed_no_signal(sec == section)
@@ -318,7 +366,9 @@ func _show_tab(tab: String) -> void:
 	if tab == "ampliar":
 		build.choose_expand()
 		_frame_expansion.call_deferred()
-	elif leaving_expand or (build.mode != BuildMode.Mode.NADA and _section_of(_tab) != _mode_section()):
+	elif leaving_expand or (build.mode != BuildMode.Mode.NADA and (changing or _section_of(_tab) != _mode_section())):
+		# Al cambiar de pestaña se suelta lo que se tenía en la mano: si no, se quedaba el
+		# mueble flotando con su mensaje mientras se miraban, por ejemplo, los suelos.
 		build.cancel()
 	for child in _cards.get_children():
 		_cards.remove_child(child)
@@ -389,6 +439,30 @@ func _frame_expansion() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var top := _header.get_global_rect().end.y + 20.0
 	build.camera.frame_area(ground, Rect2(40.0, top, view.x - 80.0, view.y - _bottom.size.y - 130.0 - top))
+
+
+## Encuadra el local entero en el hueco que dejan libre la cabecera y el catálogo.
+func _frame_local() -> void:
+	if not build.active or build.mode == BuildMode.Mode.AMPLIAR:
+		return
+	var size := build.sim.layout.size
+	var view := get_viewport().get_visible_rect().size
+	var top := _header.get_global_rect().end.y
+	var bottom := view.y - _bottom.size.y - 10.0
+	build.camera.frame_area(Rect2(-0.5, -0.5, size.x, size.y), Rect2(40.0, top, view.x - 80.0, bottom - top))
+
+
+func _toggle_catalog() -> void:
+	_set_collapsed(not _collapsed)
+
+
+## Pliega o despliega el catálogo. Plegado quedan las pestañas y el botón Listo.
+func _set_collapsed(on: bool) -> void:
+	_collapsed = on
+	_scroll.visible = not on
+	_bottom.offset_top = -(SHEET_FOLDED if on else SHEET_OPEN)
+	_handle_icon.texture = UiStyle.icon("chevron_up" if on else "chevron_down")
+	_place_actions.call_deferred()
 
 
 ## Sección de la herramienta que está en uso.
@@ -778,7 +852,11 @@ func _refresh() -> void:
 	if build == null or _buttons == null:
 		return
 	visible = build.active
+	if visible and not _was_visible:
+		_frame_local.call_deferred()
+	_was_visible = visible
 	_free_toggle.set_pressed_no_signal(build.sim.free_build)
+	_ambience_toggle.set_pressed_no_signal(build.show_ambience)
 	for key in _card_buttons:
 		var chosen := _is_chosen(key)
 		_style_card(_card_buttons[key], chosen)

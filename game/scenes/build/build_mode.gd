@@ -62,6 +62,10 @@ var variant := ""
 ## Color suave de las casillas a las que llega el ambiente del mueble que se coloca.
 const REACH_COLOR := Color(1.0, 0.66, 0.15, 0.38)
 var carrying := false
+## Capa de ambiente: el ambiente de cada mesa encima de ella. Se enciende con un botón
+## (como las vistas de los juegos de ciudades) y sale sola al colocar o mover un mueble,
+## que es cuando importa ver cómo cambia.
+var show_ambience := false
 var _grab_offset := Vector2i.ZERO
 ## Ampliación del local que se está preparando: columnas y filas de más.
 var exp_dw := 0
@@ -930,6 +934,11 @@ func refresh() -> void:
 	_refresh()
 
 
+func set_show_ambience(on: bool) -> void:
+	show_ambience = on
+	_refresh()
+
+
 ## Vuelve a dibujar el fantasma y las casillas, y comprueba si se puede colocar.
 func _refresh() -> void:
 	if _ghost != null:
@@ -941,7 +950,7 @@ func _refresh() -> void:
 	if not active:
 		changed.emit()
 		return
-	if mode != Mode.AMPLIAR and mode != Mode.HABITACION and mode != Mode.TABIQUE:
+	if mode == Mode.COLOCANDO or (show_ambience and mode == Mode.NADA):
 		_draw_table_ambience()
 	if mode == Mode.COLOCANDO:
 		problem = sim.build_problem(tipo, cell, rot) if uid == -1 else sim.move_problem(uid, cell, rot)

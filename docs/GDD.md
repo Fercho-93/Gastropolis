@@ -273,6 +273,12 @@ Plan por pasos:
      con estanterías, baños, ropero, barra de bar y despacho) en vez del recuadro con el
      nombre. Están en `game/ui/art/habitaciones/<id>.svg`; una habitación nueva sin dibujo
      sigue saliendo con el recuadro de su color.
+   - ✅ **Modo construir más cómodo en el móvil** (como los Sims y los juegos de ciudades):
+     al entrar, la cámara encuadra el local entero en el hueco que deja libre el panel; el
+     catálogo se **pliega** con un toque en el asa (quedan las pestañas y «Listo»); mientras
+     se arrastra un mueble o se dibuja, el panel se vuelve casi transparente; cabecera en una
+     sola línea («Construir y decorar», tiempo parado, Ambiente, Modo libre); y al cambiar de
+     pestaña se suelta lo que se tenía en la mano.
 
 4. ✅ **Decorar y Construir, dinámico y flexible** (estilo de los juegos de vida y
    construcción para móvil). La hoja de abajo se separa en **Decorar** (Mesas, Decoración,
@@ -655,7 +661,8 @@ Hito 1 en curso:
   - el catálogo pasa a 62 muebles con 30 modelos nuevos, gamas y variantes de color;
   - pestañas Plantas y Servicio (bancos de espera, estación de camareros, aparador,
     papelera);
-  - en Decorar: muestras de color, alcance visible y mapa de ambiente por mesa.
+  - en Decorar: muestras de color, alcance visible y mapa de ambiente por mesa (sale solo
+    al colocar o mover un mueble; el botón **Ambiente** de la cabecera lo deja encendido).
 - ✅ Menú principal y partidas guardadas ([#3](https://github.com/Fercho-93/Gastropolis/issues/3)):
   - al abrir, directamente el menú principal (sin pantalla de presentación): el logotipo de
     **Gastrópolis** animado (la campana respira, ondas y un brillo en el título), luces que
