@@ -815,7 +815,10 @@ func _init_finishes() -> void:
 	if style == "":
 		return
 	door_rows.clear()
-	for dy in range(-1, 2):
+	# El local de siempre tiene una entrada ancha de tres filas; un solar, una puerta normal
+	# de una casilla, como en los Sims (ver LotPlan.ENTRANCE_WIDTH).
+	var half := (LotPlan.ENTRANCE_WIDTH - 1) / 2 if open_plan else 1
+	for dy in range(-half, half + 1):
 		door_rows.append(maxi(reception_cell.y + dy, 0))
 	for x in size.x:
 		var back := WallPlan.back_edge(x)

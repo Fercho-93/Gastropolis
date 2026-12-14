@@ -7,6 +7,8 @@ extends RefCounted
 ## El suelo del solar recién comprado y el que queda debajo del edificio (la solera).
 const GRASS := "cesped"
 const SLAB := RestaurantLayout.RAW_FLOOR
+## Ancho de la puerta de la calle de un solar (en casillas): una puerta normal, no un hueco.
+const ENTRANCE_WIDTH := 1
 
 
 ## ¿Es un solar que el jugador construye? (todos los locales comprados)

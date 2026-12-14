@@ -4,7 +4,8 @@ extends RefCounted
 ## EdgeGrid): qué se puede hacer, lo que cuesta y el contorno de una habitación con su puerta.
 ## Las paredes del contorno del local son la «carcasa». En el restaurante de siempre vienen
 ## hechas y no se tiran; en un solar (local comprado, ver LotPlan) las levanta y las tira el
-## jugador, salvo en el hueco de la entrada. Las demás, sueltas o rodeando una habitación.
+## jugador, salvo la puerta de la entrada. En la carcasa de un solar caben puertas al exterior
+## (traseras, de servicio), como en los Sims; la de la fachada es la entrada de los clientes. Las demás, sueltas o rodeando una habitación.
 
 ## La ventanilla que abre el mostrador de pase en la pared de la cocina.
 const HATCH := "ventanilla"
@@ -23,6 +24,11 @@ static func back_edge(x: int) -> Vector2i:
 ## Borde de la fachada en la fila z (a la izquierda, contra la calle).
 static func front_edge(z: int) -> Vector2i:
 	return Vector2i(-1, 2 * z)
+
+
+## ¿Es un tramo de la fachada (la pared de la calle)?
+static func is_facade(e: Vector2i) -> bool:
+	return e.x == -1 and posmod(e.y, 2) == 0
 
 
 ## ¿Es una pared de la carcasa del local? (tiene un lado fuera: la calle o el exterior)
@@ -142,11 +148,13 @@ static func build_problem(layout: RestaurantLayout, edges: Array, kind: String) 
 			return "Ahí no se puede construir"
 		if is_shell(layout, e):
 			if LotPlan.is_entrance(layout, e):
-				return "Ahí va la entrada: se mueve en Fachada"
-			if kind == "puerta":
-				return "La puerta de la calle se cambia en Fachada"
+				return "Ya es la entrada del local" if kind == "puerta" else "Ahí va la entrada: se mueve con la herramienta Puerta"
 			if not LotPlan.is_lot(layout) or not _in_lot(layout, e):
 				return "Ese es el borde del local"
+			# En la fachada, la herramienta Puerta lleva ahí la entrada (ver
+			# RestaurantSim.build_inner); en los otros lados abre una puerta trasera.
+			if kind == "puerta" and is_facade(e):
+				return "Las puertas van en una pared" if not layout.walls.has(e) else "La entrada se mueve de una en una"
 		for c in EdgeGrid.edge_cells(e):
 			if _locked(layout, c):
 				return "Ahí no se puede construir"

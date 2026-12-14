@@ -279,6 +279,8 @@ func choose_inner(tool: String) -> void:
 			message = "Pared: arrastra por las líneas del suelo, de esquina a esquina (o toca el principio y el final)."
 		"puerta":
 			message = "Puerta: toca un tramo de pared para abrir una puerta."
+			if LotPlan.is_lot(sim.layout):
+				message += " En las paredes de fuera sale una puerta trasera; en la fachada, se muda ahí la entrada."
 		"quitar":
 			message = "Toca la pared o la puerta que quieras tirar."
 		"rodear":
@@ -823,8 +825,18 @@ func _tap_inner(screen_pos: Vector2) -> void:
 			_set_pending(inner_corner, v)
 			return
 		"puerta":
-			var snap := _checkpoint()
 			var e := _edge_at(screen_pos)
+			# En la fachada de un solar, la puerta es la entrada de los clientes: se lleva ahí
+			# (es una obra que rehace el local, así que no se deshace).
+			if LotPlan.is_lot(sim.layout) and WallPlan.is_facade(e) and sim.layout.walls.has(e) and not LotPlan.is_entrance(sim.layout, e):
+				var cost := sim.door_cost()
+				result = sim.move_door(e.y / 2)
+				message = ("Entrada movida aquí.%s La cola de fuera sale de ella." % ("" if cost <= 0.0 else " (−%d €)" % int(cost))) if result == "" else result
+				if result == "":
+					_undo.clear()
+				_refresh()
+				return
+			var snap := _checkpoint()
 			result = sim.build_inner([e], "puerta")
 			message = "Puerta abierta." if result == "" else result
 			if result == "":

@@ -13,7 +13,7 @@ extends RefCounted
 ## 2: paredes finas (en el borde entre casillas); las de la versión 1 se convierten al cargar.
 ## 3: el local comprado es un solar con paredes en sus cuatro lados; en las partidas de antes,
 ## el edificio ya estaba hecho: se le ponen las paredes de la derecha y de abajo al cargar.
-const VERSION := 3
+const VERSION := 4
 
 
 ## La partida en un diccionario guardable (solo tipos básicos de Godot).
@@ -113,6 +113,16 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	if int(state.get("version", 1)) < 3 and LotPlan.is_lot(layout):
 		for e in LotPlan.missing_walls(layout):
 			layout.walls[e] = WallPlan.segment("pared", RestaurantLayout.RAW_WALL)
+	if int(state.get("version", 1)) < 4 and LotPlan.is_lot(layout):
+		# Antes la entrada de un solar era un hueco de tres casillas; ahora es una puerta de una:
+		# si el edificio ya estaba cerrado, se tapian los dos tramos de al lado.
+		var row := layout.reception_cell.y
+		var sides: Array[Vector2i] = [WallPlan.front_edge(row - 1), WallPlan.front_edge(row + 1)]
+		var missing := LotPlan.missing_walls(layout)
+		if missing.all(func(e: Vector2i) -> bool: return sides.has(e) or LotPlan.is_entrance(layout, e)):
+			for e in missing:
+				if sides.has(e):
+					layout.walls[e] = WallPlan.segment("pared", RestaurantLayout.RAW_WALL)
 	layout._next_uid = int(plan["siguiente_mueble"])
 	layout._next_room_id = int(plan["siguiente_habitacion"])
 	layout._rebuild()

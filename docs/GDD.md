@@ -687,14 +687,20 @@ Hito 1 en curso:
 - ✅ **Solar vacío** (fase 2 del modo construcción de los Sims; `simulation/lot_plan.gd`,
   `lot_builder.gd`): el local comprado es un **solar de césped sin paredes** (césped:
   ambiente −8, limpieza −10). Se levanta en Construir → Muros:
-  - **«Edificio entero»**: paredes de bloque alrededor (con el hueco de la entrada) y solera
+  - **«Edificio entero»**: paredes de bloque alrededor (con la puerta de la entrada) y solera
     donde hay césped, de una vez; se enseña el plano con su precio y se confirma;
   - **«Habitación»** (la herramienta de habitación de los Sims): se arrastra un rectángulo y
     salen sus paredes (también las de fuera, si toca el borde del solar), una puerta y solera
     debajo, sin tipo;
-  - las paredes de fuera se tiran y se levantan como las demás, salvo el hueco de la entrada
-    (que se mueve en Fachada). Al ampliar o mover la puerta con el edificio hecho, la obra lo
-    deja cerrado.
+  - las paredes de fuera se tiran y se levantan como las demás, salvo la de la entrada. Al
+    ampliar o mover la puerta con el edificio hecho, la obra lo deja cerrado.
+  - **Puertas al exterior**: la entrada de un solar es una **puerta de una casilla** (de
+    cristal, abierta hacia dentro; `LotPlan.ENTRANCE_WIDTH`), no un hueco de tres. Con la
+    herramienta **Puerta** se abre una **puerta trasera** en cualquier pared de fuera (80 €;
+    los clientes no la usan) y, si se toca la fachada, **la entrada se muda ahí** (la obra de
+    mover la puerta; no se deshace). En la puerta de la calle pueden coincidir dos personas,
+    para que nadie parado en ella cierre el local, y quien espera junto a su sitio porque está
+    ocupado sigue recordando adónde iba (`Mover.detour_to`).
   - **Requisitos para abrir** (en la barra de arriba, «Para abrir: …», y en el ordenador):
     edificio cerrado (paredes en los cuatro lados), sin césped dentro, cocina con fogón y pase
     y despensa con estantería. Las paredes de la derecha y de abajo se bajan cuando tapan la

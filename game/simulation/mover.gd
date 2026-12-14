@@ -18,6 +18,11 @@ var jitter := Vector2.ZERO
 var last_cell: Vector2i
 ## Adonde quiere llegar.
 var goal: Vector2i
+## Adonde iba de verdad cuando, por estar ocupado su destino, se conformó con la casilla de
+## al lado (ver RestaurantSim._unblock); NO_DETOUR si va derecho a su destino. Mientras
+## tanto no cuenta como llegado: en cuanto se libra su sitio, sigue hasta él.
+var detour_to := NO_DETOUR
+const NO_DETOUR := Vector2i(-999, -999)
 ## En el último paso no pudo avanzar porque alguien ocupaba la casilla siguiente.
 var blocked := false
 ## Minutos que lleva sin poder avanzar hacia su destino.
@@ -80,6 +85,7 @@ func occupied_cells() -> Array[Vector2i]:
 ## seguirá intentando quien lo mueva). Devuelve si ha encontrado camino.
 func go_to(layout: RestaurantLayout, target: Vector2i, occupied: Array[Vector2i] = []) -> bool:
 	goal = target
+	detour_to = NO_DETOUR
 	if try_go_to(layout, target, occupied):
 		return true
 	_keep_only_current_step()
@@ -125,7 +131,7 @@ func is_moving() -> bool:
 
 ## Ha llegado a su destino y está parado en él.
 func arrived() -> bool:
-	return path.is_empty() and last_cell == goal
+	return path.is_empty() and last_cell == goal and detour_to == NO_DETOUR
 
 
 ## Avanza `minutes`. `can_enter(cell) -> bool` dice si puede entrar en una casilla.

@@ -969,7 +969,12 @@ func test_neighborhood_population() -> void:
 	for i in 3:
 		n.remember(i * 3, 95.0, "La comida, buenísima")
 	check(n.opinion > 0.8 and n.is_regular(), "tres visitas muy buenas le hacen habitual")
+	# Alguien que aún no ha venido (si ya vino contento, una mala visita pesa menos).
 	var m: Neighbor = sim.population.neighbors[1]
+	for k in sim.population.neighbors:
+		if k != n and k.visits == 0:
+			m = k
+			break
 	m.remember(0, 10.0, "Esperó demasiado")
 	check(m.opinion < 0.3 and not m.is_regular(), "una mala visita le quita las ganas")
 	# Quien odia el sitio casi nunca está entre los que quieren venir.
@@ -1757,7 +1762,7 @@ func test_floors_and_walls() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
 	var fresh := built(RestaurantSim.new(data.sim_data("alternativo", "salon"), 9 * 60, 5))
-	check(LotPlan.missing_walls(fresh.layout).is_empty() and fresh.layout.walls.size() == 2 * (fresh.layout.size.x + fresh.layout.size.y) - 3, "un local grande levantado tiene sus paredes alrededor")
+	check(LotPlan.missing_walls(fresh.layout).is_empty() and fresh.layout.walls.size() == 2 * (fresh.layout.size.x + fresh.layout.size.y) - LotPlan.ENTRANCE_WIDTH, "un local grande levantado tiene sus paredes alrededor")
 	data.free()
 
 
@@ -2097,7 +2102,7 @@ func test_empty_lot() -> void:
 	check(layout.accessibility_problem() == "" and not layout.find_path(layout.reception_cell, Vector2i(1, 1)).is_empty(), "y se entra por su puerta")
 	check(LotBuilder.room_plan(sim, rect)["problema"] != "", "repetirla no hace nada")
 	check(LotBuilder.room_plan(sim, Rect2i(w - 2, h - 2, 3, 3))["problema"] != "", "fuera del solar no se dibuja")
-	check(sim.build_inner([WallPlan.front_edge(layout.door_rows[1])], "pared") != "", "la entrada no se tapia")
+	check(sim.build_inner([WallPlan.front_edge(layout.door_rows[0])], "pared") != "", "la entrada no se tapia")
 	# El resto de una vez: solo quedan la cocina y la despensa.
 	check(LotBuilder.raise_building(sim) == "", "se levanta el resto del edificio")
 	check(layout.missing_essentials() == ["Cocina", "Despensa"], "ya solo faltan la cocina y la despensa (%s)" % [layout.missing_essentials()])
@@ -2841,8 +2846,8 @@ func test_move_door() -> void:
 	check(sim.move_door(2) == "", "se mueve")
 	var layout := sim.layout
 	check(Facade.door_row(layout) == 2 and layout.reception_cell == Vector2i(0, 2), "la recepción va con la puerta")
-	check(layout.door_rows == [1, 2, 3], "el hueco ocupa sus tres filas")
-	check(not layout.walls.has(WallPlan.front_edge(1)) and not layout.walls.has(WallPlan.front_edge(2)), "donde ahora está la puerta ya no hay pared")
+	check(layout.door_rows == [2], "la entrada de un solar es una puerta de una casilla")
+	check(not layout.walls.has(WallPlan.front_edge(2)), "donde ahora está la puerta ya no hay pared")
 	check(layout.walls.has(WallPlan.front_edge(h - 2)) and layout.walls[WallPlan.front_edge(h - 2)]["estilo"] == RestaurantLayout.RAW_WALL, "y donde estaba se tapia")
 	check(layout.queue_cells[0] == Vector2i(-1, 2) and layout.queue_cells.all(func(c: Vector2i): return c.y >= 0 and c.y < h), "la cola sale de la puerta por la acera")
 	check(not layout.rooms_of("aseos").is_empty() and layout.floors[Vector2i(2, 2)] == "tarima", "lo construido se queda donde estaba")
@@ -2856,6 +2861,31 @@ func test_move_door() -> void:
 	check(sim.create_room("ropero", Vector2i(0, 5), Vector2i(1, 6), {}) == "", "se hace un ropero junto a la fachada")
 	check(sim.door_problem(5) != "", "y ahí ya no se puede abrir la puerta (%s)" % sim.door_problem(5))
 	check(sim.move_door(h - 2) == "" and Facade.door_row(sim.layout) == h - 2, "la puerta vuelve abajo")
+	# Puertas al exterior con la herramienta Puerta (como en los Sims).
+	sim.free_build = false
+	var w := sim.layout.size.x
+	var back := Vector2i(2 * w - 1, 2)
+	check(sim.layout.walls.has(back), "el lado de atrás tiene pared")
+	money = sim.finances.money
+	check(sim.build_inner([back], "puerta") == "", "se abre una puerta trasera al exterior")
+	check(sim.layout.walls[back]["tipo"] == "puerta" and sim.finances.money < money, "es una puerta y se cobra")
+	check(Facade.door_row(sim.layout) == h - 2 and sim.layout.accessibility_problem() == "", "la entrada sigue donde estaba")
+	check(sim.build_inner([WallPlan.front_edge(h - 2)], "puerta") != "", "la entrada ya es una puerta")
+	check(sim.build_inner([WallPlan.front_edge(1)], "puerta") == "", "una puerta en la fachada lleva ahí la entrada")
+	check(Facade.door_row(sim.layout) == 1 and not sim.layout.walls.has(WallPlan.front_edge(1)), "la entrada está en la fila 1")
+	check(sim.layout.walls.has(WallPlan.front_edge(h - 2)), "y la vieja se tapia")
+	check(sim.layout.walls.get(back, {}).get("tipo", "") == "puerta", "la puerta trasera se queda")
+	var reloaded := SaveGame.restore(sim_data, SaveGame.serialize(sim, 11 * 60))
+	check(reloaded.layout.walls.get(back, {}).get("tipo", "") == "puerta", "la puerta trasera se guarda")
+	# Partidas de antes: la entrada era un hueco de tres casillas; al cargar se tapia lo de al lado.
+	var old_state := SaveGame.serialize(sim, 11 * 60)
+	old_state["version"] = 3
+	var old_walls: Dictionary = old_state["plano"]["paredes"]
+	for k in [WallPlan.front_edge(0), WallPlan.front_edge(2)]:
+		old_walls.erase(k)
+	var migrated := SaveGame.restore(sim_data, old_state)
+	check(not old_walls.has(WallPlan.front_edge(0)) and (LotPlan.missing_walls(migrated.layout).all(func(e: Vector2i): return LotPlan.is_entrance(migrated.layout, e))), "una partida vieja con el hueco ancho carga con el edificio cerrado")
+	check(ready_made.build_inner([WallPlan.front_edge(3)], "puerta") != "", "en el restaurante de siempre la fachada no se toca")
 
 
 func test_room_demolition() -> void:

@@ -465,7 +465,7 @@ func cells_taken_by_others(key: String) -> Array[Vector2i]:
 ## `swap_from`: si se indica, se permite cruzarse con quien quiere ir justo a esa casilla
 ## (dos personas que se encuentran de frente se intercambian el sitio).
 func cell_free_for(cell: Vector2i, key: String, swap_from: Variant = null) -> bool:
-	if cell == layout.spawn_cell:
+	if cell == layout.spawn_cell or _is_street_door(cell):
 		return true
 	for a in agents():
 		if a[1] == key:
@@ -497,8 +497,18 @@ func crosses_diagonal(from: Vector2i, to: Vector2i, key: String) -> bool:
 	return false
 
 
+## ¿Es la casilla de la puerta de la calle? Ahí se puede coincidir con otro: la puerta de
+## un solar es de una sola casilla y quien se quede parado en ella no debe cerrar el local.
+func _is_street_door(cell: Vector2i) -> bool:
+	return layout.open_plan and cell.x == layout.reception_cell.x and layout.door_rows.has(cell.y)
+
+
 ## Hace caminar a alguien respetando a los demás y resolviendo atascos.
 func _walk(m: Mover, key: String, dt: float) -> void:
+	# Ya está donde iba de verdad (tras esperar al lado de su sitio).
+	if m.detour_to == m.last_cell and m.path.is_empty():
+		m.detour_to = Mover.NO_DETOUR
+		m.goal = m.last_cell
 	if m.arrived():
 		m.wait_time = 0.0
 		m.reset_visits()
@@ -529,17 +539,21 @@ func _unblock(m: Mover, key: String) -> void:
 	if _yield_until.get(key, -1.0) > minutes:
 		return
 	var others := cells_taken_by_others(key)
-	var goal := m.goal
-	# Si alguien está parado justo en su destino (y no es una silla), vale la de al lado.
+	# Su destino de verdad (aunque ahora espere al lado).
+	var real := m.detour_to if m.detour_to != Mover.NO_DETOUR else m.goal
+	var goal := real
+	# Si alguien está parado justo en su destino (y no es una silla), vale la de al lado,
+	# pero se acuerda de adónde iba para seguir en cuanto quede libre.
 	if others.has(goal) and goal != layout.spawn_cell and not layout.is_sittable(goal):
 		goal = layout.nearest_free_cell(goal, m.last_cell, others)
 	if m.wait_time >= GHOST_AFTER and not m.ghost:
 		if m.path.is_empty():
-			m.go_to(layout, goal)
+			m.go_to(layout, real)
 		m.ghost = true
 		forced_passes += 1
 		return
 	if m.try_go_to(layout, goal, others) and (m.path.is_empty() or cell_free_for(m.path[0], key)):
+		m.detour_to = real if goal != real else Mover.NO_DETOUR
 		return
 	# Cara a cara en un pasillo estrecho: uno cede el paso (si no, los dos retroceden y
 	# avanzan a la vez sin fin). Cede quien tiene menos prioridad: se mete en un hueco
@@ -1178,6 +1192,10 @@ func inner_cost(edges: Array, kind: String) -> float:
 
 ## Construye paredes o una puerta en estos bordes (ver EdgeGrid). "" si se hizo, o el motivo.
 func build_inner(edges: Array, kind: String) -> String:
+	# Una puerta en la fachada de un solar es la entrada de los clientes: se lleva ahí.
+	if kind == "puerta" and edges.size() == 1 and LotPlan.is_lot(layout) and WallPlan.is_facade(edges[0]) \
+			and not LotPlan.is_entrance(layout, edges[0]) and layout.walls.has(edges[0]):
+		return move_door(int(edges[0].y) / 2)
 	var problem := WallPlan.build_problem(layout, edges, kind)
 	if problem != "":
 		return problem
