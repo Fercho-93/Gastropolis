@@ -44,6 +44,8 @@ static func is_shell(layout: RestaurantLayout, e: Vector2i) -> bool:
 ## Por qué no se puede poner `id` en la parte `part` de la pared de este borde ("" si se puede;
 ## con id "" se quita lo que haya).
 static func finish_problem(layout: RestaurantLayout, key: Vector2i, part: String, id: String) -> String:
+	if part == "puerta":
+		return DoorStyles.problem(layout, key, id)
 	if not layout.walls.has(key):
 		if key.x == -1 and posmod(key.y, 2) == 0 and layout.door_rows.has(key.y / 2):
 			return "Es la puerta del local"
@@ -79,7 +81,11 @@ static func ambience(layout: RestaurantLayout) -> float:
 		style_total += float(styles.get(seg["estilo"], {}).get("ambiente", 0))
 		total += float(openings.get(seg["abertura"], {}).get("ambiente", 0))
 		count += 1
-	return total + (style_total / count if count > 0 else 0.0)
+	return total + (style_total / count if count > 0 else 0.0) + DoorStyles.ambience(layout)
+
+
+static func faces_dining(layout: RestaurantLayout, e: Vector2i) -> bool:
+	return _faces_dining(layout, e)
 
 
 ## ¿Da al comedor esta pared? (por algún lado tiene una casilla del local fuera de las
@@ -212,6 +218,8 @@ static func _put(layout: RestaurantLayout, edges: Array, kind: String) -> void:
 	for e in edges:
 		if layout.walls.has(e):
 			var seg: Dictionary = layout.walls[e]
+			if seg["tipo"] == "puerta" and kind != "puerta":
+				seg["abertura"] = ""  # el modelo de puerta no se queda en la pared
 			seg["tipo"] = kind
 			if kind == "puerta":
 				seg["abertura"] = ""

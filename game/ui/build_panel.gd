@@ -10,7 +10,7 @@ signal done
 
 const DECOR_TABS := [["mesas", "Mesas", "table"], ["plantas", "Plantas", "leaf"], ["decoracion", "Decoración", "gem"],
 		["luces", "Luces", "lamp"], ["servicio", "Servicio", "bell"], ["cocina", "Cocina", "chef"], ["equipo", "Equipo", "rooms"], ["suelos", "Suelos", "floor"], ["paredes", "Paredes", "roller"],
-		["ventanas", "Ventanas", "window"], ["cuadros", "Cuadros", "frame"]]
+		["ventanas", "Ventanas", "window"], ["puertas", "Puertas", "door"], ["cuadros", "Cuadros", "frame"]]
 const BUILD_TABS := [["habitaciones", "Habitaciones", "rooms"], ["tabiques", "Muros", "grid"],
 		["fachada", "Fachada", "home"], ["ampliar", "Ampliar local", "building"]]
 const TABS := DECOR_TABS + BUILD_TABS
@@ -488,6 +488,13 @@ func _show_tab(tab: String) -> void:
 				var def: Dictionary = layout.wall_catalog["aberturas"][id]
 				_add_card("p:abertura:" + id, def["nombre"], "%d € · amb. +%s" % [int(def["precio"]), _num(def["ambiente"])], Icon.new("abertura", id), build.choose_wall.bind("abertura", id))
 			_add_card("p:abertura:", "Tapiar ventana", "Cierra el hueco", Icon.new("quitar", ""), build.choose_wall.bind("abertura", ""))
+		"puertas":
+			# Como las ventanas: se elige el modelo y se toca una puerta (o la entrada de la calle).
+			for id in DoorStyles.catalog(layout):
+				var def: Dictionary = DoorStyles.catalog(layout)[id]
+				var icon := Icon.new("puerta", id)
+				icon.door = def
+				_add_card("p:puerta:" + id, def["nombre"], "%d € · amb. +%s" % [int(def["precio"]), _num(def["ambiente"])], icon, build.choose_wall.bind("puerta", id))
 		"habitaciones":
 			# Como en los Sims: la habitación vacía (sus muebles deciden qué es), las ya hechas
 			# con todo dentro y el derribo.
@@ -767,6 +774,8 @@ class Icon extends Control:
 	var art: Texture2D
 	## Etiqueta en la esquina (el tamaño de una habitación hecha), o "".
 	var badge := ""
+	## Datos del modelo de puerta que se dibuja (kind "puerta").
+	var door := {}
 
 	func _init(k: String, i: String, c: Color = Color.WHITE) -> void:
 		kind = k
@@ -847,6 +856,76 @@ class Icon extends Control:
 				draw_line(c + Vector2(-34, 24), c + Vector2(34, -24), Color("e57373"), 5.0)
 			"adorno":
 				_draw_ornament(c)
+			"puerta":
+				_draw_door(c)
+
+	## Una puerta vista de frente, en su pared, según su forma (ver DoorStyles).
+	func _draw_door(c: Vector2) -> void:
+		var c1 := Color(door.get("color", "8a5a35"))
+		var c2 := Color(door.get("color2", door.get("color", "6d4428")))
+		var glass := Color("a9d3f0")
+		draw_rect(Rect2(Vector2(c.x - 70, 6), Vector2(140, 104)), Color("e6d7bf"))
+		draw_rect(Rect2(Vector2(c.x - 80, 108), Vector2(160, 4)), Color("b9a988"))
+		var hole := Rect2(Vector2(c.x - 30, 22), Vector2(60, 86))
+		var form: String = door.get("forma", "paso")
+		var arched := form in ["arco", "rustica"]
+		if arched:
+			draw_circle(Vector2(c.x, hole.position.y + 30), 30.0, Color("7a6a55"))
+			hole = Rect2(hole.position + Vector2(0, 30), hole.size - Vector2(0, 30))
+		draw_rect(hole, Color("7a6a55"))
+		match form:
+			"paso":
+				draw_rect(hole.grow(4), c1, false, 6.0)
+			"arco":
+				draw_arc(Vector2(c.x, hole.position.y), 33.0, PI, TAU, 24, c1, 5.0)
+			"hoja":
+				draw_rect(hole.grow(4), c2, false, 6.0)
+				draw_rect(hole, c1)
+				draw_rect(Rect2(hole.position + Vector2(10, 8), Vector2(40, 30)), c2, false, 3.0)
+				draw_rect(Rect2(hole.position + Vector2(10, 46), Vector2(40, 30)), c2, false, 3.0)
+				draw_circle(hole.position + Vector2(50, 46), 3.5, Color("d9b45a"))
+			"cristal":
+				draw_rect(hole, glass)
+				draw_rect(hole, c1, false, 6.0)
+				draw_line(hole.position + Vector2(48, 30), hole.position + Vector2(48, 56), Color("c9ccd1"), 3.0)
+			"doble":
+				draw_rect(hole, glass)
+				draw_rect(hole, c1, false, 5.0)
+				draw_line(Vector2(c.x, hole.position.y), Vector2(c.x, hole.end.y), c1, 4.0)
+				for x in [-6.0, 6.0]:
+					draw_line(Vector2(c.x + x, hole.position.y + 32), Vector2(c.x + x, hole.position.y + 54), Color("f5e6b8"), 2.0)
+			"vaiven":
+				for x in [hole.position.x, c.x + 1]:
+					var half := Rect2(Vector2(x, hole.position.y + 26), Vector2(29, 40))
+					draw_rect(half, c1)
+					for k in 4:
+						draw_line(Vector2(x + 2, half.position.y + 6 + k * 9), Vector2(x + 27, half.position.y + 6 + k * 9), c1.darkened(0.25), 2.0)
+			"rustica":
+				draw_circle(Vector2(c.x, hole.position.y), 30.0, c1)
+				draw_rect(hole, c1)
+				for k in 3:
+					var x := hole.position.x + 15.0 * (k + 1)
+					draw_line(Vector2(x, hole.position.y - 26), Vector2(x, hole.end.y), c1.darkened(0.3), 2.0)
+				for y in [hole.position.y + 4, hole.end.y - 16]:
+					draw_rect(Rect2(Vector2(hole.position.x, y), Vector2(60, 5)), c2)
+				draw_circle(hole.position + Vector2(48, 26), 4.0, c2)
+			"metal":
+				draw_rect(hole.grow(4), c2, false, 6.0)
+				draw_rect(hole, c1)
+				draw_circle(hole.position + Vector2(30, 26), 12.0, c2)
+				draw_circle(hole.position + Vector2(30, 26), 8.0, glass)
+				draw_rect(Rect2(hole.position + Vector2(0, 70), Vector2(60, 16)), c2)
+			"corredera":
+				draw_rect(Rect2(hole.position + Vector2(-4, -8), Vector2(110, 5)), c1)
+				var leaf := Rect2(hole.position + Vector2(34, -2), Vector2(60, 88))
+				draw_rect(leaf, glass)
+				draw_rect(leaf, c1, false, 5.0)
+				draw_line(Vector2(leaf.position.x + 40, leaf.position.y + 30), Vector2(leaf.position.x + 50, leaf.position.y + 30), c1, 4.0)
+			"cortina":
+				for k in 8:
+					var x := hole.position.x + 2 + k * 7.3
+					draw_rect(Rect2(Vector2(x, hole.position.y + 3), Vector2(5, 82)), c1 if k % 2 == 0 else c2)
+				draw_rect(Rect2(hole.position + Vector2(-2, 0), Vector2(64, 4)), Color("5a5f66"))
 
 	## Pastilla oscura arriba a la izquierda con el tamaño: distingue las habitaciones hechas.
 	func _draw_badge() -> void:
@@ -1092,10 +1171,15 @@ func _refresh() -> void:
 				_choice(brush[1], build.brush == brush[0], build.set_brush.bind(brush[0]))
 			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.PARED:
-			if text == "":
-				text = "Toca una pared para cambiarla."
-			for scope in [["tramo", "Un tramo"], ["pared", "Pared entera"]]:
-				_choice(scope[1], build.wall_scope == scope[0], build.set_wall_scope.bind(scope[0]))
+			if build.wall_part == "puerta":
+				if text == "":
+					var def: Dictionary = DoorStyles.catalog(build.sim.layout).get(build.wall_id, {})
+					text = "%s: toca una puerta, o la de la calle, para cambiarla." % def.get("nombre", "Puerta")
+			else:
+				if text == "":
+					text = "Toca una pared para cambiarla."
+				for scope in [["tramo", "Un tramo"], ["pared", "Pared entera"]]:
+					_choice(scope[1], build.wall_scope == scope[0], build.set_wall_scope.bind(scope[0]))
 			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.TABIQUE:
 			if text == "":

@@ -701,6 +701,12 @@ Hito 1 en curso:
     mover la puerta; no se deshace). En la puerta de la calle pueden coincidir dos personas,
     para que nadie parado en ella cierre el local, y quien espera junto a su sitio porque está
     ocupado sigue recordando adónde iba (`Mover.detour_to`).
+  - **Modelos de puerta**, como las ventanas (Decorar → **Puertas**; `simulation/door_styles.gd`,
+    `data/paredes.json` → `puertas`): paso con marco, arco, madera, blanca lacada, cristal,
+    doble de cristal, vaivén, rústica, metálica con ojo de buey, corredera de cristal y cortina
+    de tiras. Se elige el modelo y se toca una puerta: interior, trasera o **la de la calle**
+    (en un solar). Las que dan al comedor (y la entrada) suman su ambiente. De serie: paso con
+    marco dentro, madera en las traseras y cristal en la entrada.
   - **Requisitos para abrir** (en la barra de arriba, «Para abrir: …», y en el ordenador):
     edificio cerrado (paredes en los cuatro lados), sin césped dentro, cocina con fogón y pase
     y despensa con estantería. Las paredes de la derecha y de abajo se bajan cuando tapan la

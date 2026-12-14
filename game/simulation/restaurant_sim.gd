@@ -860,7 +860,7 @@ func paint_floor(cells: Array, material: String) -> Dictionary:
 func wall_part_price(part: String, id: String) -> float:
 	if id == "":
 		return 0.0
-	var group: String = { "estilo": "estilos", "abertura": "aberturas", "adorno": "adornos" }[part]
+	var group: String = { "estilo": "estilos", "abertura": "aberturas", "adorno": "adornos", "puerta": "puertas" }[part]
 	return float(layout.wall_catalog.get(group, {}).get(id, {}).get("precio", 0))
 
 
@@ -1478,6 +1478,7 @@ func snapshot() -> Dictionary:
 		"rooms": layout.rooms.duplicate(true),
 		"furniture": layout.furniture.duplicate(true), "floors": layout.floors.duplicate(),
 		"walls": layout.walls.duplicate(true), "bought": _bought_this_session.duplicate(),
+		"entrance": layout.entrance_door,
 		"next_uid": layout._next_uid, "next_room": layout._next_room_id,
 		"facade": facade.serialize(),
 	}
@@ -1492,6 +1493,7 @@ func restore(snap: Dictionary) -> void:
 	layout.furniture.assign(snap["furniture"].duplicate(true))
 	layout.floors = snap["floors"].duplicate()
 	layout.walls = snap["walls"].duplicate(true)
+	layout.entrance_door = snap.get("entrance", layout.entrance_door)
 	_bought_this_session = snap["bought"].duplicate()
 	layout._next_uid = snap["next_uid"]
 	layout._next_room_id = snap["next_room"]

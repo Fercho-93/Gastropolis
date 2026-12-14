@@ -51,6 +51,7 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 			"muebles": layout.furniture.duplicate(true),
 			"suelos": layout.floors.duplicate(),
 			"paredes": layout.walls.duplicate(true),
+			"puerta_entrada": layout.entrance_door,
 			"siguiente_mueble": layout._next_uid,
 			"siguiente_habitacion": layout._next_room_id,
 			"mesas_sucias": dirty_tables,
@@ -123,6 +124,7 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 			for e in missing:
 				if sides.has(e):
 					layout.walls[e] = WallPlan.segment("pared", RestaurantLayout.RAW_WALL)
+	layout.entrance_door = plan.get("puerta_entrada", "")
 	layout._next_uid = int(plan["siguiente_mueble"])
 	layout._next_room_id = int(plan["siguiente_habitacion"])
 	layout._rebuild()

@@ -64,6 +64,7 @@ func _initialize() -> void:
 	test_raw_local()
 	test_facade()
 	test_move_door()
+	test_door_styles()
 	test_furniture_design()
 	test_debug_tools()
 	test_save_and_load()
@@ -2886,6 +2887,57 @@ func test_move_door() -> void:
 	var migrated := SaveGame.restore(sim_data, old_state)
 	check(not old_walls.has(WallPlan.front_edge(0)) and (LotPlan.missing_walls(migrated.layout).all(func(e: Vector2i): return LotPlan.is_entrance(migrated.layout, e))), "una partida vieja con el hueco ancho carga con el edificio cerrado")
 	check(ready_made.build_inner([WallPlan.front_edge(3)], "puerta") != "", "en el restaurante de siempre la fachada no se toca")
+
+
+## Modelos de puerta, como las ventanas: interiores, traseras y la entrada de un solar.
+func test_door_styles() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var sim_data: Dictionary = data.sim_data("universitario", "mediano")
+	var sim := built(RestaurantSim.new(sim_data, 11 * 60, 3))
+	var ready_made := RestaurantSim.new(data.sim_data("universitario"), 11 * 60, 3)
+	data.free()
+	var layout := sim.layout
+	check(DoorStyles.catalog(layout).size() >= 8, "hay muchos modelos de puerta (%d)" % DoorStyles.catalog(layout).size())
+	var all := { "paredes": true, "suelo": true, "equipo": true }
+	check(sim.create_room("aseos", Vector2i(4, 0), Vector2i(6, 1), all) == "", "se hacen unos baños con su puerta")
+	var door := RoomFinishes.NONE
+	for e in sim.layout.walls:
+		if sim.layout.walls[e]["tipo"] == "puerta" and not WallPlan.is_shell(sim.layout, e):
+			door = e
+	check(door != RoomFinishes.NONE, "los baños tienen puerta")
+	check(DoorStyles.model_of(sim.layout, door) == "paso", "una puerta interior es de serie un paso con marco")
+	var money := sim.finances.money
+	var ambience := WallPlan.ambience(sim.layout)
+	check(sim.change_wall(door, "puerta", "madera") == "", "se le pone una puerta de madera")
+	check(DoorStyles.model_of(sim.layout, door) == "madera", "y la tiene")
+	check(is_equal_approx(sim.finances.money, money - float(DoorStyles.catalog(sim.layout)["madera"]["precio"])), "cobrando su precio")
+	check(sim.change_wall(door, "puerta", "madera") != "", "no se pone dos veces")
+	check(sim.change_wall(door, "abertura", "ventana") != "", "una puerta no lleva ventana")
+	var plain := RoomFinishes.NONE
+	for e in sim.layout.walls:
+		if sim.layout.walls[e]["tipo"] == "pared":
+			plain = e
+	check(sim.change_wall(plain, "puerta", "madera") != "", "en una pared sin puerta no se pone")
+	check(sim.change_wall(door, "puerta", "no_existe") != "", "ni un modelo que no existe")
+	# La entrada de la calle.
+	var entrance := WallPlan.front_edge(sim.layout.door_rows[0])
+	check(DoorStyles.model_of(sim.layout, entrance) == "cristal", "la entrada es de serie de cristal")
+	ambience = WallPlan.ambience(sim.layout)
+	check(sim.change_wall(entrance, "puerta", "doble_cristal") == "", "se cambia la puerta de la calle")
+	check(sim.layout.entrance_door == "doble_cristal" and WallPlan.ambience(sim.layout) > ambience, "y sube el ambiente")
+	var snap := sim.snapshot()
+	check(sim.change_wall(entrance, "puerta", "rustica") == "", "se prueba otra")
+	sim.restore(snap)
+	check(sim.layout.entrance_door == "doble_cristal", "deshacer la devuelve")
+	var loaded := SaveGame.restore(sim_data, SaveGame.serialize(sim, 11 * 60))
+	check(loaded.layout.entrance_door == "doble_cristal" and DoorStyles.model_of(loaded.layout, door) == "madera", "las puertas se guardan con la partida")
+	sim.free_build = true
+	check(sim.move_door(2) == "" and sim.layout.entrance_door == "doble_cristal", "al mover la entrada se lleva su puerta")
+	# Una puerta que se tapia pierde su modelo.
+	WallPlan.build(sim.layout, [door], "pared")
+	check(sim.layout.walls[door]["abertura"] == "", "al tapiarla no queda la puerta en la pared")
+	check(ready_made.change_wall(WallPlan.front_edge(ready_made.layout.door_rows[1]), "puerta", "madera") != "", "la entrada ancha del restaurante de siempre no lleva puerta")
 
 
 func test_room_demolition() -> void:

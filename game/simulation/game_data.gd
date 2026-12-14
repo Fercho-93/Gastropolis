@@ -53,7 +53,8 @@ func load_all() -> void:
 	habitaciones = _by_id(_load_json("habitaciones.json"))
 	colecciones = _by_id(_load_json("colecciones.json"))
 	var walls = _load_json("paredes.json")
-	paredes = { "estilos": _by_id(walls["estilos"]), "aberturas": _by_id(walls["aberturas"]), "adornos": _by_id(walls["adornos"]) }
+	paredes = { "estilos": _by_id(walls["estilos"]), "aberturas": _by_id(walls["aberturas"]), "adornos": _by_id(walls["adornos"]),
+			"puertas": _by_id(walls.get("puertas", [])), "puerta_de_serie": walls.get("puerta_de_serie", {}) }
 	fachada = _load_json("fachada.json")
 	for error in validate():
 		push_error(error)

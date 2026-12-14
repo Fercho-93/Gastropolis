@@ -965,13 +965,15 @@ func _tap_floor(screen_pos: Vector2) -> void:
 
 
 func _tap_wall(screen_pos: Vector2) -> void:
-	var key := finishes.pick_wall(camera, screen_pos) if finishes != null else RoomFinishes.NONE
+	# Para cambiar una puerta también vale la de la calle (que no es un tramo de pared).
+	var extra := DoorStyles.street_edges(sim.layout) if wall_part == "puerta" else ([] as Array[Vector2i])
+	var key := finishes.pick_wall(camera, screen_pos, extra) if finishes != null else RoomFinishes.NONE
 	if key == RoomFinishes.NONE:
-		message = "Toca una pared para cambiarla."
+		message = "Toca una puerta (o la de la calle) para cambiarla." if wall_part == "puerta" else "Toca una pared para cambiarla."
 		_refresh()
 		return
 	var keys: Array[Vector2i] = [key]
-	if wall_scope == "pared":
+	if wall_scope == "pared" and wall_part != "puerta":
 		keys = EdgeGrid.run_through(key, sim.layout.walls)
 	var done := 0
 	var spent := 0.0

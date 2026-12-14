@@ -85,6 +85,8 @@ var floors := {}
 var walls := {}
 ## Filas de la fachada que son el hueco de la entrada (sin pared).
 var door_rows: Array[int] = []
+## Modelo de la puerta de la calle de un solar ("" = el de serie; ver DoorStyles).
+var entrance_door := ""
 ## Habitaciones: tipos (de habitaciones.json) y las creadas {id, tipo, rect: Rect2i}.
 var room_types: Dictionary = {}
 ## Colecciones (estilos) de colecciones.json: id -> {nombre, gusta, disgusta, ...}
@@ -928,6 +930,10 @@ func wall_problem(key: Vector2i, part: String, id: String) -> String:
 
 
 func set_wall_part(key: Vector2i, part: String, id: String) -> void:
+	if part == "puerta":
+		DoorStyles.apply(self, key, id)
+		_recompute_finish_effects()
+		return
 	if not walls.has(key):
 		return
 	walls[key][part] = id

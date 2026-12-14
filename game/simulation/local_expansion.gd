@@ -50,6 +50,7 @@ static func build(old: RestaurantLayout, dw: int, dh: int, door_row := -1) -> Re
 		door_row = move_cell(old.reception_cell, cw, h, dw, dh, op).y
 	var fresh := RestaurantLayout.new(LocalFactory.build(cw + dw, h + dh, door_row), old.catalog, finishes)
 	fresh.furniture.clear()
+	fresh.entrance_door = old.entrance_door
 	for f in old.furniture:
 		var moved: Dictionary = f.duplicate(true)
 		moved["celda"] = move_cell(f["celda"], cw, h, dw, dh, op)

@@ -291,66 +291,133 @@ func _segment(e: Vector2i, seg: Dictionary) -> void:
 	_wbox(e, 0.0, STUB + 0.015, 0.0, 1.0, 0.03, t + 0.02, _trim_mat("remate", Color("fbf8f2")), true)
 
 
-## Puerta interior: marco de madera, hueco de paso y pared encima del dintel.
+## Puerta (interior, trasera o la entrada): pared encima del dintel, las jambas y la hoja del
+## modelo elegido (DoorStyles). Las hojas se ven abiertas hacia dentro, salvo las traseras, que
+## no usa nadie y se ven cerradas.
 func _door(e: Vector2i, seg: Dictionary) -> void:
-	var mat := _style_mat(seg["estilo"])
-	var t := _thick(e)
-	var wood := _trim_mat("marco", Color("8a5a35"))
-	_wbox(e, 0.0, (DOOR_TOP + H) / 2.0, 0.0, 1.0, H - DOOR_TOP, t, mat)
-	for sign in [-1.0, 1.0]:
-		_wbox(e, sign * 0.45, DOOR_TOP / 2.0, 0.0, 0.1, DOOR_TOP, t, mat)
-		_wbox(e, sign * 0.39, DOOR_TOP / 2.0, 0.0, 0.05, DOOR_TOP, t + 0.04, wood)
-	_wbox(e, 0.0, DOOR_TOP, 0.0, 0.86, 0.06, t + 0.04, wood)
-	_wbox(e, 0.0, H + 0.03, 0.0, 1.0, 0.06, t + 0.08, _trim_mat("remate", Color("fbf8f2")))
-	# Bajada: solo las jambas, para ver que ahí hay una puerta.
-	for sign in [-1.0, 1.0]:
-		_wbox(e, sign * 0.42, STUB / 2.0, 0.0, 0.16, STUB, t + 0.04, wood, true)
-	# Puerta al exterior (trasera): con su hoja cerrada y su pomo.
-	if _group(e) != "I":
-		_wbox(e, 0.0, DOOR_TOP / 2.0, 0.0, 0.76, DOOR_TOP - 0.02, 0.05, _trim_mat("hoja", Color("6d4428")))
-		for sign in [-1.0, 1.0]:
-			_wbox(e, 0.0, DOOR_TOP * (0.5 + sign * 0.22), 0.03, 0.6, 0.03, 0.02, _trim_mat("moldura", Color("5a361f")))
-		_ball(_wpos(e, 0.28, 0.62, 0.06), 0.035, Color("d9b45a"), e)
+	var def := DoorStyles.def_of(sim.layout, e)
+	var opened := 0.0 if _group(e) != "I" else 82.0
+	_door_model(e, def, _style_mat(seg["estilo"]), opened)
 
 
-## Puerta de la calle de un solar: pared encima, marco oscuro y una hoja de cristal abierta
-## hacia dentro (los clientes entran y salen sin que nadie la abra).
+## Puerta de la calle de un solar: la de serie es de cristal, abierta hacia dentro (los
+## clientes entran y salen sin que nadie la abra). Con un felpudo en la acera.
 func _street_door(row: int) -> void:
 	var e := WallPlan.front_edge(row)
 	var layout := sim.layout
 	var beside := WallPlan.front_edge(row - 1) if layout.walls.has(WallPlan.front_edge(row - 1)) else WallPlan.front_edge(row + 1)
-	var mat := _style_mat(_style_of(beside))
+	_door_model(e, DoorStyles.def_of(layout, e), _style_mat(_style_of(beside)), 68.0)
+	_wbox(e, 0.0, 0.012, -_thick(e) / 2.0 - 0.3, 0.7, 0.02, 0.4, _trim_mat("felpudo", Color("8d6e4f")))
+
+
+func _door_model(e: Vector2i, def: Dictionary, mat: Material, opened: float) -> void:
 	var t := _thick(e)
-	var metal := _trim_mat("metal_puerta", Color("3b4048"))
+	var form: String = def.get("forma", "paso")
+	var c1 := Color(def.get("color", "8a5a35"))
+	var c2 := Color(def.get("color2", def.get("color", "6d4428")))
+	var main := _trim_mat("puerta_" + c1.to_html(false), c1)
+	var second := _trim_mat("puerta_" + c2.to_html(false), c2)
+	var gold := _trim_mat("pomo", Color("d9b45a"))
+	# Pared encima del dintel, los dos lados del hueco y el remate de arriba.
 	_wbox(e, 0.0, (DOOR_TOP + H) / 2.0, 0.0, 1.0, H - DOOR_TOP, t, mat)
 	for sign in [-1.0, 1.0]:
 		_wbox(e, sign * 0.45, DOOR_TOP / 2.0, 0.0, 0.1, DOOR_TOP, t, mat)
-		_wbox(e, sign * 0.39, DOOR_TOP / 2.0, 0.0, 0.05, DOOR_TOP, t + 0.04, metal)
-	_wbox(e, 0.0, DOOR_TOP, 0.0, 0.86, 0.07, t + 0.04, metal)
 	_wbox(e, 0.0, H + 0.03, 0.0, 1.0, 0.06, t + 0.08, _trim_mat("remate", Color("fbf8f2")))
-	# Felpudo en la acera, delante de la puerta.
-	_wbox(e, 0.0, 0.012, -t / 2.0 - 0.3, 0.7, 0.02, 0.4, _trim_mat("felpudo", Color("8d6e4f")))
-	# La hoja, girada sobre la bisagra (en un lado del marco) hacia dentro.
-	var hinge := _wpos(e, -0.36, 0.0, t / 2.0)
-	var angle := deg_to_rad(68.0)
-	var dir := _along(e) * cos(angle) + _inward(e) * sin(angle)
-	var yaw := atan2(-dir.z, dir.x)
-	var leaf := [
-		[0.36, DOOR_TOP / 2.0, 0.66, DOOR_TOP - 0.16, 0.02, _glass_mat],
-		[0.02, DOOR_TOP / 2.0, 0.05, DOOR_TOP - 0.04, 0.05, metal],
-		[0.70, DOOR_TOP / 2.0, 0.05, DOOR_TOP - 0.04, 0.05, metal],
-		[0.36, DOOR_TOP - 0.05, 0.72, 0.06, 0.05, metal],
-		[0.36, 0.07, 0.72, 0.12, 0.05, metal],
-		[0.60, 0.62, 0.03, 0.4, 0.07, _trim_mat("tirador", Color("c9ccd1"))],
+	var arched := form in ["arco", "rustica"]
+	if arched:
+		_arch(e, mat, t)
+	else:
+		var frame := second if form in ["hoja", "rustica", "metal"] else main
+		for sign in [-1.0, 1.0]:
+			_wbox(e, sign * 0.39, DOOR_TOP / 2.0, 0.0, 0.05, DOOR_TOP, t + 0.04, frame)
+		_wbox(e, 0.0, DOOR_TOP, 0.0, 0.86, 0.06, t + 0.04, frame)
+	# Bajada: solo las jambas, para ver que ahí hay una puerta.
+	for sign in [-1.0, 1.0]:
+		_wbox(e, sign * 0.42, STUB / 2.0, 0.0, 0.16, STUB, t + 0.04, main if form != "cristal" else second, true)
+	var hi := DOOR_TOP - 0.03
+	match form:
+		"hoja":
+			_leaf(e, -0.36, 1.0, opened, [
+				[0.36, hi / 2.0, 0.72, hi, 0.05, main],
+				[0.36, hi * 0.72, 0.5, hi * 0.34, 0.065, second],
+				[0.36, hi * 0.27, 0.5, hi * 0.34, 0.065, second],
+				[0.62, 0.6, 0.06, 0.06, 0.12, gold]])
+		"cristal":
+			_leaf(e, -0.36, 1.0, opened, _glass_leaf(0.72, hi, main))
+		"doble":
+			_leaf(e, -0.36, 1.0, opened, _glass_leaf(0.36, hi, main))
+			_leaf(e, 0.36, -1.0, opened, _glass_leaf(0.36, hi, main))
+		"vaiven":
+			for side in [[-0.36, 1.0], [0.36, -1.0]]:
+				var parts := [[0.18, 0.75, 0.35, 0.62, 0.04, main]]
+				for k in 4:
+					parts.append([0.18, 0.5 + k * 0.16, 0.33, 0.05, 0.055, second])
+				_leaf(e, side[0], side[1], minf(opened, 18.0), parts)
+		"rustica":
+			var planks := []
+			for k in 4:
+				planks.append([0.09 + k * 0.18, (hi - 0.08) / 2.0, 0.17, hi - 0.08, 0.06, main])
+			for v in [0.3, hi - 0.4]:
+				planks.append([0.36, v, 0.72, 0.05, 0.075, second])
+			planks.append([0.62, 0.62, 0.05, 0.12, 0.12, second])
+			_leaf(e, -0.36, 1.0, opened, planks)
+		"metal":
+			_leaf(e, -0.36, 1.0, opened, [
+				[0.36, hi / 2.0, 0.72, hi, 0.05, main],
+				[0.36, hi * 0.72, 0.26, 0.26, 0.06, second],
+				[0.36, hi * 0.72, 0.18, 0.18, 0.07, _glass_mat],
+				[0.36, 0.12, 0.72, 0.2, 0.06, second],
+				[0.64, 0.62, 0.04, 0.3, 0.1, second]])
+		"corredera":
+			# La hoja, corrida sobre la pared de al lado por la cara de dentro, y su guía.
+			_wbox(e, 0.3, DOOR_TOP + 0.04, t / 2.0 + 0.04, 1.6, 0.05, 0.05, main)
+			var slide := 0.72 if opened > 0.0 else 0.0
+			for part in _glass_leaf(0.76, hi, main):
+				_wbox(e, -0.38 + slide + float(part[0]), part[1], t / 2.0 + 0.06, part[2], part[3], part[4], part[5])
+		"cortina":
+			_wbox(e, 0.0, DOOR_TOP - 0.02, 0.0, 0.8, 0.04, t + 0.02, second)
+			for k in 9:
+				var strip := _wbox(e, -0.36 + k * 0.09, DOOR_TOP / 2.0, 0.0, 0.07, DOOR_TOP - 0.08, 0.015, main if k % 2 == 0 else second)
+				strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Las piezas de una hoja de cristal con perfil (en coordenadas de la hoja: desde la bisagra).
+func _glass_leaf(width: float, height: float, profile: Material) -> Array:
+	return [
+		[width / 2.0, height / 2.0, width - 0.08, height - 0.16, 0.02, _glass_mat],
+		[0.02, height / 2.0, 0.05, height, 0.05, profile],
+		[width - 0.02, height / 2.0, 0.05, height, 0.05, profile],
+		[width / 2.0, height - 0.03, width, 0.06, 0.05, profile],
+		[width / 2.0, 0.07, width, 0.12, 0.05, profile],
+		[width - 0.12, 0.62, 0.03, 0.4, 0.07, _trim_mat("tirador", Color("c9ccd1"))],
 	]
-	for part in leaf:
-		var piece := _box(Vector3(part[2], part[3], part[4]), hinge + dir * float(part[0]) + Vector3(0, part[1], 0), part[5], _side_full["O"])
+
+
+## Una hoja de puerta girada `degrees` hacia dentro sobre su bisagra (en `hinge_u`, y la hoja
+## sale hacia `side` = +1 o −1 a lo largo de la pared). `parts`: [desde la bisagra, altura,
+## ancho, alto, grosor, material].
+func _leaf(e: Vector2i, hinge_u: float, side: float, degrees: float, parts: Array) -> void:
+	var hinge := _wpos(e, hinge_u, 0.0, _thick(e) / 2.0 - 0.03)
+	var a := deg_to_rad(degrees)
+	var dir := _along(e) * side * cos(a) + _inward(e) * sin(a)
+	var yaw := atan2(-dir.z, dir.x)
+	for part in parts:
+		var piece := _box(Vector3(part[2], part[3], part[4]), hinge + dir * float(part[0]) + Vector3(0, part[1], 0), part[5], _full_node(e))
 		piece.rotation.y = yaw
 		if part[5] == _glass_mat:
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Bajada: solo las jambas.
-	for sign in [-1.0, 1.0]:
-		_wbox(e, sign * 0.42, STUB / 2.0, 0.0, 0.16, STUB, t + 0.04, metal, true)
+
+
+## Remate en arco: rellena de pared las esquinas de arriba del hueco, en escalones finos.
+func _arch(e: Vector2i, mat: Material, t: float) -> void:
+	var r := 0.4
+	var spring := DOOR_TOP - r
+	var steps := 10
+	for k in steps:
+		var u := -r + (k + 0.5) * (2.0 * r / steps)
+		var y := spring + sqrt(maxf(r * r - u * u, 0.0))
+		if DOOR_TOP - y > 0.005:
+			_wbox(e, u, (y + DOOR_TOP) / 2.0, 0.0, 2.0 * r / steps + 0.002, DOOR_TOP - y, t, mat)
 
 
 ## Esquinas del edificio: un poste donde se juntan dos paredes de fuera (las del contorno van
@@ -719,12 +786,12 @@ func side_hidden(side: String) -> bool:
 
 
 ## Tramo de pared (su borde) bajo un punto de la pantalla, o NONE.
-func pick_wall(camera: Camera3D, screen_pos: Vector2) -> Vector2i:
+func pick_wall(camera: Camera3D, screen_pos: Vector2, extra: Array[Vector2i] = []) -> Vector2i:
 	var origin := camera.project_ray_origin(screen_pos)
 	var dir := camera.project_ray_normal(screen_pos)
 	var best_t := INF
 	var best := NONE
-	for key in sim.layout.walls:
+	for key in sim.layout.walls.keys() + extra:
 		var e: Vector2i = key
 		var n := _inward(e)
 		var denom := dir.dot(n)

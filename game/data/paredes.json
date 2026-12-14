@@ -88,7 +88,9 @@
 			"categoria": "cuadros",
 			"precio": 45,
 			"ambiente": 2,
-			"radio": 3, "coleccion": "", "descripcion": "Un paisaje al atardecer."
+			"radio": 3,
+			"coleccion": "",
+			"descripcion": "Un paisaje al atardecer."
 		},
 		{
 			"id": "cuadro_abstracto",
@@ -96,7 +98,9 @@
 			"categoria": "cuadros",
 			"precio": 60,
 			"ambiente": 2,
-			"radio": 3, "coleccion": "industrial", "descripcion": "Colores y formas."
+			"radio": 3,
+			"coleccion": "industrial",
+			"descripcion": "Colores y formas."
 		},
 		{
 			"id": "fotos",
@@ -104,7 +108,9 @@
 			"categoria": "cuadros",
 			"precio": 35,
 			"ambiente": 1,
-			"radio": 2, "coleccion": "taberna", "descripcion": "Tres fotos del barrio."
+			"radio": 2,
+			"coleccion": "taberna",
+			"descripcion": "Tres fotos del barrio."
 		},
 		{
 			"id": "espejo",
@@ -112,7 +118,9 @@
 			"categoria": "cuadros",
 			"precio": 90,
 			"ambiente": 2,
-			"radio": 3, "coleccion": "clasica", "descripcion": "Da amplitud al local."
+			"radio": 3,
+			"coleccion": "clasica",
+			"descripcion": "Da amplitud al local."
 		},
 		{
 			"id": "reloj",
@@ -120,7 +128,9 @@
 			"categoria": "cuadros",
 			"precio": 40,
 			"ambiente": 1,
-			"radio": 2, "coleccion": "", "descripcion": "Para que nadie pierda la hora."
+			"radio": 2,
+			"coleccion": "",
+			"descripcion": "Para que nadie pierda la hora."
 		},
 		{
 			"id": "aplique",
@@ -129,7 +139,9 @@
 			"precio": 65,
 			"ambiente": 2,
 			"luz": true,
-			"radio": 2, "coleccion": "clasica", "descripcion": "Luz cálida sobre la pared."
+			"radio": 2,
+			"coleccion": "clasica",
+			"descripcion": "Luz cálida sobre la pared."
 		},
 		{
 			"id": "neon",
@@ -138,7 +150,9 @@
 			"precio": 110,
 			"ambiente": 3,
 			"luz": true,
-			"radio": 3, "coleccion": "retro", "descripcion": "Un letrero rosa que anima el local."
+			"radio": 3,
+			"coleccion": "retro",
+			"descripcion": "Un letrero rosa que anima el local."
 		},
 		{
 			"id": "estante_plantas",
@@ -146,7 +160,9 @@
 			"categoria": "plantas",
 			"precio": 55,
 			"ambiente": 2,
-			"radio": 2, "coleccion": "nordica", "descripcion": "Balda de madera con macetas y un tarro."
+			"radio": 2,
+			"coleccion": "nordica",
+			"descripcion": "Balda de madera con macetas y un tarro."
 		},
 		{
 			"id": "planta_colgante",
@@ -154,7 +170,120 @@
 			"categoria": "plantas",
 			"precio": 45,
 			"ambiente": 2,
-			"radio": 2, "coleccion": "", "descripcion": "Hiedra que cae por la pared."
+			"radio": 2,
+			"coleccion": "",
+			"descripcion": "Hiedra que cae por la pared."
 		}
-	]
+	],
+	"puertas": [
+		{
+			"id": "paso",
+			"nombre": "Paso con marco",
+			"forma": "paso",
+			"precio": 0,
+			"ambiente": 0,
+			"color": "8a5a35",
+			"descripcion": "Un hueco con su marco de madera, sin hoja."
+		},
+		{
+			"id": "arco",
+			"nombre": "Arco",
+			"forma": "arco",
+			"precio": 40,
+			"ambiente": 0.5,
+			"color": "fbf8f2",
+			"descripcion": "Paso abierto con el remate en arco."
+		},
+		{
+			"id": "madera",
+			"nombre": "Puerta de madera",
+			"forma": "hoja",
+			"precio": 60,
+			"ambiente": 0.5,
+			"color": "8a5a35",
+			"color2": "6d4428",
+			"descripcion": "La de toda la vida, con cuarterones y pomo dorado."
+		},
+		{
+			"id": "blanca",
+			"nombre": "Puerta blanca lacada",
+			"forma": "hoja",
+			"precio": 70,
+			"ambiente": 0.5,
+			"color": "f4f1ea",
+			"color2": "d9d3c7",
+			"descripcion": "Limpia y moderna."
+		},
+		{
+			"id": "cristal",
+			"nombre": "Puerta de cristal",
+			"forma": "cristal",
+			"precio": 110,
+			"ambiente": 1,
+			"color": "3b4048",
+			"descripcion": "Perfil oscuro y mucho cristal: se ve el comedor desde la calle."
+		},
+		{
+			"id": "doble_cristal",
+			"nombre": "Puerta doble de cristal",
+			"forma": "doble",
+			"precio": 180,
+			"ambiente": 1.5,
+			"color": "c9a15a",
+			"descripcion": "Dos hojas con perfil dorado: entrada de restaurante elegante."
+		},
+		{
+			"id": "vaiven",
+			"nombre": "Puertas de vaivén",
+			"forma": "vaiven",
+			"precio": 75,
+			"ambiente": 1,
+			"color": "a8764a",
+			"descripcion": "Dos medias hojas que se empujan: de taberna."
+		},
+		{
+			"id": "rustica",
+			"nombre": "Puerta rústica",
+			"forma": "rustica",
+			"precio": 130,
+			"ambiente": 1.5,
+			"color": "5e3a1c",
+			"color2": "2b2f3a",
+			"descripcion": "Tablones con herrajes de hierro y remate en arco."
+		},
+		{
+			"id": "metalica",
+			"nombre": "Puerta metálica",
+			"forma": "metal",
+			"precio": 90,
+			"ambiente": 0,
+			"color": "aab2bb",
+			"color2": "7d8790",
+			"descripcion": "Acero con ojo de buey: la de las cocinas."
+		},
+		{
+			"id": "corredera",
+			"nombre": "Corredera de cristal",
+			"forma": "corredera",
+			"precio": 150,
+			"ambiente": 1,
+			"color": "2f3237",
+			"descripcion": "Se desliza junto a la pared: no ocupa sitio al abrir."
+		},
+		{
+			"id": "cortina",
+			"nombre": "Cortina de tiras",
+			"forma": "cortina",
+			"precio": 25,
+			"ambiente": 0.5,
+			"color": "d8483b",
+			"color2": "f2c14e",
+			"descripcion": "Tiras de colores contra las moscas, como en los bares de siempre."
+		}
+	],
+	"puerta_de_serie": {
+		"interior": "paso",
+		"exterior": "madera",
+		"entrada": "cristal"
+	}
 }
