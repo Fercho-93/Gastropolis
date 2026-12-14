@@ -690,6 +690,8 @@ func _plan_demolition(c: Vector2i) -> void:
 		parts.append("se venden %d mueble%s" % [n, "" if n == 1 else "s"])
 	if not (p["paredes"] as Array).is_empty():
 		parts.append("se tiran sus paredes")
+	if not (p["suelo"] as Dictionary).is_empty():
+		parts.append("vuelve el suelo de antes")
 	var what := (", ".join(parts).capitalize().substr(0, 1) + ", ".join(parts).substr(1) + " · ") if not parts.is_empty() else ""
 	message = "¿Derribar %s? %s%s" % [String(def.get("nombre", "la habitación")).to_lower(), what,
 			"+%d €" % int(p["devuelve"]) if float(p["devuelve"]) > 0.0 else "no se recupera nada"]

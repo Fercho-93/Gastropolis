@@ -280,7 +280,8 @@ Plan por pasos:
      muebles, se tiran sus paredes · +685 €»); con el tic verde se derriba. Se vende su
      equipo (lo que es de esa habitación; mesas, plantas y decoración se quedan), se tiran sus
      paredes y su puerta (no las que comparte con otra habitación) y se recupera la mitad
-     (todo, si se compró en esta misma sesión de obras). El suelo se queda. Se puede deshacer
+     (todo, si se compró en esta misma sesión de obras). El suelo vuelve al de serie de esa
+     zona del local, salvo las casillas que el jugador haya pintado con otro. Se puede deshacer
      (`simulation/room_demolition.gd`).
    - ✅ **Un dedo mueve la vista también en Construir**, como en los juegos de móvil: un
      arrastre solo coge la pieza que está elegida (el mueble levantado o el plano de una

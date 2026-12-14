@@ -2575,4 +2575,15 @@ func test_room_demolition() -> void:
 	check(sim.layout.inner_walls.size() == shared - (plan["paredes"] as Array).size(), "ni sus paredes")
 	check(is_equal_approx(sim.finances.money, money + float(plan["devuelve"])), "se recupera lo anunciado (%d €)" % int(plan["devuelve"]))
 	check(not sim.layout.room_at(Vector2i(w - 2, 4)).is_empty(), "la despensa sigue en pie")
+	check(not (plan["suelo"] as Dictionary).is_empty(), "el plan devuelve el suelo de serie")
+	var base := RoomDemolition.default_floor(sim.layout, Vector2i(w - 2, 0))
+	check(base != "" and sim.layout.floors[Vector2i(w - 2, 0)] == base, "y el suelo de los baños vuelve al de serie (%s)" % base)
+	# Un despacho con una casilla pintada a mano: esa se queda como está.
+	check(sim.create_room("despacho", Vector2i(w - 3, 0), Vector2i(w - 2, 1), all) == "", "se hace un despacho con su suelo")
+	var own: String = sim.layout.room_types["despacho"]["suelo"]
+	var painted := "madera_natural" if own != "madera_natural" else "tarima"
+	sim.paint_floor([Vector2i(w - 3, 0)], painted)
+	check(sim.remove_room_at(Vector2i(w - 2, 1)) == "", "se derriba el despacho")
+	check(sim.layout.floors[Vector2i(w - 3, 0)] == painted, "la casilla pintada a mano se queda")
+	check(sim.layout.floors[Vector2i(w - 2, 1)] == RoomDemolition.default_floor(sim.layout, Vector2i(w - 2, 1)), "el resto vuelve al de serie")
 	check(RoomDemolition.plan(sim, Vector2i(0, 0))["problema"] != "", "donde no hay habitación no se derriba nada")
