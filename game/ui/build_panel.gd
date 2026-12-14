@@ -42,6 +42,10 @@ var _handles := {}
 ## Catálogo plegado: solo quedan las pestañas, para ver más local.
 var _collapsed := false
 var _scroll: ScrollContainer
+var _strip: Control
+var _swipe: SwipeScroll
+## Flechas de la tira de tarjetas: -1 izquierda, 1 derecha.
+var _arrows := {}
 var _handle_icon: TextureRect
 var _ambience_toggle: Button
 ## Tamaños de habitación (Libre, 2×2... 6×6): en la hoja de abajo, junto a las pestañas de
@@ -160,13 +164,43 @@ func _build_ui() -> void:
 	finish.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(finish)
 
+	# Las tarjetas: una tira que se desliza con el dedo, con flechas a los lados cuando hay
+	# más tarjetas que no se ven.
+	_strip = Control.new()
+	_strip.custom_minimum_size = Vector2(0, 184)
+	column.add_child(_strip)
 	_scroll = ScrollContainer.new()
-	_scroll.custom_minimum_size = Vector2(0, 184)
+	_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	column.add_child(_scroll)
+	_strip.add_child(_scroll)
 	_cards = HBoxContainer.new()
 	_cards.add_theme_constant_override("separation", 14)
 	_scroll.add_child(_cards)
+	_swipe = SwipeScroll.new(_scroll)
+	add_child(_swipe)
+	for dir in [-1, 1]:
+		var arrow := Button.new()
+		arrow.icon = UiStyle.icon("chevron_left" if dir < 0 else "chevron_right")
+		arrow.expand_icon = true
+		arrow.focus_mode = Control.FOCUS_NONE
+		arrow.custom_minimum_size = Vector2(64, 64)
+		arrow.add_theme_color_override("icon_normal_color", INK)
+		arrow.add_theme_color_override("icon_pressed_color", INK)
+		arrow.add_theme_color_override("icon_hover_color", INK)
+		arrow.add_theme_constant_override("icon_max_width", 34)
+		for state in ["normal", "hover", "pressed"]:
+			arrow.add_theme_stylebox_override(state, UiStyle.box(Color(1, 1, 1, 0.94), 32, 0, true))
+		arrow.set_anchors_preset(Control.PRESET_CENTER_LEFT if dir < 0 else Control.PRESET_CENTER_RIGHT)
+		arrow.offset_top = -40
+		arrow.offset_bottom = 24
+		arrow.offset_left = 4 if dir < 0 else -68
+		arrow.offset_right = 68 if dir < 0 else -4
+		arrow.pressed.connect(_page_cards.bind(dir))
+		arrow.visible = false
+		_strip.add_child(arrow)
+		_arrows[dir] = arrow
+	_scroll.get_h_scroll_bar().value_changed.connect(func(_v: float): _update_arrows())
+	_scroll.get_h_scroll_bar().changed.connect(_update_arrows)
 
 	_actions = PanelContainer.new()
 	_actions.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -415,6 +449,8 @@ func _show_tab(tab: String) -> void:
 		_cards.remove_child(child)
 		child.queue_free()
 	_card_buttons.clear()
+	if changing:
+		_scroll.scroll_horizontal = 0
 	var layout := build.sim.layout
 	match tab:
 		"suelos":
@@ -525,7 +561,7 @@ func _toggle_catalog() -> void:
 ## Pliega o despliega el catálogo. Plegado quedan las pestañas y el botón Listo.
 func _set_collapsed(on: bool) -> void:
 	_collapsed = on
-	_scroll.visible = not on
+	_strip.visible = not on
 	_bottom.offset_top = -(SHEET_FOLDED if on else SHEET_OPEN)
 	_handle_icon.texture = UiStyle.icon("chevron_up" if on else "chevron_down")
 	_place_actions.call_deferred()
@@ -623,7 +659,10 @@ func _add_card(key: String, name: String, info: String, thumb: Control, action: 
 	var card := Button.new()
 	card.custom_minimum_size = Vector2(240, 184)
 	card.focus_mode = Control.FOCUS_NONE
-	card.pressed.connect(action)
+	# Si el dedo ha deslizado la tira, no se pulsa la tarjeta en la que se soltó.
+	card.pressed.connect(func():
+		if not _swipe.just_swiped():
+			action.call())
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.offset_left = 12
@@ -645,6 +684,21 @@ func _add_card(key: String, name: String, info: String, thumb: Control, action: 
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cards.add_child(card)
 	_card_buttons[key] = card
+
+
+## Las flechas se ven solo si hay tarjetas escondidas hacia ese lado.
+func _update_arrows() -> void:
+	var bar := _scroll.get_h_scroll_bar()
+	var hidden_right := bar.max_value - bar.page - _scroll.scroll_horizontal
+	_arrows[-1].visible = _scroll.scroll_horizontal > 4
+	_arrows[1].visible = hidden_right > 4
+
+
+## Flecha: pasa casi una pantalla de tarjetas hacia ese lado.
+func _page_cards(dir: int) -> void:
+	var step := maxf(_scroll.size.x * 0.8, 240.0)
+	var tween := create_tween()
+	tween.tween_property(_scroll, "scroll_horizontal", int(_scroll.scroll_horizontal + dir * step), 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 ## Muestra de un material: la textura repetida.

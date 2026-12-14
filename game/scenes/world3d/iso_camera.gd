@@ -87,6 +87,28 @@ func screen_to_ground(screen_pos: Vector2) -> Vector3:
 	return origin + dir * (-origin.y / dir.y)
 
 
+## Al levantar un dedo se olvida siempre, aunque otro (dibujar una habitación, mover un
+## mueble, un botón) se haya quedado con ese toque: si no, la cámara creía que el dedo seguía
+## apoyado y se quedaba atascada, sin moverse ni hacer zoom.
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and not event.pressed:
+		_forget(event.index)
+
+
+## Si el juego pierde el foco (una notificación, cambiar de app), ningún dedo sigue apoyado.
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		_touches.clear()
+		_two_mode = ""
+		_panning = false
+
+
+func _forget(index: int) -> void:
+	_touches.erase(index)
+	if _touches.size() < 2:
+		_two_mode = ""
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -98,10 +120,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				_two_start = _touches.duplicate()
 				_two_mode = ""
 		else:
-			_touches.erase(event.index)
-			if _touches.size() < 2:
-				_two_mode = ""
+			_forget(event.index)
 	elif event is InputEventScreenDrag:
+		# Un dedo solo que la cámara no vio apoyarse (empezó en un botón o deslizando las
+		# tarjetas) no la mueve; como segundo dedo, sí (por ejemplo, para pellizcar).
+		if not _touches.has(event.index) and _touches.is_empty():
+			return
 		var before: Dictionary = _touches.duplicate()
 		if not before.has(event.index):
 			before[event.index] = event.position - event.relative
