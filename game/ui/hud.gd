@@ -20,6 +20,7 @@ extends CanvasLayer
 @onready var bottom_bar: Control = $BottomBar
 ## Modo construcción: botón de la barra de abajo y panel con el catálogo.
 var build_button: Button
+var wall_view: WallView
 var build_panel: BuildPanel
 @onready var speed_buttons := {
 	0: %PauseButton,
@@ -70,6 +71,15 @@ func _ready() -> void:
 	build_panel = BuildPanel.new()
 	build_panel.visible = false
 	add_child(build_panel)
+	# Paredes subidas, cortadas o bajadas, siempre a mano en el borde derecho (como en los Sims).
+	wall_view = WallView.new()
+	wall_view.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	wall_view.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	wall_view.offset_left = -96
+	wall_view.offset_right = -14
+	wall_view.offset_top = -150
+	wall_view.offset_bottom = 70
+	add_child(wall_view)
 	move_child(build_panel, top_bar.get_index())
 	game_menu = GameMenu.new()
 	add_child(game_menu)
@@ -277,6 +287,7 @@ func _process(delta: float) -> void:
 	# En el navegador del móvil no se puede forzar la horizontal: avisamos.
 	var window := get_viewport().get_visible_rect().size
 	rotate_hint.visible = window.x < window.y
+	wall_view.visible = not (computer.visible or day_report.is_visible_in_tree() or game_menu.visible or dialogue.visible)
 	var sim := Game.sim
 	# Si la conversación se corta (la persona se va, o mandas al gestor a otro sitio).
 	if dialogue.visible and not dialogue.is_self() and sim.manager.state != Manager.State.HABLANDO:
@@ -339,6 +350,8 @@ func blocks_point(screen_pos: Vector2) -> bool:
 	if toasts.covers(screen_pos):
 		return true
 	if build_panel != null and build_panel.covers(screen_pos):
+		return true
+	if wall_view != null and wall_view.visible and wall_view.get_global_rect().has_point(screen_pos):
 		return true
 	if _status_row.visible:
 		for child in _status_row.get_children():

@@ -699,6 +699,10 @@ Hito 1 en curso:
     edificio cerrado (paredes en los cuatro lados), sin césped dentro, cocina con fogón y pase
     y despensa con estantería. Las paredes de la derecha y de abajo se bajan cuando tapan la
     vista. Guardado versión 3: las partidas de antes cargan con su edificio cerrado.
+- ✅ **Vista de paredes siempre a mano** (`ui/wall_view.gd`): tres botones en el borde
+  derecho, jugando y construyendo, como en los Sims: paredes subidas, cortadas (se bajan las
+  que tapan la vista) y bajadas. Las tarjetas de construir se deslizan con el dedo y tienen
+  flechas cuando hay más (`ui/swipe_scroll.gd`); la cámara ya no se atasca tras dibujar.
 - ✅ **Habitaciones libres y habitaciones hechas** (fase 3; `simulation/room_usage.gd`,
   `room_presets.gd`, `data/habitaciones_hechas.json`):
   - Una habitación dibujada con la herramienta «Habitación» **no tiene tipo**: lo deciden

@@ -32,7 +32,6 @@ var _message: Label
 var _buttons: HBoxContainer
 var _free_toggle: CheckButton
 var _header: PanelContainer
-var _walls_button: Button
 var _section_buttons := {}
 const GAMAS := { "B": "Básica", "E": "Estándar", "P": "Premium" }
 const GAMA_COLORS := { "B": Color("8e9aab"), "E": Color("2f7fd6"), "P": Color("c9a15a") }
@@ -373,26 +372,7 @@ func _build_header() -> void:
 		_free_toggle.add_theme_color_override(key, INK)
 	_free_toggle.toggled.connect(_on_free_toggled)
 	row.add_child(_free_toggle)
-	# Como en los Sims: paredes subidas, cortadas (las que tapan, bajadas) o bajadas.
-	_walls_button = Button.new()
-	_walls_button.focus_mode = Control.FOCUS_NONE
-	_walls_button.icon = UiStyle.icon("building")
-	_walls_button.add_theme_constant_override("icon_max_width", 24)
-	_walls_button.add_theme_font_override("font", UiStyle.font(800))
-	_walls_button.add_theme_font_size_override("font_size", 20)
-	_walls_button.custom_minimum_size = Vector2(0, 50)
-	_walls_button.tooltip_text = "Subir o bajar las paredes para ver mejor"
-	UiStyle.style_tab(_walls_button, UiStyle.SOFT, INK, UiStyle.SOFT, INK)
-	_walls_button.toggle_mode = false
-	_walls_button.text = _walls_text()
-	_walls_button.pressed.connect(func():
-		RoomFinishes.next_wall_mode()
-		_walls_button.text = _walls_text())
-	row.add_child(_walls_button)
-
-
-func _walls_text() -> String:
-	return "Paredes: " + RoomFinishes.wall_mode
+	# Las paredes (subidas, cortadas o bajadas) se cambian con WallView, en el borde derecho.
 
 
 func _on_free_toggled(on: bool) -> void:
