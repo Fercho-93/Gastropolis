@@ -33,7 +33,7 @@ static func plan(sim: RestaurantSim, cell: Vector2i) -> Dictionary:
 		refund += sim.resale_value(f["uid"])
 	var walls := own_walls(layout, room)
 	for c in walls:
-		refund += wall_refund(layout.inner_walls[c])
+		refund += wall_refund(layout.walls[c]["tipo"])
 	out["muebles"] = furniture
 	out["paredes"] = walls
 	out["suelo"] = floor_reset(layout, room)
@@ -58,23 +58,9 @@ static func apply(sim: RestaurantSim, p: Dictionary) -> String:
 	return ""
 
 
-## Paredes y puertas de alrededor de la habitación que no son también de otra.
+## Paredes y puertas del contorno de la habitación que no son también de otra (ni del local).
 static func own_walls(layout: RestaurantLayout, room: Dictionary) -> Array[Vector2i]:
-	var rect: Rect2i = room["rect"]
-	var out: Array[Vector2i] = []
-	for x in range(rect.position.x - 1, rect.end.x + 1):
-		for y in range(rect.position.y - 1, rect.end.y + 1):
-			var c := Vector2i(x, y)
-			if rect.has_point(c) or not layout.inner_walls.has(c):
-				continue
-			var shared := false
-			for other in layout.rooms:
-				if other["id"] != room["id"] and (other["rect"] as Rect2i).grow(1).has_point(c):
-					shared = true
-					break
-			if not shared:
-				out.append(c)
-	return out
+	return WallPlan.own_border(layout, room)
 
 
 ## Casillas de la habitación que aún tienen su suelo y el material de serie al que vuelven.
@@ -109,7 +95,7 @@ static func _reset_floor(layout: RestaurantLayout, cells: Dictionary) -> void:
 		layout.set_floor(by_material[material], material)
 
 
-## Lo que se recupera al tirar una casilla de pared o de puerta.
+## Lo que se recupera al tirar un tramo de pared o una puerta.
 static func wall_refund(kind: String) -> float:
 	return (RestaurantSim.WALL_PRICE if kind == "pared" else RestaurantSim.DOOR_PRICE) * RestaurantSim.RESALE_FRACTION
 

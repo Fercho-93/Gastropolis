@@ -74,17 +74,16 @@ var catalog: Dictionary = {}
 ## Muebles colocados: {uid, tipo, celda: Vector2i, rot: 0-3}
 var furniture: Array[Dictionary] = []
 var kitchen_door := Vector2i(-999, -999)
-## Acabados: suelos (celda -> id del material) y paredes (clave -> {estilo, abertura, adorno}).
-## Las paredes son la del fondo ("N" + columna) y la de la fachada a la calle ("O" + fila,
-## salvo la puerta). Son solo decoración: no cambian por dónde pasa la gente.
+## Acabados: suelos (celda -> id del material) y paredes.
+## Las paredes van en el borde entre dos casillas, como en los Sims (ver EdgeGrid): borde ->
+## {tipo: "pared" o "puerta", estilo, abertura, adorno}. Son la del fondo (arriba), la fachada
+## a la calle (a la izquierda, salvo el hueco de la entrada) y las que construye el jugador.
+## Las paredes no se atraviesan; las puertas sí. Ver WallPlan para construirlas.
 var floor_catalog: Dictionary = {}
 var wall_catalog: Dictionary = {}
 var floors := {}
 var walls := {}
-## Paredes interiores (tabiques) y puertas: celda -> "pared" o "puerta". Las paredes ocupan
-## su casilla y no se atraviesan; las puertas sí.
-var inner_walls := {}
-## Filas de la fachada que son la puerta (no se pueden editar).
+## Filas de la fachada que son el hueco de la entrada (sin pared).
 var door_rows: Array[int] = []
 ## Habitaciones: tipos (de habitaciones.json) y las creadas {id, tipo, rect: Rect2i}.
 var room_types: Dictionary = {}
@@ -127,9 +126,9 @@ var kitchen_cleanliness := 0.0
 var reserved := {}
 var _fixed_obstacles: Array[Vector2i] = []
 var _next_uid := 1
-## Rejilla de paso para todos: muebles, mesas y sillas son obstáculos. Las sillas
+## Rejilla de paso para todos: muebles, mesas, sillas y paredes son obstáculos. Las sillas
 ## (y la del ordenador) se abren solo para quien va a sentarse o se levanta de ellas.
-var astar := AStarGrid2D.new()
+var astar := NavGrid.new()
 ## Celdas en las que uno se puede sentar: celda -> true
 var _sittable := {}
 
@@ -320,9 +319,9 @@ func placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int =
 		for c in fp["solid"] + fp["seats"]:
 			if not room_at(c).is_empty() and room_at(c)["tipo"] != "comedor":
 				return "Las mesas van en el comedor, no en una habitación"
-	for c in fp["solid"] + fp["seats"]:
-		if inner_walls.has(c):
-			return "Ahí hay una pared"
+	var across := WallPlan.furniture_wall_problem(self, tipo, cell, rot)
+	if across != "":
+		return across
 	var taken := {}
 	for f in furniture:
 		if f["uid"] == ignore_uid:
@@ -343,7 +342,7 @@ func placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int =
 ## Prueba de verdad que con el mueble en su sitio todo el local sigue siendo accesible.
 func _with_access_check(tipo: String, cell: Vector2i, rot: int, ignore_uid: int) -> String:
 	var saved := furniture.duplicate(true)
-	var saved_walls := inner_walls.duplicate()
+	var saved_walls := walls.duplicate(true)
 	_open_hatch(tipo, cell, rot)
 	var moving := furniture_by_uid(ignore_uid)
 	if not moving.is_empty():
@@ -354,7 +353,7 @@ func _with_access_check(tipo: String, cell: Vector2i, rot: int, ignore_uid: int)
 	_rebuild()
 	var problem := accessibility_problem()
 	furniture.assign(saved)
-	inner_walls = saved_walls
+	walls = saved_walls
 	_rebuild()
 	return problem
 
@@ -363,9 +362,10 @@ func _with_access_check(tipo: String, cell: Vector2i, rot: int, ignore_uid: int)
 func _open_hatch(tipo: String, cell: Vector2i, rot: int) -> void:
 	var def: Dictionary = catalog.get(tipo, {})
 	if def.get("pase", false):
-		var front := cell + rotate_cell(v2i(def["uso"]), rot)
-		if inner_walls.get(front, "") == "pared":
-			inner_walls.erase(front)
+		var edge := EdgeGrid.edge_between(cell, cell + rotate_cell(v2i(def["uso"]), rot))
+		if walls.has(edge) and walls[edge]["tipo"] == "pared":
+			walls[edge]["abertura"] = WallPlan.HATCH
+			walls[edge]["adorno"] = ""
 
 
 ## Comprueba los muebles colocados tal y como están (al ampliar el local, por ejemplo):
@@ -377,9 +377,9 @@ func furniture_problem() -> String:
 			continue
 		var fp := footprint(f["tipo"], f["celda"], f["rot"])
 		var in_kitchen: bool = def.get("zona", "") != ""
+		if WallPlan.furniture_wall_problem(self, f["tipo"], f["celda"], f["rot"]) != "":
+			return "%s: choca con una pared" % def.get("nombre", f["tipo"])
 		for c in fp["solid"] + fp["seats"]:
-			if inner_walls.has(c):
-				return "%s: choca con una pared" % def.get("nombre", f["tipo"])
 			if not (kitchen_buildable.has(c) if in_kitchen else buildable.has(c)):
 				return "%s: %s" % [def.get("nombre", f["tipo"]), "ese sitio tiene que quedar libre" if reserved.has(c) else "se quedaría fuera de su sitio"]
 		for g in furniture:
@@ -524,7 +524,7 @@ func _update_kitchen_cells() -> void:
 		for x in range(r.position.x, r.end.x):
 			for y in range(r.position.y, r.end.y):
 				var c := Vector2i(x, y)
-				if not reserved.has(c) and not inner_walls.has(c):
+				if not reserved.has(c):
 					kitchen_buildable[c] = true
 
 
@@ -609,26 +609,20 @@ func _service_cell_for(t: Table) -> Vector2i:
 	for d in [Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1),
 			Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
 		var c: Vector2i = t.cell + d
-		if c.x >= 0 and can_stand(c):
+		if c.x >= 0 and can_stand(c) and not astar.wall_near(t.cell, c):
 			return c
 	return Vector2i(-999, -999)
 
 
 func _build_navigation() -> void:
 	_sittable.clear()
-	astar = AStarGrid2D.new()
-	astar.region = region
-	astar.cell_size = Vector2.ONE
-	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	astar.update()
+	astar = NavGrid.new()
+	astar.setup(region, walls)
 	for zone in zones:
 		if zone["bloqueada"]:
 			astar.fill_solid_region(zone["rect"])
 	for c in counter_cells + obstacles:
 		astar.set_point_solid(c)
-	for c in inner_walls:
-		if inner_walls[c] == "pared":
-			astar.set_point_solid(c)
 	for table in tables:
 		astar.set_point_solid(table.cell)
 		for seat in table.seats:
@@ -677,6 +671,16 @@ func is_sittable(cell: Vector2i) -> bool:
 ## ¿Se puede estar de pie en esta celda? (no es mueble ni silla)
 func can_stand(cell: Vector2i) -> bool:
 	return region.has_point(cell) and not astar.is_point_solid(cell)
+
+
+## ¿Se puede dar un paso de una casilla a la de al lado? (libre y sin pared en medio)
+func can_step(from: Vector2i, to: Vector2i) -> bool:
+	return can_stand(to) and astar.step_clear(from, to)
+
+
+## ¿Hay una pared (no una puerta) entre estas dos casillas vecinas?
+func wall_between(a: Vector2i, b: Vector2i) -> bool:
+	return walls.has(a + b) and walls[a + b]["tipo"] == "pared"
 
 
 ## Celda libre para estar de pie más cercana a `cell` (y, a igualdad, a `from`).
@@ -762,7 +766,7 @@ func dining_cells() -> int:
 
 
 func _is_hangable(cell: Vector2i) -> bool:
-	if kitchen_buildable.has(cell) or inner_walls.has(cell):
+	if kitchen_buildable.has(cell):
 		return false
 	for zone in zones:
 		if zone["rect"].has_point(cell) and not zone["bloqueada"] and zone["nombre"] != "Cocina":
@@ -788,14 +792,15 @@ func _init_finishes() -> void:
 	for dy in range(-1, 2):
 		door_rows.append(maxi(reception_cell.y + dy, 0))
 	for x in size.x:
-		walls["N%d" % x] = { "estilo": style, "abertura": "", "adorno": "" }
+		var back := WallPlan.back_edge(x)
+		walls[back] = WallPlan.segment("pared", style)
 		if wall_catalog["aberturas"].has(DEFAULT_WINDOW) and x % 3 == 1 and absf(x - size.x * 0.55) > 2.2:
-			walls["N%d" % x]["abertura"] = DEFAULT_WINDOW
+			walls[back]["abertura"] = DEFAULT_WINDOW
 	# La fachada es una cristalera: deja ver la calle y la cola desde dentro.
 	var shopfront := "ventanal" if wall_catalog["aberturas"].has("ventanal") else ""
 	for z in size.y:
 		if not door_rows.has(z):
-			walls["O%d" % z] = { "estilo": style, "abertura": shopfront, "adorno": "" }
+			walls[WallPlan.front_edge(z)] = WallPlan.segment("pared", style, shopfront)
 	# El ambiente y la limpieza de los acabados se miden respecto a este local de serie; uno
 	# en bruto empieza por debajo y sube a medida que se arregla.
 	_ref_wall_ambience = _wall_ambience()
@@ -812,7 +817,7 @@ func _strip_finishes() -> void:
 			floors[c] = RAW_FLOOR
 	if wall_catalog.get("estilos", {}).has(RAW_WALL):
 		for key in walls:
-			walls[key] = { "estilo": RAW_WALL, "abertura": "", "adorno": "" }
+			walls[key] = WallPlan.segment("pared", RAW_WALL)
 
 
 ## El suelo con el que viene de serie esta casilla: la solera en un local comprado (en
@@ -880,34 +885,13 @@ func zone_floor_cells(cell: Vector2i) -> Array[Vector2i]:
 	return out
 
 
-## Segmentos de pared de un lado ("N" o "O") en orden.
-func wall_keys(side: String) -> Array[String]:
-	var out: Array[String] = []
-	var count := size.x if side == "N" else size.y
-	for i in count:
-		if walls.has("%s%d" % [side, i]):
-			out.append("%s%d" % [side, i])
-	return out
+## Por qué no se puede poner `id` en la parte `part` ("estilo", "abertura" o "adorno") de esta
+## pared (su borde). "" si se puede; con id "" se quita lo que haya.
+func wall_problem(key: Vector2i, part: String, id: String) -> String:
+	return WallPlan.finish_problem(self, key, part, id)
 
 
-## Por qué no se puede poner `id` en la parte `part` ("estilo", "abertura" o "adorno") de este
-## segmento. "" si se puede; con id "" se quita lo que haya.
-func wall_problem(key: String, part: String, id: String) -> String:
-	if not walls.has(key):
-		return "Ahí no se puede" if not (key.begins_with("O") and door_rows.has(int(key.substr(1)))) else "Es la puerta del local"
-	var seg: Dictionary = walls[key]
-	if id == "":
-		return "No hay nada que quitar" if part == "estilo" or seg[part] == "" else ""
-	if seg[part] == id:
-		return "Ya está puesto"
-	if part == "abertura" and seg["adorno"] != "":
-		return "Quita antes lo que cuelga de esa pared"
-	if part == "adorno" and seg["abertura"] != "":
-		return "Ahí hay una ventana"
-	return ""
-
-
-func set_wall_part(key: String, part: String, id: String) -> void:
+func set_wall_part(key: Vector2i, part: String, id: String) -> void:
 	if not walls.has(key):
 		return
 	walls[key][part] = id
@@ -941,15 +925,7 @@ func _floor_cleanliness() -> float:
 
 
 func _wall_ambience() -> float:
-	var styles: Dictionary = wall_catalog.get("estilos", {})
-	var total := 0.0
-	var style_total := 0.0
-	for key in walls:
-		var seg: Dictionary = walls[key]
-		style_total += float(styles.get(seg["estilo"], {}).get("ambiente", 0))
-		total += float(wall_catalog.get("aberturas", {}).get(seg["abertura"], {}).get("ambiente", 0))
-	# El estilo cuenta como media de la pared (hasta +3 con todo de lo mejor).
-	return total + (style_total / walls.size() if not walls.is_empty() else 0.0)
+	return WallPlan.ambience(self)
 
 
 func _recompute_finish_effects() -> void:
@@ -1006,24 +982,30 @@ func _ambience_sources() -> Array:
 		var id: String = walls[key]["adorno"]
 		if id == "" or not adornos.has(id):
 			continue
-		var i := int(key.substr(1))
-		var cell := Vector2i(i, 0) if key.begins_with("N") else Vector2i(0, i)
+		var cells: Array = EdgeGrid.edge_cells(key).filter(func(c: Vector2i): return inside(c))
 		var def: Dictionary = adornos[id]
-		out.append({ "clave": "adorno:" + id, "nombre": def.get("nombre", ""), "celdas": [cell],
+		out.append({ "clave": "adorno:" + id, "nombre": def.get("nombre", ""), "celdas": cells,
 				"ambiente": float(def.get("ambiente", 0)), "radio": int(def.get("radio", DEFAULT_RADIUS)),
 				"coleccion": def.get("coleccion", ""), "uid": -1 })
 	return out
 
 
-## Puertas que dan a los baños.
+## Delante de las puertas de los baños (la casilla de fuera de cada una).
 func _wc_doors() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for room in rooms_of("aseos"):
-		var r: Rect2i = room["rect"].grow(1)
-		for c in inner_walls:
-			if inner_walls[c] == "puerta" and r.has_point(c):
-				out.append(c)
+		var r: Rect2i = room["rect"]
+		for e in EdgeGrid.rect_border(r):
+			if walls.has(e) and walls[e]["tipo"] == "puerta":
+				for c in EdgeGrid.edge_cells(e):
+					if not r.has_point(c):
+						out.append(c)
 	return out
+
+
+## ¿Está la casilla dentro del local? (no en la calle)
+func inside(cell: Vector2i) -> bool:
+	return cell.x >= 0 and cell.y >= 0 and cell.x < size.x and cell.y < size.y
 
 
 static func _cheb(a: Vector2i, b: Vector2i) -> int:
@@ -1266,66 +1248,13 @@ func bar_posts() -> Array[Vector2i]:
 		for x in range(r.position.x, r.end.x):
 			for y in range(r.position.y, r.end.y):
 				var c := Vector2i(x, y)
-				if astar == null or not can_stand(c) or reserved.has(c) or _sittable.has(c):
+				if not can_stand(c) or reserved.has(c) or _sittable.has(c):
 					continue
 				for f in counters:
 					if absi(f["celda"].x - c.x) <= 1 and absi(f["celda"].y - c.y) <= 1:
 						out.append(c)
 						break
 	return out
-
-
-# --- Paredes interiores y puertas --------------------------------------------------------
-
-## Por qué no se pueden poner estas paredes (o puertas) ("" si se puede).
-func inner_wall_problem(cells: Array, kind: String, people: Array[Vector2i] = []) -> String:
-	if cells.is_empty():
-		return "No hay nada que construir ahí"
-	var changes := 0
-	for c in cells:
-		if not buildable.has(c):
-			return "Ahí no se puede construir (cocina, puertas de la calle o puestos del personal)"
-		if inner_walls.get(c, "") == kind:
-			continue
-		if kind == "puerta" and inner_walls.get(c, "") != "pared":
-			return "Las puertas van en una pared"
-		if not furniture_all_at(c).is_empty():
-			return "Hay un mueble en medio"
-		if people.has(c):
-			return "Hay alguien en medio"
-		changes += 1
-	if changes == 0:
-		return "Ya está construido"
-	# Se prueba de verdad: todo el local tiene que seguir siendo accesible.
-	var saved := inner_walls.duplicate()
-	for c in cells:
-		inner_walls[c] = kind
-	_rebuild()
-	var problem := accessibility_problem()
-	inner_walls = saved
-	_rebuild()
-	return "Cerraría el paso: deja una puerta" if problem != "" else ""
-
-
-func set_inner_walls(cells: Array, kind: String) -> int:
-	var changed := 0
-	for c in cells:
-		if inner_walls.get(c, "") != kind:
-			inner_walls[c] = kind
-			changed += 1
-	if changed > 0:
-		_rebuild()
-	return changed
-
-
-func remove_inner_walls(cells: Array) -> int:
-	var removed := 0
-	for c in cells:
-		if inner_walls.erase(c):
-			removed += 1
-	if removed > 0:
-		_rebuild()
-	return removed
 
 
 ## Línea de casillas entre dos toques (en horizontal o vertical, la dirección más larga).
@@ -1338,38 +1267,6 @@ static func line_between(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 		for y in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
 			out.append(Vector2i(a.x, y))
 	return out
-
-
-## Casillas del anillo que rodea a una habitación y cuál de ellas queda como puerta
-## (la más cercana a la recepción). Solo las que se pueden construir.
-func ring_around(rect: Rect2i) -> Dictionary:
-	var keep_clear := {}
-	for c in use_cells():
-		keep_clear[c] = true
-	for o in objects.values():
-		keep_clear[o["uso"]] = true
-	var cells: Array[Vector2i] = []
-	var door := Vector2i(-999, -999)
-	var best := INF
-	for x in range(rect.position.x - 1, rect.end.x + 1):
-		for y in range(rect.position.y - 1, rect.end.y + 1):
-			var c := Vector2i(x, y)
-			if rect.has_point(c) or not buildable.has(c):
-				continue
-			if not furniture_all_at(c).is_empty() or inner_walls.has(c):
-				continue
-			# Delante del pase o de cualquier mueble que se use desde fuera queda un hueco.
-			if c == pass_cell or keep_clear.has(c):
-				continue
-			cells.append(c)
-			var corner := (x < rect.position.x or x >= rect.end.x) and (y < rect.position.y or y >= rect.end.y)
-			var d := Vector2(c - reception_cell).length()
-			# La puerta, donde por dentro se pueda pasar (no detrás de un mueble).
-			var inside := Vector2i(clampi(x, rect.position.x, rect.end.x - 1), clampi(y, rect.position.y, rect.end.y - 1))
-			if not corner and d < best and can_stand(inside):
-				best = d
-				door = c
-	return { "celdas": cells, "puerta": door }
 
 
 ## Equipo básico para una habitación de este tipo y tamaño, colocado como se haría a mano:

@@ -1,0 +1,266 @@
+class_name WallPlan
+extends RefCounted
+## Construir paredes finas y puertas (en el borde entre casillas, como en los Sims; ver
+## EdgeGrid): qué se puede hacer, lo que cuesta y el contorno de una habitación con su puerta.
+## Las paredes del local (la del fondo y la fachada) son la «carcasa»: se decoran, pero no se
+## tiran. Las demás las pone el jugador, sueltas o rodeando una habitación.
+
+## La ventanilla que abre el mostrador de pase en la pared de la cocina.
+const HATCH := "ventanilla"
+
+
+## Un tramo de pared o de puerta.
+static func segment(tipo: String, estilo: String, abertura := "", adorno := "") -> Dictionary:
+	return { "tipo": tipo, "estilo": estilo, "abertura": abertura, "adorno": adorno }
+
+
+## Borde de la pared del fondo en la columna x (arriba del local).
+static func back_edge(x: int) -> Vector2i:
+	return Vector2i(2 * x, -1)
+
+
+## Borde de la fachada en la fila z (a la izquierda, contra la calle).
+static func front_edge(z: int) -> Vector2i:
+	return Vector2i(-1, 2 * z)
+
+
+## ¿Es una pared de la carcasa del local? (tiene un lado fuera: la calle o el exterior)
+static func is_shell(layout: RestaurantLayout, e: Vector2i) -> bool:
+	for c in EdgeGrid.edge_cells(e):
+		if not layout.inside(c):
+			return true
+	return false
+
+
+# --- Acabados de las paredes ------------------------------------------------------------------
+
+## Por qué no se puede poner `id` en la parte `part` de la pared de este borde ("" si se puede;
+## con id "" se quita lo que haya).
+static func finish_problem(layout: RestaurantLayout, key: Vector2i, part: String, id: String) -> String:
+	if not layout.walls.has(key):
+		if key.x == -1 and posmod(key.y, 2) == 0 and layout.door_rows.has(key.y / 2):
+			return "Es la puerta del local"
+		return "Ahí no hay pared"
+	var seg: Dictionary = layout.walls[key]
+	if part != "estilo" and seg["tipo"] == "puerta":
+		return "Es una puerta"
+	if part != "estilo" and seg["abertura"] == HATCH:
+		return "Es la ventanilla del pase"
+	if id == "":
+		return "No hay nada que quitar" if part == "estilo" or seg[part] == "" else ""
+	if seg[part] == id:
+		return "Ya está puesto"
+	if part == "abertura" and seg["adorno"] != "":
+		return "Quita antes lo que cuelga de esa pared"
+	if part == "adorno" and seg["abertura"] != "":
+		return "Ahí hay una ventana"
+	return ""
+
+
+## Lo que aportan las paredes que dan al comedor: la media de sus estilos (hasta +3 con todo
+## de lo mejor) más sus ventanas.
+static func ambience(layout: RestaurantLayout) -> float:
+	var styles: Dictionary = layout.wall_catalog.get("estilos", {})
+	var openings: Dictionary = layout.wall_catalog.get("aberturas", {})
+	var total := 0.0
+	var style_total := 0.0
+	var count := 0
+	for key in layout.walls:
+		if not _faces_dining(layout, key):
+			continue
+		var seg: Dictionary = layout.walls[key]
+		style_total += float(styles.get(seg["estilo"], {}).get("ambiente", 0))
+		total += float(openings.get(seg["abertura"], {}).get("ambiente", 0))
+		count += 1
+	return total + (style_total / count if count > 0 else 0.0)
+
+
+## ¿Da al comedor esta pared? (por algún lado tiene una casilla del local fuera de las
+## habitaciones, o de un comedor)
+static func _faces_dining(layout: RestaurantLayout, e: Vector2i) -> bool:
+	for c in EdgeGrid.edge_cells(e):
+		if layout.inside(c) and layout.room_at(c).get("tipo", "comedor") == "comedor":
+			return true
+	return false
+
+
+# --- Muebles y paredes -----------------------------------------------------------------------
+
+## Bordes que no pueden tener pared por los muebles: entre las piezas de un mueble grande,
+## entre una mesa y sus sillas y entre un mueble y la casilla desde la que se usa (salvo el
+## pase, que se usa a través de su ventanilla).
+static func furniture_edges(layout: RestaurantLayout, skip_uid := -1) -> Dictionary:
+	var out := {}
+	for f in layout.furniture:
+		if f["uid"] == skip_uid:
+			continue
+		for e in _own_edges(layout, f["tipo"], f["celda"], f["rot"]):
+			out[e] = f["tipo"]
+	return out
+
+
+static func _own_edges(layout: RestaurantLayout, tipo: String, cell: Vector2i, rot: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var def: Dictionary = layout.catalog.get(tipo, {})
+	if def.get("techo", false):
+		return out
+	var fp := layout.footprint(tipo, cell, rot)
+	var parts: Array = fp["solid"] + fp["seats"]
+	if def.has("uso") and not def.get("pase", false):
+		parts = parts + [cell + RestaurantLayout.rotate_cell(RestaurantLayout.v2i(def["uso"]), rot)]
+	for a in parts:
+		for b in parts:
+			if a < b and absi(a.x - b.x) + absi(a.y - b.y) == 1:
+				out.append(EdgeGrid.edge_between(a, b))
+	return out
+
+
+## Por qué no se puede poner este mueble aquí por culpa de una pared ("" si se puede).
+static func furniture_wall_problem(layout: RestaurantLayout, tipo: String, cell: Vector2i, rot: int) -> String:
+	var def: Dictionary = layout.catalog.get(tipo, {})
+	for e in _own_edges(layout, tipo, cell, rot):
+		if layout.walls.has(e) and layout.walls[e]["tipo"] == "pared":
+			if def.get("tipo", "") == "mesa":
+				return "Una silla quedaría al otro lado de la pared"
+			if def.has("uso"):
+				return "Por ese lado hay una pared: gíralo"
+			return "Atraviesa una pared"
+	return ""
+
+
+# --- Construir y tirar ------------------------------------------------------------------------
+
+## Por qué no se pueden poner estas paredes (o puertas) en estos bordes ("" si se puede).
+static func build_problem(layout: RestaurantLayout, edges: Array, kind: String) -> String:
+	if edges.is_empty():
+		return "No hay nada que construir ahí"
+	var blocked := furniture_edges(layout)
+	var changes := 0
+	for e in edges:
+		if not EdgeGrid.is_edge(e):
+			return "Ahí no se puede construir"
+		if is_shell(layout, e):
+			if kind == "puerta" and layout.walls.has(e):
+				return "La puerta de la calle se cambia en Fachada"
+			return "Ese es el borde del local"
+		for c in EdgeGrid.edge_cells(e):
+			if _locked(layout, c):
+				return "Ahí no se puede construir"
+		var now: String = layout.walls.get(e, {}).get("tipo", "")
+		if now == kind:
+			continue
+		if kind == "puerta" and now != "pared":
+			return "Las puertas van en una pared"
+		if kind == "pared" and blocked.has(e):
+			return "Hay un mueble en medio"
+		changes += 1
+	if changes == 0:
+		return "Ya está construido"
+	# Se prueba de verdad: todo el local tiene que seguir siendo accesible.
+	var saved := layout.walls.duplicate(true)
+	_put(layout, edges, kind)
+	layout._rebuild()
+	var problem := layout.accessibility_problem()
+	layout.walls = saved
+	layout._rebuild()
+	return "Cerraría el paso: deja una puerta" if problem != "" else ""
+
+
+## Casillas en las que no se construye (el almacén cerrado del local de siempre).
+static func _locked(layout: RestaurantLayout, c: Vector2i) -> bool:
+	for zone in layout.zones:
+		if zone["bloqueada"] and (zone["rect"] as Rect2i).has_point(c):
+			return true
+	return false
+
+
+## Cuántos bordes cambiarían (los que ya son de ese tipo no cuentan).
+static func changes(layout: RestaurantLayout, edges: Array, kind: String) -> int:
+	var n := 0
+	for e in edges:
+		if layout.walls.get(e, {}).get("tipo", "") != kind:
+			n += 1
+	return n
+
+
+## Pone paredes o puertas sin comprobar nada (para eso está build_problem).
+static func build(layout: RestaurantLayout, edges: Array, kind: String) -> void:
+	_put(layout, edges, kind)
+	layout._rebuild()
+
+
+static func _put(layout: RestaurantLayout, edges: Array, kind: String) -> void:
+	var style := RestaurantLayout.DEFAULT_WALL
+	for e in edges:
+		if layout.walls.has(e):
+			var seg: Dictionary = layout.walls[e]
+			seg["tipo"] = kind
+			if kind == "puerta":
+				seg["abertura"] = ""
+				seg["adorno"] = ""
+		else:
+			layout.walls[e] = segment(kind, style)
+
+
+## Tira las paredes y puertas de estos bordes (las de la carcasa no). Devuelve
+## {borde: tipo} de lo que se ha tirado.
+static func demolish(layout: RestaurantLayout, edges: Array) -> Dictionary:
+	var out := {}
+	for e in edges:
+		if layout.walls.has(e) and not is_shell(layout, e):
+			out[e] = layout.walls[e]["tipo"]
+			layout.walls.erase(e)
+	if not out.is_empty():
+		layout._rebuild()
+	return out
+
+
+# --- Habitaciones --------------------------------------------------------------------------
+
+## Paredes que hay que levantar alrededor de una habitación y su puerta: {bordes: [borde]
+## sin pared todavía, puerta: borde (o NONE si ya tiene una)}. Las paredes compartidas con otra
+## habitación o con la carcasa ya están; entre un mueble y su silla o su sitio de uso queda
+## hueco. La puerta va donde se pueda pasar por los dos lados, lo más cerca de la entrada.
+static func room_border(layout: RestaurantLayout, rect: Rect2i) -> Dictionary:
+	var blocked := furniture_edges(layout)
+	var edges: Array[Vector2i] = []
+	var door := RestaurantLayout.NONE
+	var has_door := false
+	var best := INF
+	for e in EdgeGrid.rect_border(rect):
+		if is_shell(layout, e):
+			continue
+		if layout.walls.has(e):
+			has_door = has_door or layout.walls[e]["tipo"] == "puerta"
+			continue
+		if blocked.has(e) and blocked[e] != "pase":
+			continue
+		edges.append(e)
+		var cells := EdgeGrid.edge_cells(e)
+		var out_cell: Vector2i = cells[0] if not rect.has_point(cells[0]) else cells[1]
+		var in_cell: Vector2i = cells[1] if out_cell == cells[0] else cells[0]
+		var d := Vector2(out_cell - layout.reception_cell).length()
+		if d < best and layout.can_stand(out_cell) and layout.can_stand(in_cell):
+			best = d
+			door = e
+	return { "bordes": edges, "puerta": RestaurantLayout.NONE if has_door else door }
+
+
+## Paredes y puertas del contorno de esta habitación que son solo suyas (no de la carcasa ni
+## compartidas con otra habitación).
+static func own_border(layout: RestaurantLayout, room: Dictionary) -> Array[Vector2i]:
+	var rect: Rect2i = room["rect"]
+	var out: Array[Vector2i] = []
+	for e in EdgeGrid.rect_border(rect):
+		if not layout.walls.has(e) or is_shell(layout, e):
+			continue
+		var shared := false
+		for other in layout.rooms:
+			if other["id"] == room["id"]:
+				continue
+			for c in EdgeGrid.edge_cells(e):
+				if (other["rect"] as Rect2i).has_point(c):
+					shared = true
+		if not shared:
+			out.append(e)
+	return out

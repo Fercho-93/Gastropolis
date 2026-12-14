@@ -74,32 +74,36 @@ static func build(old: RestaurantLayout, dw: int, dh: int, door_row := -1) -> Re
 		moved_room["rect"] = RestaurantLayout.rect_between(a, b)
 		fresh.rooms.append(moved_room)
 	fresh._next_room_id = old._next_room_id
-	fresh.inner_walls.clear()
-	for c in old.inner_walls:
-		fresh.inner_walls[move_cell(c, cw, h, dw, dh, op)] = old.inner_walls[c]
-	if op and dh > 0:
-		# Un tabique que cruzaba por donde se abren las filas nuevas se alarga con ellas.
-		var seam := open_seam_y(h)
-		for c in old.inner_walls:
-			if c.y == seam - 1 and old.inner_walls.get(Vector2i(c.x, seam), "") != "":
+	# Paredes: cada una sigue a sus dos casillas. Las de la carcasa del local nuevo ya están
+	# (solo se copian sus acabados); las del jugador se trasladan.
+	var seam := open_seam_y(h) if op else seam_y(h)
+	for e in old.walls:
+		var cells := EdgeGrid.edge_cells(e)
+		var a := move_cell(cells[0], cw, h, dw, dh, op)
+		var b := move_cell(cells[1], cw, h, dw, dh, op)
+		if absi(a.x - b.x) + absi(a.y - b.y) != 1:
+			# Entre las dos se han abierto filas o columnas nuevas: la pared se queda pegada a la
+			# casilla de arriba (o de la izquierda).
+			b = a + Vector2i(signi(b.x - a.x), signi(b.y - a.y)) * Vector2i(1 if a.y == b.y else 0, 1 if a.x == b.x else 0)
+		var to := EdgeGrid.edge_between(a, b)
+		if WallPlan.is_shell(old, e):
+			if fresh.walls.has(to):
+				fresh.walls[to] = old.walls[e].duplicate(true)
+		else:
+			fresh.walls[to] = old.walls[e].duplicate(true)
+	if dh > 0:
+		# Una pared vertical que cruzaba por donde se abren las filas nuevas se alarga con ellas.
+		for e in old.walls:
+			if WallPlan.is_shell(old, e) or EdgeGrid.runs_along_x(e):
+				continue
+			var row: int = EdgeGrid.edge_cells(e)[0].y
+			if row == seam - 1 and old.walls.has(e + Vector2i(0, 2)):
 				for k in dh:
-					fresh.inner_walls[Vector2i(c.x, seam + k)] = "pared"
+					fresh.walls[e + Vector2i(0, 2 * (k + 1))] = WallPlan.segment("pared", old.walls[e]["estilo"])
 	for c in old.floors:
 		var to := move_cell(c, cw, h, dw, dh, op)
 		if fresh.floors.has(to):
 			fresh.floors[to] = old.floors[c]
-	# Paredes decoradas: la del fondo (N + columna) sigue a su columna y la fachada (O + fila)
-	# a su fila, salvo donde ahora está la puerta.
-	for key in old.walls:
-		var side: String = key.substr(0, 1)
-		var index := int(key.substr(1))
-		var new_key: String = key
-		if side == "N":
-			new_key = "N%d" % move_cell(Vector2i(index, 0), cw, h, dw, dh, op).x
-		elif side == "O":
-			new_key = "O%d" % move_cell(Vector2i(-1, index), cw, h, dw, dh, op).y
-		if fresh.walls.has(new_key):
-			fresh.walls[new_key] = old.walls[key].duplicate(true)
 	fresh._rebuild()
 	return fresh
 
@@ -129,9 +133,6 @@ static func problem(old: RestaurantLayout, fresh: RestaurantLayout, work := "amp
 			for y in range(rect.position.y, rect.end.y):
 				if not fresh.buildable.has(Vector2i(x, y)):
 					return "%s quedaría encima de un puesto del personal: muévela antes" % fresh.room_types.get(r["tipo"], {}).get("nombre", "Una habitación")
-	for c in fresh.inner_walls:
-		if not fresh.buildable.has(c):
-			return "Hay un tabique donde irá un puesto del personal: tíralo antes"
 	var furniture := fresh.furniture_problem()
 	if furniture != "":
 		return furniture + ". Muévelo antes de " + work

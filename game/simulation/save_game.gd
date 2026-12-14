@@ -10,7 +10,8 @@ extends RefCounted
 ## sala vacía y cada uno en su puesto.
 
 ## Sube si cambia el formato, para poder adaptar (o rechazar) partidas antiguas.
-const VERSION := 1
+## 2: paredes finas (en el borde entre casillas); las de la versión 1 se convierten al cargar.
+const VERSION := 2
 
 
 ## La partida en un diccionario guardable (solo tipos básicos de Godot).
@@ -45,7 +46,6 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 			"tamano": layout.size,
 			"puerta": layout.reception_cell.y,
 			"habitaciones": layout.rooms.duplicate(true),
-			"tabiques": layout.inner_walls.duplicate(),
 			"muebles": layout.furniture.duplicate(true),
 			"suelos": layout.floors.duplicate(),
 			"paredes": layout.walls.duplicate(true),
@@ -101,10 +101,13 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 		sim.layout = RestaurantLayout.new(LocalFactory.build(size.x - LocalFactory.BACK_WIDTH, size.y, door), old.catalog, finishes)
 	var layout := sim.layout
 	layout.rooms.assign(plan["habitaciones"].duplicate(true))
-	layout.inner_walls = plan["tabiques"].duplicate()
 	layout.furniture.assign(plan["muebles"].duplicate(true))
 	layout.floors = plan["suelos"].duplicate()
-	layout.walls = plan["paredes"].duplicate(true)
+	if int(state.get("version", 1)) < 2:
+		# Partida de antes de las paredes finas: se pasan al borde entre casillas.
+		WallMigration.from_v1(layout, plan["paredes"], plan.get("tabiques", {}))
+	else:
+		layout.walls = plan["paredes"].duplicate(true)
 	layout._next_uid = int(plan["siguiente_mueble"])
 	layout._next_room_id = int(plan["siguiente_habitacion"])
 	layout._rebuild()

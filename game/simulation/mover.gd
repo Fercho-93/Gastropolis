@@ -25,6 +25,31 @@ var wait_time := 0.0
 ## Último recurso tras una espera muy larga: puede entrar en la siguiente casilla aunque
 ## la ocupe alguien que también va andando (atasco cara a cara), nunca alguien parado.
 var ghost := false
+## Cuántas veces ha pasado por cada casilla de camino a su destino actual: quien vuelve una y
+## otra vez a la misma está dando vueltas (dos que se ceden el paso el uno al otro sin fin en
+## un pasillo estrecho).
+var _visits := {}
+var _visits_goal := Vector2i(-999, -999)
+var _last_seen := Vector2i(-999, -999)
+
+
+## Apunta la casilla en la que está y devuelve cuántas veces ha pasado ya por ella de camino a
+## este destino.
+func count_visit() -> int:
+	if goal != _visits_goal:
+		_visits.clear()
+		_visits_goal = goal
+		_last_seen = Vector2i(-999, -999)
+	if last_cell != _last_seen:
+		_last_seen = last_cell
+		_visits[last_cell] = int(_visits.get(last_cell, 0)) + 1
+	return int(_visits.get(last_cell, 0))
+
+
+## Al llegar se empieza de cero (si luego le apartan, eso no es dar vueltas).
+func reset_visits() -> void:
+	_visits.clear()
+	_visits_goal = Vector2i(-999, -999)
 
 
 func _init(start: Vector2i, walk_speed: float = BASE_SPEED) -> void:
