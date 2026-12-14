@@ -12,7 +12,7 @@ const DECOR_TABS := [["mesas", "Mesas", "table"], ["plantas", "Plantas", "leaf"]
 		["luces", "Luces", "lamp"], ["servicio", "Servicio", "bell"], ["cocina", "Cocina", "chef"], ["equipo", "Equipo", "rooms"], ["suelos", "Suelos", "floor"], ["paredes", "Paredes", "roller"],
 		["ventanas", "Ventanas", "window"], ["cuadros", "Cuadros", "frame"]]
 const BUILD_TABS := [["habitaciones", "Habitaciones", "rooms"], ["tabiques", "Tabiques", "grid"],
-		["ampliar", "Ampliar local", "building"]]
+		["fachada", "Fachada", "home"], ["ampliar", "Ampliar local", "building"]]
 const TABS := DECOR_TABS + BUILD_TABS
 const PAPER := UiStyle.PAPER
 const INK := UiStyle.NAVY
@@ -426,6 +426,16 @@ func _show_tab(tab: String) -> void:
 			_add_card("t:pared", "Pared interior", "%d € por casilla" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "pared"), build.choose_inner.bind("pared"))
 			_add_card("t:puerta", "Puerta", "%d € · en una pared" % int(RestaurantSim.DOOR_PRICE), Icon.new("pared", "puerta"), build.choose_inner.bind("puerta"))
 			_add_card("t:quitar", "Tirar pared o puerta", "Recuperas la mitad", Icon.new("pared", "quitar"), build.choose_inner.bind("quitar"))
+		"fachada":
+			var facade: Facade = build.sim.facade
+			if layout.open_plan:
+				_add_card("fa:puerta", "Puerta de la calle", "Muévela · %d €" % int(build.sim.door_cost()), Icon.new("pared", "puerta"), build.choose_door)
+			for part in Facade.PARTS:
+				for def in facade.options(part):
+					var swatch := _color_swatch(Color(def["color"]))
+					_add_card("fa:%s:%s" % [part, def["id"]], def["nombre"], "%d € · visibilidad +%d %%" % [int(def["precio"]), roundi(float(def["visibilidad"]) * 100.0)],
+							swatch, build.set_facade.bind(part, def["id"]))
+				_add_card("fa:%s:" % part, "Quitar el " + part, "Recuperas la mitad", Icon.new("quitar", ""), build.set_facade.bind(part, ""))
 		"ampliar":
 			_cards.add_child(_license_card())
 		"cuadros", "luces", "decoracion", "plantas", "servicio", "mesas":
@@ -489,10 +499,15 @@ func _set_collapsed(on: bool) -> void:
 	_place_actions.call_deferred()
 
 
+## La pestaña abierta (para volver a ella cuando se rehace la escena tras una obra).
+func current_tab() -> String:
+	return _tab
+
+
 ## Sección de la herramienta que está en uso.
 func _mode_section() -> String:
 	match build.mode:
-		BuildMode.Mode.HABITACION, BuildMode.Mode.TABIQUE, BuildMode.Mode.AMPLIAR:
+		BuildMode.Mode.HABITACION, BuildMode.Mode.TABIQUE, BuildMode.Mode.AMPLIAR, BuildMode.Mode.PUERTA:
 			return "construir"
 	return "decorar"
 
@@ -948,6 +963,13 @@ func _refresh() -> void:
 				_plan_buttons()
 				color = INK if build.plan_ok() else UiStyle.RED
 			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
+		BuildMode.Mode.PUERTA:
+			if text == "":
+				text = "Toca en la fachada dónde quieres la puerta."
+			if build.pending:
+				_plan_buttons()
+				color = INK if build.plan_ok() else UiStyle.RED
+			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.AMPLIAR:
 			if build.can_drag_walls():
 				if build.exp_dw > 0 or build.exp_dh > 0:
@@ -1062,6 +1084,11 @@ func _is_chosen(key: String) -> bool:
 		return build.mode == BuildMode.Mode.TABIQUE and build.inner_tool == key.substr(2)
 	if key.begins_with("h:"):
 		return build.mode == BuildMode.Mode.HABITACION and build.room_type == key.substr(2)
+	if key == "fa:puerta":
+		return build.mode == BuildMode.Mode.PUERTA
+	if key.begins_with("fa:"):
+		var bits := key.split(":")
+		return build.sim.facade.parts.get(bits[1], "-") == bits[2] and bits[2] != ""
 	if key.begins_with("p:"):
 		var parts := key.split(":")
 		return build.mode == BuildMode.Mode.PARED and build.wall_part == parts[1] and build.wall_id == parts[2]

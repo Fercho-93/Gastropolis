@@ -761,7 +761,7 @@ y lámpara central, las aspas giran (animación barata: rotación del nodo).
 | 🆕 | `sombrilla` | Sombrilla | B | 140 | Verano +10 comodidad en R1 |
 | 🆕 | `estufa_terraza` | Estufa de terraza | E | 450 | Invierno: deja usar la terraza |
 | 🆕 | `jardinera_terraza` | Jardinera de terraza | E | 160 | Amb 3 R2 · delimita la terraza |
-| 🔁 | toldo, letrero | (ya existen como decorado) | — | — | Pasan a ser elegibles: color del toldo y del letrero, letrero luminoso (+visibilidad de noche) |
+| ✅ | toldo, cartel | 4 toldos y 3 carteles (`fachada.json`) | — | 380-950 | Elegibles en Construir → Fachada; suman visibilidad (el luminoso, más) |
 
 ---
 

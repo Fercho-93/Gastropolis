@@ -1,0 +1,78 @@
+{
+	"_comentario": "La fachada del local: toldo y cartel. Un local comprado viene sin nada; el restaurante de siempre trae el toldo a rayas y el cartel de madera. 'visibilidad' se suma a 'sin_fachada' para saber cuánto se fija la gente que pasa (1,0 = un local normal con su toldo y su cartel). 'obra_puerta': lo que cuesta mover la puerta de la calle (abrir el hueco nuevo y tapiar el viejo).",
+	"sin_fachada": 0.85,
+	"obra_puerta": 900,
+	"elementos": [
+		{
+			"id": "toldo_rayas",
+			"parte": "toldo",
+			"nombre": "Toldo a rayas",
+			"precio": 380,
+			"visibilidad": 0.04,
+			"color": "e5675f",
+			"color2": "fbf6ee",
+			"descripcion": "Rayas rojas y blancas sobre la puerta: alegre, de toda la vida."
+		},
+		{
+			"id": "toldo_verde",
+			"parte": "toldo",
+			"nombre": "Toldo verde botella",
+			"precio": 420,
+			"visibilidad": 0.04,
+			"color": "2f6b4f",
+			"color2": "2f6b4f",
+			"descripcion": "Liso y oscuro: elegante y discreto."
+		},
+		{
+			"id": "toldo_granate",
+			"parte": "toldo",
+			"nombre": "Toldo granate",
+			"precio": 420,
+			"visibilidad": 0.04,
+			"color": "8e2f3a",
+			"color2": "8e2f3a",
+			"descripcion": "Liso, color vino: muy de casa de comidas."
+		},
+		{
+			"id": "toldo_azul",
+			"parte": "toldo",
+			"nombre": "Toldo a rayas azules",
+			"precio": 400,
+			"visibilidad": 0.04,
+			"color": "3d6fa8",
+			"color2": "f4f1ea",
+			"descripcion": "Rayas azules y blancas, aire de costa."
+		},
+		{
+			"id": "cartel_madera",
+			"parte": "cartel",
+			"nombre": "Cartel de madera",
+			"precio": 450,
+			"visibilidad": 0.11,
+			"color": "5e3a1c",
+			"texto": "f3e6d3",
+			"descripcion": "Tabla de madera con letras pintadas. Se ve bien de día."
+		},
+		{
+			"id": "cartel_blanco",
+			"parte": "cartel",
+			"nombre": "Cartel lacado blanco",
+			"precio": 520,
+			"visibilidad": 0.12,
+			"color": "f4f1ea",
+			"texto": "1f2a44",
+			"descripcion": "Limpio y moderno, con letras azul marino."
+		},
+		{
+			"id": "cartel_luminoso",
+			"parte": "cartel",
+			"nombre": "Cartel luminoso",
+			"precio": 950,
+			"visibilidad": 0.18,
+			"color": "23262b",
+			"texto": "ffd59a",
+			"luz": true,
+			"descripcion": "Letras que se encienden: se ve desde lejos, sobre todo de noche."
+		}
+	]
+}

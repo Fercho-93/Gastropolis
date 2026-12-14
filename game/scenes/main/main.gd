@@ -41,7 +41,7 @@ func _ready() -> void:
 	build.changed.connect(func(): world.hide_furniture(build.lifted_uid()))
 	# Tras ampliar el local se rehace la escena entera y se vuelve a Construir.
 	Game.sim.local_resized.connect(func():
-		Game.resume_build = { "tab": "ampliar", "message": build.message }
+		Game.resume_build = { "tab": hud.build_panel.current_tab(), "message": build.message }
 		get_tree().reload_current_scene.call_deferred())
 	if not Game.resume_build.is_empty():
 		var resume: Dictionary = Game.resume_build

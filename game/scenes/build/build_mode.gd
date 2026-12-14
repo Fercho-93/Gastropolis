@@ -11,7 +11,7 @@ extends Node3D
 
 signal changed
 
-enum Mode { NADA, COLOCANDO, PINTANDO, PARED, HABITACION, TABIQUE, AMPLIAR }
+enum Mode { NADA, COLOCANDO, PINTANDO, PARED, HABITACION, TABIQUE, AMPLIAR, PUERTA }
 
 const OK_COLOR := Color(0.3, 0.85, 0.4, 0.55)
 const BAD_COLOR := Color(0.95, 0.3, 0.3, 0.55)
@@ -68,6 +68,8 @@ var carrying := false
 var show_ambience := false
 var _grab_offset := Vector2i.ZERO
 ## Ampliación del local que se está preparando: columnas y filas de más.
+## Fila adonde se quiere llevar la puerta de la calle (herramienta Puerta).
+var door_row := -1
 var exp_dw := 0
 var exp_dh := 0
 ## Fotos para deshacer (la última es el estado anterior a la última reforma).
@@ -377,6 +379,9 @@ func _set_pending(a: Vector2i, b: Vector2i) -> void:
 func accept_plan() -> void:
 	if not pending:
 		return
+	if mode == Mode.PUERTA:
+		_move_door()
+		return
 	if not (mode == Mode.HABITACION and room_type == ""):
 		_update_preview()
 	if not _preview_ok:
@@ -512,6 +517,9 @@ func tap(screen_pos: Vector2) -> void:
 		_tap_floor(screen_pos)
 		return
 	if mode == Mode.AMPLIAR:
+		return
+	if mode == Mode.PUERTA:
+		_tap_door(screen_pos)
 		return
 	var c := _cell_at(screen_pos)
 	var here := sim.layout.furniture_all_at(c)
@@ -894,6 +902,63 @@ func cancel() -> void:
 	_set_mode(Mode.NADA)
 
 
+# --- Fachada: puerta de la calle, toldo y cartel -------------------------------------------
+
+## Herramienta para llevar la puerta de la calle a otro punto de la fachada.
+func choose_door() -> void:
+	_put_back()
+	door_row = -1
+	message = "Toca en la fachada (la pared de la calle) dónde quieres la puerta."
+	_set_mode(Mode.PUERTA)
+
+
+## Un toque elige la fila: se enseña dónde quedan la puerta, la recepción y la cola.
+func _tap_door(screen_pos: Vector2) -> void:
+	var span := Facade.door_range(sim.layout)
+	door_row = clampi(_cell_at(screen_pos).y, span.x, span.y)
+	_preview_cells.clear()
+	_preview_ring.clear()
+	for dy in range(-1, 2):
+		_preview_cells.append(Vector2i(0, door_row + dy))
+	var plan := LocalFactory.build(sim.layout.size.x - LocalFactory.BACK_WIDTH, sim.layout.size.y, door_row)
+	for c in plan["cola"]:
+		_preview_ring.append(Vector2i(int(c[0]), int(c[1])))
+	var reason := sim.door_problem(door_row)
+	_preview_ok = reason == ""
+	message = "Puerta aquí · %d €" % int(sim.door_cost()) if reason == "" else "Puerta: " + reason
+	pending = true
+	_refresh()
+
+
+## Tic verde: se hace la obra (la escena se rehace al cambiar el plano).
+func _move_door() -> void:
+	if not _preview_ok:
+		_refresh()
+		return
+	var cost := sim.door_cost()
+	message = "¡Puerta movida!%s La cola de fuera sale de ella." % ("" if cost <= 0.0 else " (−%d €)" % int(cost))
+	var result := sim.move_door(door_row)
+	if result != "":
+		message = result
+		_refresh()
+		return
+	pending = false
+	_undo.clear()
+
+
+## Pone o quita (id "") el toldo o el cartel. Se puede deshacer.
+func set_facade(part: String, id: String) -> void:
+	var snap := _checkpoint()
+	var result := sim.set_facade(part, id)
+	if result == "":
+		_commit(snap)
+		var def: Dictionary = sim.facade.catalog.get(id, {})
+		message = ("%s puesto." % def.get("nombre", "")) if id != "" else ("Toldo quitado." if part == "toldo" else "Cartel quitado.")
+	else:
+		message = result
+	_refresh()
+
+
 # --- Ampliar el local ----------------------------------------------------------------
 
 func choose_expand() -> void:
@@ -1025,6 +1090,11 @@ func _refresh() -> void:
 			_tiles.add_child(_tile(inner_corner, PICK_COLOR, 0.02))
 		elif mode == Mode.HABITACION and room_corner != Vector2i(-999, -999):
 			_tiles.add_child(_tile(room_corner, PICK_COLOR, 0.02))
+	elif mode == Mode.PUERTA and pending:
+		for c in _preview_cells:
+			_tiles.add_child(_tile(c, OK_COLOR if _preview_ok else BAD_COLOR, 0.02))
+		for c in _preview_ring:
+			_tiles.add_child(_tile(c, Color(0.45, 0.65, 0.95, 0.5), 0.02))
 	elif mode == Mode.AMPLIAR and (exp_dw > 0 or exp_dh > 0):
 		var color := OK_COLOR if expansion_problem() == "" else BAD_COLOR
 		var size := sim.layout.size

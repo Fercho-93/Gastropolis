@@ -43,6 +43,7 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 		"azar": sim.rng.state,
 		"plano": {
 			"tamano": layout.size,
+			"puerta": layout.reception_cell.y,
 			"habitaciones": layout.rooms.duplicate(true),
 			"tabiques": layout.inner_walls.duplicate(),
 			"muebles": layout.furniture.duplicate(true),
@@ -52,6 +53,7 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 			"siguiente_habitacion": layout._next_room_id,
 			"mesas_sucias": dirty_tables,
 		},
+		"fachada": sim.facade.serialize(),
 		"caja": { "dinero": sim.finances.money, "ingresos": sim.finances.income.duplicate(),
 				"gastos": sim.finances.expenses.duplicate() },
 		"historial": sim.history.duplicate(true),
@@ -90,11 +92,13 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	# El local: si se amplió, el plano base es más grande; luego, todo lo construido.
 	var plan: Dictionary = state["plano"]
 	var size: Vector2i = plan["tamano"]
-	if sim.layout.open_plan and size != sim.layout.size:
+	# La puerta de la calle puede estar en otra fila (partidas antiguas: la de siempre).
+	var door := int(plan.get("puerta", -1))
+	if sim.layout.open_plan and (size != sim.layout.size or (door >= 0 and door != sim.layout.reception_cell.y)):
 		var old := sim.layout
 		var finishes := { "suelos": old.floor_catalog, "paredes": old.wall_catalog,
 				"habitaciones": old.room_types, "colecciones": old.collections }
-		sim.layout = RestaurantLayout.new(LocalFactory.build(size.x - LocalFactory.BACK_WIDTH, size.y), old.catalog, finishes)
+		sim.layout = RestaurantLayout.new(LocalFactory.build(size.x - LocalFactory.BACK_WIDTH, size.y, door), old.catalog, finishes)
 	var layout := sim.layout
 	layout.rooms.assign(plan["habitaciones"].duplicate(true))
 	layout.inner_walls = plan["tabiques"].duplicate()
@@ -106,6 +110,12 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	layout._rebuild()
 	for t in layout.tables:
 		t.dirty = t.uid in plan["mesas_sucias"]
+
+	# Partidas de antes de poder elegir la fachada: traían el toldo y el cartel de serie.
+	if state.has("fachada"):
+		sim.facade.restore(state["fachada"])
+	else:
+		sim.facade.set_ready_made()
 
 	var cash: Dictionary = state["caja"]
 	sim.finances.money = float(cash["dinero"])

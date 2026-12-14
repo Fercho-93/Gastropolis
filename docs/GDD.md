@@ -348,8 +348,10 @@ hace la sala. El módulo Personal del ordenador muestra la aptitud de cada uno p
      despacho y el resto de habitaciones construyéndolas (con su equipo básico de un gesto);
      los puestos de espera de la sala y del gestor se buscan solos junto al pase y la entrada.
      Hasta tener cocina y despensa el local no abre, y arriba se indica lo que falta.
-   - Pendiente: contratar personal desde cero, terraza, doble planta y solares vacíos con
-     paredes propias.
+   - ✅ Sin nada de serie: ni toldo ni cartel (se eligen en Construir → Fachada) y la
+     puerta de la calle se puede llevar a cualquier punto de la fachada.
+   - Pendiente: contratar personal desde cero, terraza, doble planta y solares sin edificio
+     en los que también se levanten las paredes de fuera.
 
 Lo aprendido en el paso 1: los pasillos de una casilla provocaban atascos sin fin. Ahora,
 cuando dos personas se encuentran de frente en un pasillo estrecho, una cede el paso
@@ -683,6 +685,17 @@ Hito 1 en curso:
   el catálogo: son como viene el local), y las habitaciones ponen su propio suelo. Al
   derribar una habitación vuelve la solera. El restaurante montado del menú de pruebas sigue
   acabado como siempre.
+- ✅ **Fachada a elegir** (Construir → Fachada, `simulation/facade.gd`, `data/fachada.json`):
+  el local comprado tampoco trae toldo ni cartel. Hay 4 toldos y 3 carteles (madera, lacado
+  blanco y luminoso, que se enciende de noche); cada uno suma visibilidad, es decir, cuánto se
+  fija la gente que pasa (sin nada, 0,85; con toldo y cartel normales, 1,0; con el luminoso,
+  hasta 1,07). Quitarlos devuelve la mitad. El restaurante montado trae los de siempre, y las
+  partidas guardadas antes de esto los conservan.
+- ✅ **Puerta de la calle donde quieras**, como en los Sims: en Construir → Fachada → «Puerta
+  de la calle» se toca un punto de la fachada y se ve dónde quedan la puerta, la recepción y
+  la cola de fuera (que sale por la acera). La obra cuesta 900 €, se hace con el local vacío
+  de clientes, tapia el hueco viejo y no deja mover la puerta si algo estorba (una habitación
+  o un mueble donde iría la recepción) o si una parte del local quedaría sin acceso.
 - ✅ Mobiliario a fondo ([MOBILIARIO.md](MOBILIARIO.md)):
   - el ambiente se calcula para cada mesa, con radio, menos valor al repetir piezas,
     bonificación de estilo y molestias (baños, pase);

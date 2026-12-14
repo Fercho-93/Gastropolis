@@ -39,13 +39,16 @@ static func open_seam_y(height: int) -> int:
 
 
 ## Un plano nuevo con `dw` columnas y `dh` filas más, con todo lo del viejo trasladado.
-## No comprueba nada: para eso está problem().
-static func build(old: RestaurantLayout, dw: int, dh: int) -> RestaurantLayout:
+## `door_row`: la fila de la puerta en el plano nuevo (-1 = donde estaba, trasladada; así
+## también se mueve la puerta, con dw = dh = 0). No comprueba nada: para eso está problem().
+static func build(old: RestaurantLayout, dw: int, dh: int, door_row := -1) -> RestaurantLayout:
 	var cw := old.size.x - LocalFactory.BACK_WIDTH
 	var h := old.size.y
 	var op := old.open_plan
 	var finishes := { "suelos": old.floor_catalog, "paredes": old.wall_catalog, "habitaciones": old.room_types, "colecciones": old.collections }
-	var fresh := RestaurantLayout.new(LocalFactory.build(cw + dw, h + dh), old.catalog, finishes)
+	if door_row < 0:
+		door_row = move_cell(old.reception_cell, cw, h, dw, dh, op).y
+	var fresh := RestaurantLayout.new(LocalFactory.build(cw + dw, h + dh, door_row), old.catalog, finishes)
 	fresh.furniture.clear()
 	for f in old.furniture:
 		var moved: Dictionary = f.duplicate(true)
@@ -109,8 +112,9 @@ static func _factory_office(layout: RestaurantLayout) -> Rect2i:
 	return Rect2i()
 
 
-## Por qué no se puede ampliar así ("" si se puede), con el plano nuevo ya hecho.
-static func problem(old: RestaurantLayout, fresh: RestaurantLayout) -> String:
+## Por qué no se puede ampliar así ("" si se puede), con el plano nuevo ya hecho. `work`: la
+## obra que se hace, para los mensajes ("ampliar", "mover la puerta").
+static func problem(old: RestaurantLayout, fresh: RestaurantLayout, work := "ampliar") -> String:
 	var cw := old.size.x - LocalFactory.BACK_WIDTH
 	for r in (old.rooms if not old.open_plan else []):
 		var rect: Rect2i = r["rect"]
@@ -130,5 +134,5 @@ static func problem(old: RestaurantLayout, fresh: RestaurantLayout) -> String:
 			return "Hay un tabique donde irá un puesto del personal: tíralo antes"
 	var furniture := fresh.furniture_problem()
 	if furniture != "":
-		return furniture + ". Muévelo antes de ampliar"
+		return furniture + ". Muévelo antes de " + work
 	return ""

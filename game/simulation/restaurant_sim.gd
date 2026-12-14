@@ -159,6 +159,8 @@ var price_level := 1.0
 var competition: Competition = null
 ## Lo que se ve el local desde la calle (1 = normal; calle principal o esquina, más).
 var visibility := 1.0
+## Toldo, cartel y puerta de la calle (ver Facade).
+var facade: Facade
 ## Normativa del barrio: licencia, hora de silencio, quejas, inspecciones y multas.
 var rules: Dictionary = {}
 ## Última hora de entrada que permite la licencia del barrio.
@@ -217,6 +219,9 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 		fixed_costs.erase("alquiler")
 		fixed_costs["tasas"] = float(property_local["tasas_dia"])
 		visibility = float(property_local.get("visibilidad", 1.0))
+	facade = Facade.new(data.get("fachada", {}))
+	if not data.has("local_comprado"):
+		facade.set_ready_made()  # El restaurante de siempre ya trae toldo y cartel.
 	stock_targets = start["stock_objetivo"].duplicate()
 	for item in start["carta"]:
 		menu[item["receta"]] = float(item["precio"])
@@ -1358,8 +1363,14 @@ func expand_local(dw: int, dh: int) -> String:
 		fixed_costs["tasas"] = roundf(float(fixed_costs["tasas"]) * new_area / old_area)
 		property_local["tasas_dia"] = fixed_costs["tasas"]
 	license = { "estado": "" }
+	_after_rebuilt_local()
+	return ""
+
+
+## Tras cambiar el plano entero (ampliar, mover la puerta): todos a su puesto nuevo y la
+## escena se rehace.
+func _after_rebuilt_local() -> void:
 	stains.clear()
-	# Todos a su puesto nuevo (la cocina puede haberse movido).
 	for s in staff:
 		s.task = {}
 		s.tickets.clear()
@@ -1372,6 +1383,66 @@ func expand_local(dw: int, dh: int) -> String:
 	rooms_changed.emit()
 	finishes_changed.emit()
 	local_resized.emit()
+
+
+# --- Fachada: toldo, cartel y puerta ------------------------------------------------------
+
+## Cuánto se fija la gente que pasa: la del local por lo que luce su fachada.
+func street_visibility() -> float:
+	return visibility * facade.visibility_factor()
+
+
+## Pone (o quita, con id "") el toldo o el cartel. Lo que había se vende a la mitad (o se
+## devuelve entero si se compró en esta sesión de obras). "" si se hizo, o el motivo.
+func set_facade(part: String, id: String) -> String:
+	var problem := facade.problem(part, id)
+	if problem != "":
+		return problem
+	var price := 0.0 if free_build or id == "" else float(facade.catalog[id]["precio"])
+	var old: String = facade.parts[part]
+	var refund := 0.0
+	if old != "" and not free_build:
+		var key := "fachada:" + old
+		refund = float(facade.catalog[old]["precio"]) * (1.0 if _bought_this_session.has(key) else RESALE_FRACTION)
+	if price - refund > finances.money:
+		return "No hay dinero suficiente (cuesta %d €)" % int(price)
+	if refund > 0.0:
+		finances.earn("venta_muebles", refund)
+	if price > 0.0:
+		finances.spend("obras", price)
+		_bought_this_session["fachada:" + id] = true
+	facade.parts[part] = id
+	finishes_changed.emit()
+	return ""
+
+
+## Lo que cuesta mover la puerta de la calle.
+func door_cost() -> float:
+	return 0.0 if free_build else facade.door_work
+
+
+## Por qué no se puede llevar la puerta a esa fila ("" si se puede).
+func door_problem(row: int) -> String:
+	if not groups.is_empty() or not kitchen_queue.is_empty():
+		return "Las obras se hacen con el local vacío: espera a que se vaya la clientela"
+	var reason := Facade.door_problem(layout, row)
+	if reason != "":
+		return reason
+	if door_cost() > finances.money:
+		return "No hay dinero suficiente (cuesta %d €)" % int(door_cost())
+	return ""
+
+
+## Lleva la puerta de la calle (con la recepción y la cola de fuera) a otra fila de la
+## fachada. "" si se hizo, o el motivo.
+func move_door(row: int) -> String:
+	var problem := door_problem(row)
+	if problem != "":
+		return problem
+	if door_cost() > 0.0:
+		finances.spend("obras", door_cost())
+	layout = Facade.layout_with_door(layout, row)
+	_after_rebuilt_local()
 	return ""
 
 
@@ -1385,6 +1456,7 @@ func snapshot() -> Dictionary:
 		"furniture": layout.furniture.duplicate(true), "floors": layout.floors.duplicate(),
 		"walls": layout.walls.duplicate(true), "bought": _bought_this_session.duplicate(),
 		"next_uid": layout._next_uid, "next_room": layout._next_room_id,
+		"facade": facade.serialize(),
 	}
 
 
@@ -1401,6 +1473,7 @@ func restore(snap: Dictionary) -> void:
 	_bought_this_session = snap["bought"].duplicate()
 	layout._next_uid = snap["next_uid"]
 	layout._next_room_id = snap["next_room"]
+	facade.restore(snap.get("facade", facade.serialize()))
 	layout._rebuild()
 	_after_layout_change()
 	finishes_changed.emit()
@@ -1725,7 +1798,7 @@ func _spawn_customers(dt: float) -> void:
 	_update_market()
 	var near: Dictionary = market["vecinos"]
 	# Quien vive cerca conoce el sitio aunque esté escondido; aun así, verlo ayuda.
-	var neighbor_rate := multiplier * (1.0 - visitor_base_share()) * lerpf(1.0, visibility, 0.3) * float(near["factor"])
+	var neighbor_rate := multiplier * (1.0 - visitor_base_share()) * lerpf(1.0, street_visibility(), 0.3) * float(near["factor"])
 	for i in demand.arrivals(hour(), dt, neighbor_rate, rng):
 		# Quien viene son vecinos de verdad (si a nadie le apetece venir, no viene nadie).
 		var neighbors := population.pick_group(demand.random_size(rng), day(), rng, near["accept"])
@@ -1746,7 +1819,7 @@ func visitor_base_share() -> float:
 ## Cuánta gente de fuera llega respecto a la afluencia normal: depende de lo bien comunicado
 ## que esté el barrio y de lo que se vea el local desde la calle.
 func visitor_rate() -> float:
-	return visitor_base_share() * float(barrio.get("transporte", {}).get("factor", 1.0)) * visibility
+	return visitor_base_share() * float(barrio.get("transporte", {}).get("factor", 1.0)) * street_visibility()
 
 
 ## Lo que cobras de media respecto a lo normal en el barrio (1 = precios normales).
@@ -1779,7 +1852,7 @@ func clientele_mix() -> Dictionary:
 	if population == null:
 		return {}
 	_update_market()
-	var near := (1.0 - visitor_base_share()) * lerpf(1.0, visibility, 0.3) * float(market["vecinos"]["factor"])
+	var near := (1.0 - visitor_base_share()) * lerpf(1.0, street_visibility(), 0.3) * float(market["vecinos"]["factor"])
 	var far := visitor_rate() * float(market["de_paso"]["factor"])
 	return { "vecinos": near, "de_paso": far, "parte_de_paso": far / maxf(near + far, 0.001) }
 

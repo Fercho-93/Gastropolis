@@ -59,6 +59,8 @@ func _initialize() -> void:
 	test_open_rooms()
 	test_room_demolition()
 	test_raw_local()
+	test_facade()
+	test_move_door()
 	test_furniture_design()
 	test_debug_tools()
 	test_save_and_load()
@@ -2574,6 +2576,80 @@ func test_raw_local() -> void:
 	check(bought.change_wall(key, "estilo", "crema") == "" and bought.change_wall(key, "abertura", "ventana") == "", "se pinta un tramo y se le abre una ventana")
 	check(bought.finances.money < money, "pagando la ventana")
 	check(layout.base_floor(cells[0]) == RestaurantLayout.RAW_FLOOR, "lo de serie, al derribar, es la solera")
+
+
+## Toldo y cartel: un local comprado viene sin ellos; ponerlos cuesta y hace que se fije
+## más la gente que pasa. Se guardan con la partida y se pueden deshacer.
+func test_facade() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var bought := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 3)
+	var ready_made := RestaurantSim.new(data.sim_data("universitario"), 11 * 60, 3)
+	var sim_data: Dictionary = data.sim_data("universitario", "mediano")
+	data.free()
+	check(bought.facade.parts["toldo"] == "" and bought.facade.parts["cartel"] == "", "el local comprado viene sin toldo ni cartel")
+	check(ready_made.facade.parts["toldo"] != "" and ready_made.facade.parts["cartel"] != "", "el restaurante de siempre sí los trae")
+	check(is_equal_approx(ready_made.facade.visibility_factor(), 1.0), "con toldo y cartel normales la visibilidad no cambia")
+	var plain := bought.street_visibility()
+	var money := bought.finances.money
+	check(bought.set_facade("cartel", "cartel_madera") == "", "se pone un cartel")
+	check(bought.street_visibility() > plain, "y se fija más gente (%.2f > %.2f)" % [bought.street_visibility(), plain])
+	check(is_equal_approx(bought.finances.money, money - float(bought.facade.catalog["cartel_madera"]["precio"])), "cobrando su precio")
+	check(bought.set_facade("cartel", "cartel_madera") != "", "no se pone dos veces")
+	check(bought.set_facade("toldo", "cartel_luminoso") != "", "un cartel no va de toldo")
+	var snap := bought.snapshot()
+	check(bought.set_facade("toldo", "toldo_verde") == "", "se pone un toldo")
+	bought.restore(snap)
+	check(bought.facade.parts["toldo"] == "", "deshacer lo quita")
+	check(bought.set_facade("toldo", "toldo_verde") == "", "se vuelve a poner")
+	var state := SaveGame.serialize(bought, 11 * 60)
+	var loaded := SaveGame.restore(sim_data, state)
+	check(loaded.facade.parts == bought.facade.parts, "el toldo y el cartel se guardan con la partida")
+	state.erase("fachada")
+	check(SaveGame.restore(sim_data, state).facade.parts["cartel"] != "", "las partidas antiguas conservan el toldo y el cartel que traían")
+	var before := bought.finances.money
+	check(bought.set_facade("cartel", "") == "" and bought.finances.money > before, "quitar el cartel devuelve dinero")
+
+
+## La puerta de la calle se puede llevar a otro punto de la fachada (como en los Sims): la
+## recepción y la cola de fuera van con ella y lo construido se queda donde está.
+func test_move_door() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var sim_data: Dictionary = data.sim_data("universitario", "mediano")
+	var sim := RestaurantSim.new(sim_data, 11 * 60, 3)
+	var ready_made := RestaurantSim.new(data.sim_data("universitario"), 11 * 60, 3)
+	data.free()
+	var h := sim.layout.size.y
+	check(Facade.door_row(sim.layout) == h - 2, "la puerta empieza abajo, como siempre")
+	check(ready_made.door_problem(2) != "", "en el restaurante de siempre no se mueve")
+	check(sim.door_problem(0) != "" and sim.door_problem(h - 1) != "", "en las esquinas no cabe")
+	check(sim.door_problem(h - 2) != "", "donde ya está, no")
+	var all := { "paredes": true, "suelo": true, "equipo": true }
+	check(sim.create_room("aseos", Vector2i(4, 0), Vector2i(6, 1), all) == "", "se hacen unos baños")
+	check(sim.paint_floor([Vector2i(2, 2)], "tarima")["problema"] == "", "y se pinta una casilla")
+	var key := "O%d" % 1
+	check(sim.change_wall(key, "abertura", "ventanal") == "", "y se abre un ventanal arriba en la fachada")
+	var money := sim.finances.money
+	check(sim.door_problem(2) == "", "se puede llevar la puerta arriba")
+	check(sim.move_door(2) == "", "se mueve")
+	var layout := sim.layout
+	check(Facade.door_row(layout) == 2 and layout.reception_cell == Vector2i(0, 2), "la recepción va con la puerta")
+	check(layout.door_rows == [1, 2, 3], "el hueco ocupa sus tres filas")
+	check(not layout.walls.has("O1") and not layout.walls.has("O2"), "donde ahora está la puerta ya no hay pared")
+	check(layout.walls.has("O%d" % (h - 2)) and layout.walls["O%d" % (h - 2)]["estilo"] == RestaurantLayout.RAW_WALL, "y donde estaba se tapia")
+	check(layout.queue_cells[0] == Vector2i(-1, 2) and layout.queue_cells.all(func(c: Vector2i): return c.y >= 0 and c.y < h), "la cola sale de la puerta por la acera")
+	check(not layout.rooms_of("aseos").is_empty() and layout.floors[Vector2i(2, 2)] == "tarima", "lo construido se queda donde estaba")
+	check(is_equal_approx(sim.finances.money, money - sim.facade.door_work), "la obra cuesta lo anunciado")
+	check(layout.accessibility_problem() == "", "y se llega a todo desde la puerta nueva")
+	var loaded := SaveGame.restore(sim_data, SaveGame.serialize(sim, 11 * 60))
+	check(loaded.layout.reception_cell == Vector2i(0, 2) and not loaded.layout.walls.has("O2"), "la puerta se guarda en su sitio")
+	check(not loaded.layout.rooms_of("aseos").is_empty(), "con todo lo demás")
+	# Con una habitación justo donde iría la recepción, no se puede.
+	sim.free_build = true
+	check(sim.create_room("ropero", Vector2i(0, 5), Vector2i(1, 6), {}) == "", "se hace un ropero junto a la fachada")
+	check(sim.door_problem(5) != "", "y ahí ya no se puede abrir la puerta (%s)" % sim.door_problem(5))
+	check(sim.move_door(h - 2) == "" and Facade.door_row(sim.layout) == h - 2, "la puerta vuelve abajo")
 
 
 func test_room_demolition() -> void:

@@ -197,19 +197,53 @@ func _build_walls() -> void:
 		_box(Vector3(THICKNESS, 0.3, span), Vector3(-0.6, H - 0.15, first + span / 2.0 - 0.5), _style_mat(_style_of("O%d" % (first - 1))), _side_full["O"])
 		for z in [first - 0.5, rows.max() + 0.5]:
 			_box(Vector3(THICKNESS + 0.04, H, 0.08), Vector3(-0.6, H / 2.0, z), _frame_mat, _side_full["O"])
-	# Cartel del restaurante sobre la pared del fondo.
-	var board := _box(Vector3(2.9, 0.42, 0.08), Vector3(w * 0.55, H + 0.3, -0.62), Color("5e3a1c"), _side_full["N"])
-	board.name = "CartelTabla"
+	_build_facade()
+	if h <= 0:
+		return
+
+
+## Toldo sobre la puerta y cartel sobre la pared del fondo, si el jugador los ha puesto (un
+## local comprado viene sin nada). Ver Facade.
+func _build_facade() -> void:
+	var layout := sim.layout
+	var awning: Dictionary = sim.facade.item("toldo")
+	var rows := layout.door_rows
+	if not awning.is_empty() and not rows.is_empty():
+		var first: int = rows.min()
+		var span := float(int(rows.max()) - first + 2)
+		var center: float = first + (int(rows.max()) - first) / 2.0
+		var a := Color(awning.get("color", "e5675f"))
+		var b := Color(awning.get("color2", awning.get("color", "fbf6ee")))
+		for k in 6:
+			var stripe := _box(Vector3(0.9, 0.04, span / 6.0), Vector3(-1.1, 1.55, center - span / 2.0 + span / 12.0 + k * span / 6.0),
+					a if k % 2 == 0 else b)
+			stripe.rotation.z = 0.35
+		_box(Vector3(0.06, 0.16, span), Vector3(-1.52, 1.34, center), a)
+	var board_def: Dictionary = sim.facade.item("cartel")
+	if board_def.is_empty():
+		return
+	var w := layout.size.x
+	var at := Vector3(w * 0.55, H + 0.3, -0.62)
+	var board := _box(Vector3(2.9, 0.42, 0.08), at, Color(board_def.get("color", "5e3a1c")), _side_full["N"])
+	board.name = "Cartel"
 	var sign_label := Label3D.new()
 	sign_label.text = "MI RESTAURANTE"
 	sign_label.font_size = 96
 	sign_label.outline_size = 0
 	sign_label.pixel_size = 0.0036
-	sign_label.modulate = Color("f3e6d3")
-	sign_label.position = Vector3(w * 0.55, H + 0.3, -0.57)
+	sign_label.modulate = Color(board_def.get("texto", "f3e6d3"))
+	sign_label.position = at + Vector3(0, 0, 0.05)
 	_side_full["N"].add_child(sign_label)
-	if h <= 0:
-		return
+	if board_def.get("luz", false):
+		# Letras que se encienden: brillan solas y dan luz a su alrededor (más de noche).
+		sign_label.shaded = false
+		sign_label.modulate = sign_label.modulate * 1.4
+		var light := OmniLight3D.new()
+		light.light_color = Color(board_def.get("texto", "ffd59a"))
+		light.omni_range = 3.0
+		light.position = at + Vector3(0, 0, 0.6)
+		_side_full["N"].add_child(light)
+		_lights.append([light, 0.8])
 
 
 func _segment(side: String, index: int, seg: Dictionary, key: String) -> void:
