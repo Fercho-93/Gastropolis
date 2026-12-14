@@ -292,6 +292,30 @@ func furniture_all_at(cell: Vector2i) -> Array[Dictionary]:
 func placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int = -1, people: Array[Vector2i] = []) -> String:
 	if not catalog.has(tipo):
 		return "Mueble desconocido"
+	# En una habitación libre el mueble puede cambiarle el uso (un fogón la hace cocina): se
+	# prueba como si ya lo tuviera.
+	var change := RoomUsage.conversion(self, tipo, footprint(tipo, cell, rot)["solid"], ignore_uid)
+	if change.has("problema"):
+		return change["problema"]
+	if change.is_empty():
+		return _placement_problem(tipo, cell, rot, ignore_uid, people)
+	var room: Dictionary = change["room"]
+	var before: String = room["tipo"]
+	room["tipo"] = change["tipo"]
+	_refresh_kitchen_cells()
+	var problem := _placement_problem(tipo, cell, rot, ignore_uid, people)
+	room["tipo"] = before
+	_refresh_kitchen_cells()
+	return problem
+
+
+func _refresh_kitchen_cells() -> void:
+	_update_kitchen_cells()
+	for c in cook_stations:
+		kitchen_buildable.erase(c)
+
+
+func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int, people: Array[Vector2i]) -> String:
 	var fp := footprint(tipo, cell, rot)
 	if catalog[tipo].get("techo", false):
 		if catalog[tipo].get("zona", "") != "":
@@ -470,6 +494,7 @@ func _rebuild() -> void:
 	kitchen_cleanliness = 0.0
 	stools.clear()
 	objects = _fixed_objects.duplicate(true)
+	RoomUsage.refresh(self)
 	_update_kitchen_cells()
 	cook_stations = _fixed_cook_stations.duplicate()
 	pass_cell = _fixed_pass
@@ -1186,10 +1211,14 @@ func room_problem(tipo: String, rect: Rect2i) -> String:
 	return ""
 
 
-func add_room(tipo: String, rect: Rect2i) -> int:
+## `libre`: habitación sin tipo fijo, cuyo uso deciden sus muebles (RoomUsage).
+func add_room(tipo: String, rect: Rect2i, libre: bool = false) -> int:
 	var id := _next_room_id
 	_next_room_id += 1
-	rooms.append({ "id": id, "tipo": tipo, "rect": rect })
+	var room := { "id": id, "tipo": tipo, "rect": rect }
+	if libre:
+		room["libre"] = true
+	rooms.append(room)
 	_rebuild()
 	return id
 

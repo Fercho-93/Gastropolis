@@ -53,6 +53,7 @@ func _initialize() -> void:
 	test_inner_walls()
 	test_thin_walls()
 	test_empty_lot()
+	test_free_rooms()
 	test_bathroom_capacity_and_cleaning()
 	test_room_tools()
 	test_local_expansion()
@@ -2122,6 +2123,54 @@ func test_empty_lot() -> void:
 	var loaded := SaveGame.restore(data2.sim_data("universitario", "mediano"), state)
 	data2.free()
 	check(LotPlan.missing(loaded.layout).is_empty(), "una partida de antes carga con su edificio cerrado (%s)" % [LotPlan.missing(loaded.layout)])
+
+
+func test_free_rooms() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var sim := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 3))
+	data.free()
+	var layout := sim.layout
+	# Una habitación dibujada no tiene tipo: sin nada dentro es una sala más del comedor.
+	check(LotBuilder.build_room(sim, Rect2i(0, 0, 3, 3)) == "", "se dibuja una habitación")
+	var room := layout.room_at(Vector2i(1, 1))
+	check(room.get("libre", false) and room["tipo"] == "comedor", "sin muebles es una sala (%s)" % room.get("tipo", ""))
+	# Un inodoro la hace baños; el lavabo la completa.
+	check(sim.buy_furniture("inodoro", Vector2i(0, 0), 0) == "", "un inodoro se pone en una habitación libre")
+	check(room["tipo"] == "aseos" and not layout.room_ready(room), "y la convierte en baños, aún sin lavabo")
+	check(sim.buy_furniture("lavabo", Vector2i(1, 0), 0) == "" and layout.room_ready(room), "con el lavabo ya funcionan")
+	check(sim.build_problem("fogon", Vector2i(2, 1), 0) != "", "en unos baños no se pone un fogón")
+	check(sim.build_problem("mesa_2", Vector2i(1, 2), 0) != "", "ni una mesa")
+	# Al quitar todo vuelve a ser una sala.
+	for f in layout.furniture_in(room).duplicate():
+		sim.sell_furniture(f["uid"])
+	check(room["tipo"] == "comedor", "sin su equipo vuelve a ser una sala (%s)" % room["tipo"])
+	# Un fogón la hace cocina.
+	check(sim.buy_furniture("fogon", Vector2i(1, 0), 0) == "" and room["tipo"] == "cocina", "un fogón la hace cocina")
+	check(layout.kitchen_buildable.has(Vector2i(0, 2)), "y sus casillas son de cocina")
+	# Habitaciones hechas: se ponen de una vez, con equipo, suelo y paredes.
+	check(RoomPresets.catalog().size() >= 6, "hay un catálogo de habitaciones hechas")
+	var money := sim.finances.money
+	var plan := RoomPresets.plan(sim, "despensa", Vector2i(4, 0))
+	check(plan["problema"] == "" and plan["coste"] > 0.0, "la despensa hecha cabe y cuesta %d € (%s)" % [int(plan["coste"]), plan["problema"]])
+	check(is_equal_approx(sim.finances.money, money) and layout.room_at(Vector2i(4, 0)).is_empty(), "el plano no cambia nada")
+	check(RoomPresets.place(sim, "despensa", Vector2i(4, 0)) == "", "se pone la despensa")
+	var pantry := layout.room_at(Vector2i(4, 0))
+	check(pantry.get("tipo", "") == "almacen" and layout.room_ready(pantry), "y funciona como despensa")
+	check(is_equal_approx(sim.finances.money, money - plan["coste"]), "pagando lo que decía el plano")
+	check(layout.wall_between(Vector2i(6, 0), Vector2i(7, 0)) and layout.floors[Vector2i(5, 1)] == "cocina", "con paredes y su suelo")
+	check(RoomPresets.plan(sim, "despensa", Vector2i(5, 0))["problema"] != "", "no se pone encima de otra")
+	check(RoomPresets.plan(sim, "despensa", Vector2i(layout.size.x - 1, 0))["problema"] != "", "ni fuera del local")
+	check(RoomPresets.place(sim, "bano_pequeno", Vector2i(0, 4)) == "" and layout.room_ready(layout.room_at(Vector2i(0, 4))), "un baño pequeño hecho funciona")
+	check(RoomPresets.place(sim, "cocina_basica", Vector2i(4, 4), true) == "", "una cocina hecha, girada")
+	check(layout.missing_essentials().is_empty(), "y con eso se puede abrir (%s)" % [layout.missing_essentials()])
+	check(RoomPresets.size_of(RoomPresets.find("despensa"), true) == Vector2i(2, 3), "girar cambia el tamaño")
+	# Se guarda que la habitación es libre.
+	var data2 = load("res://simulation/game_data.gd").new()
+	data2.load_all()
+	var loaded := SaveGame.restore(data2.sim_data("universitario", "mediano"), SaveGame.serialize(sim, sim.minutes))
+	data2.free()
+	check(loaded.layout.room_at(Vector2i(1, 1)).get("libre", false), "las habitaciones libres se guardan")
 
 
 func test_inner_walls() -> void:

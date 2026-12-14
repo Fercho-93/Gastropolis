@@ -699,6 +699,21 @@ Hito 1 en curso:
     edificio cerrado (paredes en los cuatro lados), sin césped dentro, cocina con fogón y pase
     y despensa con estantería. Las paredes de la derecha y de abajo se bajan cuando tapan la
     vista. Guardado versión 3: las partidas de antes cargan con su edificio cerrado.
+- ✅ **Habitaciones libres y habitaciones hechas** (fase 3; `simulation/room_usage.gd`,
+  `room_presets.gd`, `data/habitaciones_hechas.json`):
+  - Una habitación dibujada con la herramienta «Habitación» **no tiene tipo**: lo deciden
+    sus muebles. Un fogón o un pase la hacen cocina; una estantería de despensa, despensa;
+    un inodoro o un lavabo, baños; un ordenador, despacho; un perchero, ropero; un mostrador
+    de bar, barra. Sin nada de eso es una sala más del comedor (caben mesas). Al quitar su
+    equipo vuelve a ser una sala. No se mezclan usos: ni un fogón en unos baños ni una mesa
+    en la cocina (hay que vaciarla antes).
+  - **Habitaciones hechas** (Construir → Habitaciones, al final): baño pequeño 2×2, baños
+    4×3, cocina básica 3×3, cocina amplia 5×3, despensa 3×2, despacho 2×2, ropero 2×1 y
+    barra 4×3. Se toca el suelo, se arrastran para moverlas, «Girar» las gira y el tic las
+    pone de una vez con paredes y puerta (si su uso las lleva), suelo y equipo básico. El
+    precio del plano es el de verdad: se monta de prueba. Quedan como habitaciones libres.
+  - Las habitaciones de tipo fijo de antes siguen igual (y las partidas cargan igual: la
+    marca `libre` es nueva y opcional).
 - ✅ **Local en bruto** (debajo del solar): solera de hormigón (ambiente −6, limpieza −6),
   paredes de bloque sin enlucir (ambiente −3) y ni una ventana. Ambiente de partida 25 en vez de 50.
   El jugador elige suelos, pintura y ventanas en Decorar (la solera y el bloque no salen en

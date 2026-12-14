@@ -25,6 +25,14 @@ static func centered(layout: RestaurantLayout, n: int, cell: Vector2i) -> Rect2i
 	return Rect2i(pos, Vector2i(n, n))
 
 
+## Un rectángulo de este tamaño centrado en la casilla tocada y metido dentro del local.
+static func centered_rect(layout: RestaurantLayout, rect_size: Vector2i, cell: Vector2i) -> Rect2i:
+	var pos := cell - Vector2i(int((rect_size.x - 1) / 2), int((rect_size.y - 1) / 2))
+	pos.x = clampi(pos.x, 0, maxi(layout.size.x - rect_size.x, 0))
+	pos.y = clampi(pos.y, 0, maxi(layout.size.y - rect_size.y, 0))
+	return Rect2i(pos, rect_size)
+
+
 ## Dónde encaja el cuadrado de lado n cerca de la casilla tocada: el sitio válido más
 ## cercano al centrado (si ninguno vale, el centrado, para que se vea por qué no cabe).
 static func place(layout: RestaurantLayout, tipo: String, n: int, cell: Vector2i) -> Rect2i:

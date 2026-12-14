@@ -80,8 +80,20 @@ static func build_room(sim: RestaurantSim, rect: Rect2i) -> String:
 		return plan["problema"]
 	_put_walls(sim.layout, plan)
 	LotPlan.slab_rect(sim.layout, rect)
+	mark_room(sim.layout, rect)
 	_pay(sim, plan["coste"])
 	return ""
+
+
+## Apunta el cuarto como habitación libre (su uso lo deciden los muebles, ver RoomUsage),
+## salvo que sea el edificio entero o se monte sobre otra habitación. Devuelve su id o -1.
+static func mark_room(layout: RestaurantLayout, rect: Rect2i) -> int:
+	if rect.size == layout.size:
+		return -1
+	for r in layout.rooms:
+		if r["rect"].intersects(rect):
+			return -1
+	return layout.add_room(RoomUsage.DEFAULT, rect, true)
 
 
 static func _put_walls(layout: RestaurantLayout, plan: Dictionary) -> void:

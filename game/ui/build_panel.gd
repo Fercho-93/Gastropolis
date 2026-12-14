@@ -442,6 +442,12 @@ func _show_tab(tab: String) -> void:
 				var def: Dictionary = layout.room_types[id]
 				_add_card("h:" + id, def["nombre"], "%d € por casilla" % int(def["precio_casilla"]), Icon.new("habitacion", id, Color(def["color"])), build.choose_room.bind(id))
 			_add_card("h:", "Derribar", "Vende su equipo y paredes", Icon.new("quitar", ""), build.choose_room.bind(""))
+			# Habitaciones ya hechas: con equipo, suelo y paredes, de una vez.
+			for preset in RoomPresets.catalog():
+				var use: Dictionary = layout.room_types.get(preset["uso"], {})
+				var size := RoomPresets.size_of(preset)
+				_add_card("hh:" + preset["id"], preset["nombre"], "Hecha · %d×%d con su equipo" % [size.x, size.y],
+						Icon.new("habitacion", preset["uso"], Color(use.get("color", "ffffff"))), build.choose_preset.bind(preset["id"]))
 		"tabiques":
 			if LotPlan.is_lot(layout):
 				var raise := LotBuilder.building_plan(build.sim)
@@ -1002,6 +1008,8 @@ func _refresh() -> void:
 					text = "Arrastra para dibujar la habitación (o toca dos esquinas)."
 				else:
 					text = "Toca la habitación que quieras derribar."
+			if build.preset_id != "":
+				_button("Girar", Color(0, 0, 0, 0), INK, build.turn_preset, "rotate")
 			if build.pending:
 				_plan_buttons()
 				color = INK if build.plan_ok() else UiStyle.RED
@@ -1095,7 +1103,7 @@ func _room_sizes() -> void:
 	for child in _size_row.get_children():
 		_size_row.remove_child(child)
 		child.queue_free()
-	var shown := build.mode == BuildMode.Mode.HABITACION and build.room_type != "" and build.room_type != "__equipar"
+	var shown := build.mode == BuildMode.Mode.HABITACION and build.room_type != "" and build.room_type != "__equipar" and build.preset_id == ""
 	_size_row.visible = shown
 	if not shown:
 		return
@@ -1125,8 +1133,10 @@ func _is_chosen(key: String) -> bool:
 		return build.mode == BuildMode.Mode.PINTANDO and build.floor_material == key.substr(2)
 	if key.begins_with("t:"):
 		return build.mode == BuildMode.Mode.TABIQUE and build.inner_tool == key.substr(2)
+	if key.begins_with("hh:"):
+		return build.mode == BuildMode.Mode.HABITACION and build.preset_id == key.substr(3)
 	if key.begins_with("h:"):
-		return build.mode == BuildMode.Mode.HABITACION and build.room_type == key.substr(2)
+		return build.mode == BuildMode.Mode.HABITACION and build.preset_id == "" and build.room_type == key.substr(2)
 	if key == "fa:puerta":
 		return build.mode == BuildMode.Mode.PUERTA
 	if key.begins_with("fa:"):

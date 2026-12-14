@@ -84,6 +84,10 @@ var room_type := ""
 ## Tamaño fijo de la habitación (lado en casillas; 0 = libre, se dibuja a mano). Se recuerda
 ## al cambiar de habitación.
 var room_size := 0
+## Habitación hecha que se está poniendo (RoomPresets), o "" si se dibuja a mano.
+var preset_id := ""
+## ¿Va girada la habitación hecha? (ancho y fondo cambiados)
+var preset_turned := false
 ## Habitación marcada para derribar (RoomDemolition.plan), a la espera del tic verde.
 var _demolition := {}
 var room_corner := Vector2i(-999, -999)
@@ -187,6 +191,7 @@ func choose_wall(part: String, id: String) -> void:
 ## Elegir una habitación para dibujarla (tipo "" = derribar la que se toque).
 func choose_room(tipo: String) -> void:
 	_put_back()
+	preset_id = ""
 	room_type = tipo
 	room_corner = Vector2i(-999, -999)
 	message = ""
@@ -197,6 +202,30 @@ func choose_room(tipo: String) -> void:
 			room_size = 0
 		message = _room_hint()
 	_set_mode(Mode.HABITACION)
+
+
+## Elegir una habitación hecha: se toca el suelo y sale de una vez, con su equipo.
+func choose_preset(id: String) -> void:
+	_put_back()
+	var preset := RoomPresets.find(id)
+	if preset.is_empty():
+		return
+	preset_id = id
+	preset_turned = false
+	room_type = preset["uso"]
+	room_corner = Vector2i(-999, -999)
+	message = "%s: toca el suelo para ponerla; arrástrala para moverla." % preset["nombre"]
+	_set_mode(Mode.HABITACION)
+
+
+## Gira la habitación hecha (en el mismo sitio, si ya estaba puesta).
+func turn_preset() -> void:
+	preset_turned = not preset_turned
+	if pending:
+		var center := RestaurantLayout.rect_between(drag_from, drag_to).get_center()
+		_stamp_at(Vector2i(center), true)
+	else:
+		_refresh()
 
 
 ## Elige el tamaño de la habitación (0 = libre). Si ya había un plano, se rehace con el
@@ -223,7 +252,8 @@ func _room_hint() -> String:
 
 ## Habitación de tamaño fijo: se encaja cerca de la casilla y queda como plano.
 func _stamp_at(c: Vector2i, as_pending: bool) -> void:
-	var rect := RoomStamp.place(sim.layout, room_type, room_size, c)
+	var rect := RoomStamp.place(sim.layout, room_type, room_size, c) if preset_id == "" \
+			else RoomStamp.centered_rect(sim.layout, RoomPresets.size_of(RoomPresets.find(preset_id), preset_turned), c)
 	if as_pending:
 		_set_pending(rect.position, rect.end - Vector2i.ONE)
 	else:
@@ -236,6 +266,7 @@ func _stamp_at(c: Vector2i, as_pending: bool) -> void:
 func choose_inner(tool: String) -> void:
 	_put_back()
 	inner_tool = tool
+	preset_id = ""
 	inner_corner = Vector2i(-999, -999)
 	message = ""
 	match tool:
@@ -370,7 +401,7 @@ func wants_drag(screen_pos: Vector2) -> bool:
 
 ## ¿Se ponen habitaciones de tamaño fijo? (en vez de dibujarlas)
 func _stamping() -> bool:
-	return mode == Mode.HABITACION and room_size > 0 and room_type != "" and room_type != "__equipar"
+	return mode == Mode.HABITACION and (preset_id != "" or room_size > 0) and room_type != "" and room_type != "__equipar"
 
 
 func drag_update(screen_pos: Vector2) -> void:
@@ -447,7 +478,7 @@ func accept_plan() -> void:
 	elif inner_tool == "sala":
 		var snap2 := _checkpoint()
 		var result2 := LotBuilder.build_room(sim, RestaurantLayout.rect_between(drag_from, drag_to))
-		message = "Habitación hecha: paredes, puerta y solera." if result2 == "" else result2
+		message = "Habitación hecha. Para qué sirve lo deciden sus muebles: un inodoro la hace baños; un fogón, cocina." if result2 == "" else result2
 		if result2 == "":
 			_commit(snap2)
 	else:
@@ -501,7 +532,9 @@ func _update_preview() -> void:
 	_preview_ring.clear()
 	_preview_edges.clear()
 	_preview_door = RoomFinishes.NONE
-	if mode == Mode.HABITACION:
+	if mode == Mode.HABITACION and preset_id != "":
+		_preview_preset()
+	elif mode == Mode.HABITACION:
 		var rect := RestaurantLayout.rect_between(drag_from, drag_to)
 		for x in range(rect.position.x, rect.end.x):
 			for y in range(rect.position.y, rect.end.y):
@@ -543,8 +576,35 @@ func _update_preview() -> void:
 		message = "Pared de %d tramo%s · %d €" % [line.size(), "" if line.size() == 1 else "s", int(cost)] if problem == "" else "Pared: " + problem
 
 
+## Plano de la habitación hecha: se monta de prueba (RoomPresets.plan) para dar su precio.
+func _preview_preset() -> void:
+	var preset := RoomPresets.find(preset_id)
+	var plan := RoomPresets.plan(sim, preset_id, drag_from, preset_turned)
+	var rect: Rect2i = plan["rect"]
+	for x in range(rect.position.x, rect.end.x):
+		for y in range(rect.position.y, rect.end.y):
+			_preview_cells.append(Vector2i(x, y))
+	if sim.room_has_walls(room_type):
+		var border := WallPlan.room_border(sim.layout, rect)
+		_preview_edges.assign(border["bordes"])
+		_preview_door = border["puerta"]
+	_preview_ok = plan["problema"] == ""
+	var head := "%s %d×%d" % [preset["nombre"], rect.size.x, rect.size.y]
+	message = "%s · %d € con todo" % [head, int(plan["coste"])] if _preview_ok else "%s: %s" % [head, plan["problema"]]
+
+
 func _make_room(a: Vector2i, b: Vector2i) -> void:
 	var snap := _checkpoint()
+	if preset_id != "":
+		var preset := RoomPresets.find(preset_id)
+		var cost: float = RoomPresets.plan(sim, preset_id, a, preset_turned)["coste"]
+		var done := RoomPresets.place(sim, preset_id, a, preset_turned)
+		if done == "":
+			_commit(snap)
+			message = "%s lista%s. Es una habitación libre: cámbiale lo que quieras." % [preset["nombre"], "" if sim.free_build else " · −%d €" % int(cost)]
+		else:
+			message = done
+		return
 	var rect := RestaurantLayout.rect_between(a, b)
 	var plan := sim.room_plan_cost(room_type, rect, _room_options())
 	var result := sim.create_room(room_type, a, b, _room_options())
@@ -828,7 +888,7 @@ func _tap_room(screen_pos: Vector2) -> void:
 			_commit(snap2)
 		_refresh()
 		return
-	if room_size > 0:
+	if preset_id != "" or room_size > 0:
 		_stamp_at(c, true)
 		return
 	if room_corner == Vector2i(-999, -999):
