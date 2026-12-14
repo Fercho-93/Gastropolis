@@ -34,7 +34,9 @@ var wall_part := ""
 var wall_id := ""
 var wall_scope := "tramo"
 ## Habitación que se dibuja ("" = derribar) y la primera esquina ya marcada.
-## Paredes interiores: herramienta ("pared", "puerta", "quitar" o "rodear") y primer extremo.
+## Paredes (en el borde entre casillas, como en los Sims): herramienta ("pared", "puerta",
+## "quitar" o "rodear") y primer extremo de la pared, que es un vértice de la rejilla (ver
+## EdgeGrid). Al dibujar paredes, drag_from y drag_to también son vértices.
 var inner_tool := ""
 var inner_corner := Vector2i(-999, -999)
 ## Al crear una habitación se pone su suelo y se levantan sus paredes con una puerta, sin
@@ -50,6 +52,9 @@ var dragging := false
 var _last_drag_cell := Vector2i(-999, -999)
 var _preview_cells: Array[Vector2i] = []
 var _preview_ring: Array[Vector2i] = []
+## Tramos de pared que se verían (bordes) y la puerta que se abriría.
+var _preview_edges: Array[Vector2i] = []
+var _preview_door := Vector2i(-999, -999)
 var _preview_ok := false
 ## Plano dibujado (habitación o pared) a la espera del tic verde.
 var pending := false
@@ -135,7 +140,7 @@ func exit() -> void:
 		return
 	active = false
 	if finishes != null:
-		finishes.highlight_wall("")
+		finishes.highlight_wall(RoomFinishes.NONE)
 	_area.visible = false
 	_set_mode(Mode.NADA)
 	Game.clock.set_speed(maxi(1, _speed_before))
@@ -235,9 +240,9 @@ func choose_inner(tool: String) -> void:
 	message = ""
 	match tool:
 		"pared":
-			message = "Pared: toca donde empieza y donde acaba (en línea recta)."
+			message = "Pared: arrastra por las líneas del suelo, de esquina a esquina (o toca el principio y el final)."
 		"puerta":
-			message = "Puerta: toca un trozo de pared para abrir una puerta."
+			message = "Puerta: toca un tramo de pared para abrir una puerta."
 		"quitar":
 			message = "Toca la pared o la puerta que quieras tirar."
 		"rodear":
@@ -296,6 +301,25 @@ func _cell_at(screen_pos: Vector2) -> Vector2i:
 	return Vector2i(roundi(ground.x), roundi(ground.z))
 
 
+## Lo que se marca al arrastrar: el vértice más cercano dibujando paredes; si no, la casilla.
+func _drag_point(screen_pos: Vector2) -> Vector2i:
+	if mode == Mode.TABIQUE:
+		var ground := camera.screen_to_ground(screen_pos)
+		return EdgeGrid.nearest_vertex(Vector2(ground.x, ground.z))
+	return _cell_at(screen_pos)
+
+
+## El borde (tramo de pared) más cercano a un toque: el de la pared tocada si se ve, o el de
+## la línea del suelo más cercana.
+func _edge_at(screen_pos: Vector2) -> Vector2i:
+	if finishes != null:
+		var picked := finishes.pick_wall(camera, screen_pos)
+		if picked != RoomFinishes.NONE:
+			return picked
+	var ground := camera.screen_to_ground(screen_pos)
+	return EdgeGrid.nearest_edge(Vector2(ground.x, ground.z))
+
+
 func drag_begin(screen_pos: Vector2) -> void:
 	if not is_drag_tool():
 		return
@@ -307,7 +331,7 @@ func drag_begin(screen_pos: Vector2) -> void:
 		_last_drag_cell = _cell_at(screen_pos)
 		_stamp_at(_last_drag_cell, false)
 		return
-	drag_from = _cell_at(screen_pos)
+	drag_from = _drag_point(screen_pos)
 	drag_to = drag_from
 	_update_preview()
 	_refresh()
@@ -338,6 +362,8 @@ func drag_update(screen_pos: Vector2) -> void:
 			_last_drag_cell = c
 			_stamp_at(c, false)
 		return
+	if mode == Mode.TABIQUE:
+		c = _drag_point(screen_pos)
 	if c == drag_to:
 		return
 	drag_to = c
@@ -361,7 +387,7 @@ func drag_end(screen_pos: Vector2) -> void:
 	if _stamping():
 		_set_pending(drag_from, drag_to)
 		return
-	drag_to = _cell_at(screen_pos)
+	drag_to = _drag_point(screen_pos)
 	_set_pending(drag_from, drag_to)
 
 
@@ -413,6 +439,9 @@ func focus_point() -> Vector3:
 	if mode == Mode.COLOCANDO:
 		var fp := sim.layout.footprint(tipo, cell, rot)
 		return _center_of(fp["solid"] + fp["seats"], 1.1)
+	if pending and mode == Mode.TABIQUE:
+		var centers: Array = _preview_edges.map(func(e: Vector2i): return EdgeGrid.world_center(e))
+		return _center_of(centers, 0.8)
 	if pending:
 		return _center_of(_preview_cells, 0.4)
 	if mode == Mode.AMPLIAR:
@@ -427,7 +456,7 @@ static func _center_of(cells: Array, height: float) -> Vector3:
 		return Vector3.ZERO
 	var sum := Vector2.ZERO
 	for c in cells:
-		sum += Vector2(c)
+		sum += Vector2(c.x, c.y)
 	sum /= cells.size()
 	return Vector3(sum.x, height, sum.y)
 
@@ -436,6 +465,8 @@ static func _center_of(cells: Array, height: float) -> Vector3:
 func _update_preview() -> void:
 	_preview_cells.clear()
 	_preview_ring.clear()
+	_preview_edges.clear()
+	_preview_door = RoomFinishes.NONE
 	if mode == Mode.HABITACION:
 		var rect := RestaurantLayout.rect_between(drag_from, drag_to)
 		for x in range(rect.position.x, rect.end.x):
@@ -445,7 +476,9 @@ func _update_preview() -> void:
 		var problem := sim.layout.room_problem(room_type, rect)
 		var plan := sim.room_plan_cost(room_type, rect, _room_options())
 		if room_walls and sim.room_has_walls(room_type):
-			_preview_ring.assign(sim.layout.ring_around(rect)["celdas"])
+			var border := WallPlan.room_border(sim.layout, rect)
+			_preview_edges.assign(border["bordes"])
+			_preview_door = border["puerta"]
 		var total: float = 0.0 if sim.free_build else plan["total"]
 		if problem == "" and total > sim.finances.money:
 			problem = "No hay dinero suficiente"
@@ -453,14 +486,14 @@ func _update_preview() -> void:
 		var head := "%s %d×%d" % [def["nombre"], rect.size.x, rect.size.y]
 		message = "%s · %d €" % [head, int(total)] if problem == "" else "%s: %s" % [head, problem]
 	else:
-		var line := RestaurantLayout.line_between(drag_from, drag_to)
-		_preview_cells.assign(line)
-		var problem := sim.layout.inner_wall_problem(line, "pared", sim.people_cells())
+		var line := EdgeGrid.line_edges(drag_from, drag_to)
+		_preview_edges.assign(line)
+		var problem := WallPlan.build_problem(sim.layout, line, "pared") if not line.is_empty() else "Arrastra hasta otra esquina"
 		var cost := 0.0 if sim.free_build else sim.inner_cost(line, "pared")
 		if problem == "" and cost > sim.finances.money:
 			problem = "No hay dinero suficiente"
 		_preview_ok = problem == ""
-		message = "Pared de %d casillas · %d €" % [line.size(), int(cost)] if problem == "" else "Pared: " + problem
+		message = "Pared de %d tramo%s · %d €" % [line.size(), "" if line.size() == 1 else "s", int(cost)] if problem == "" else "Pared: " + problem
 
 
 func _make_room(a: Vector2i, b: Vector2i) -> void:
@@ -486,12 +519,12 @@ func _make_room(a: Vector2i, b: Vector2i) -> void:
 
 func _make_wall(a: Vector2i, b: Vector2i) -> void:
 	var snap := _checkpoint()
-	var line := RestaurantLayout.line_between(a, b)
+	var line := EdgeGrid.line_edges(a, b)
 	var cost := sim.inner_cost(line, "pared")
 	var result := sim.build_inner(line, "pared")
 	if result == "":
 		_commit(snap)
-		message = "Pared de %d casillas%s." % [line.size(), "" if sim.free_build else " (−%d €)" % int(cost)]
+		message = "Pared de %d tramo%s%s." % [line.size(), "" if line.size() == 1 else "s", "" if sim.free_build else " (−%d €)" % int(cost)]
 	else:
 		message = result
 	inner_corner = Vector2i(-999, -999)
@@ -638,28 +671,31 @@ func carry_end() -> void:
 
 ## Paredes interiores: líneas (dos toques), puertas, derribos y rodear una habitación.
 func _tap_inner(screen_pos: Vector2) -> void:
-	var ground := camera.screen_to_ground(screen_pos)
-	var c := Vector2i(roundi(ground.x), roundi(ground.z))
+	var c := _cell_at(screen_pos)
 	var result := ""
 	match inner_tool:
 		"pared":
+			var v := _drag_point(screen_pos)
 			if inner_corner == Vector2i(-999, -999):
 				pending = false
-				inner_corner = c
-				message = "Toca dónde acaba la pared."
+				inner_corner = v
+				message = "Toca la esquina donde acaba la pared."
 				_refresh()
 				return
-			_set_pending(inner_corner, c)
+			_set_pending(inner_corner, v)
 			return
 		"puerta":
 			var snap := _checkpoint()
-			result = sim.build_inner([c], "puerta")
+			var e := _edge_at(screen_pos)
+			result = sim.build_inner([e], "puerta")
 			message = "Puerta abierta." if result == "" else result
 			if result == "":
 				_commit(snap)
+			elif finishes != null:
+				finishes.highlight_wall(e if sim.layout.walls.has(e) else RoomFinishes.NONE)
 		"quitar":
 			var snap2 := _checkpoint()
-			result = sim.demolish_inner([c])
+			result = sim.demolish_inner([_edge_at(screen_pos)])
 			message = "Derribado." if result == "" else result
 			if result == "":
 				_commit(snap2)
@@ -679,6 +715,8 @@ func _plan_demolition(c: Vector2i) -> void:
 	_demolition = p
 	_preview_cells.clear()
 	_preview_ring.clear()
+	_preview_edges.clear()
+	_preview_door = RoomFinishes.NONE
 	if p["problema"] != "":
 		pending = false
 		message = p["problema"]
@@ -688,7 +726,7 @@ func _plan_demolition(c: Vector2i) -> void:
 	for x in range(rect.position.x, rect.end.x):
 		for y in range(rect.position.y, rect.end.y):
 			_preview_cells.append(Vector2i(x, y))
-	_preview_ring.assign(p["paredes"])
+	_preview_edges.assign(p["paredes"])
 	_preview_ok = true
 	pending = true
 	var def: Dictionary = sim.layout.room_types.get(p["habitacion"]["tipo"], {})
@@ -745,7 +783,7 @@ func _tap_room(screen_pos: Vector2) -> void:
 
 
 func _tap_floor(screen_pos: Vector2) -> void:
-	if finishes != null and finishes.pick_wall(camera, screen_pos) != "":
+	if finishes != null and finishes.pick_wall(camera, screen_pos) != RoomFinishes.NONE:
 		message = "Eso es una pared. Toca el suelo para pintarlo."
 		_refresh()
 		return
@@ -777,14 +815,14 @@ func _tap_floor(screen_pos: Vector2) -> void:
 
 
 func _tap_wall(screen_pos: Vector2) -> void:
-	var key := finishes.pick_wall(camera, screen_pos) if finishes != null else ""
-	if key == "":
+	var key := finishes.pick_wall(camera, screen_pos) if finishes != null else RoomFinishes.NONE
+	if key == RoomFinishes.NONE:
 		message = "Toca una pared para cambiarla."
 		_refresh()
 		return
-	var keys: Array[String] = [key]
+	var keys: Array[Vector2i] = [key]
 	if wall_scope == "pared":
-		keys = sim.layout.wall_keys(key.substr(0, 1))
+		keys = EdgeGrid.run_through(key, sim.layout.walls)
 	var done := 0
 	var spent := 0.0
 	var first_problem := ""
@@ -918,6 +956,7 @@ func _tap_door(screen_pos: Vector2) -> void:
 	door_row = clampi(_cell_at(screen_pos).y, span.x, span.y)
 	_preview_cells.clear()
 	_preview_ring.clear()
+	_preview_edges.clear()
 	for dy in range(-1, 2):
 		_preview_cells.append(Vector2i(0, door_row + dy))
 	var plan := LocalFactory.build(sim.layout.size.x - LocalFactory.BACK_WIDTH, sim.layout.size.y, door_row)
@@ -1046,7 +1085,7 @@ func _set_mode(new_mode: Mode) -> void:
 	if mode == Mode.NADA:
 		uid = -1
 	if finishes != null and mode != Mode.PARED:
-		finishes.highlight_wall("")
+		finishes.highlight_wall(RoomFinishes.NONE)
 	_refresh()
 
 
@@ -1086,8 +1125,16 @@ func _refresh() -> void:
 				_tiles.add_child(_tile(c, BAD_COLOR if tearing or not _preview_ok else OK_COLOR, 0.02))
 			for c in _preview_ring:
 				_tiles.add_child(_tile(c, BAD_COLOR if tearing else Color(0.45, 0.65, 0.95, 0.5), 0.05 if tearing else 0.02))
+			var wall_color := BAD_COLOR if tearing or not _preview_ok else (OK_COLOR if mode == Mode.TABIQUE else Color(0.45, 0.65, 0.95, 0.8))
+			for e in _preview_edges:
+				_tiles.add_child(_edge_bar(e, wall_color, e == _preview_door))
+			if _preview_door != RoomFinishes.NONE and not _preview_edges.has(_preview_door):
+				_tiles.add_child(_edge_bar(_preview_door, wall_color, true))
+			if mode == Mode.TABIQUE:
+				_tiles.add_child(_vertex_dot(drag_from, PICK_COLOR))
+				_tiles.add_child(_vertex_dot(drag_to, PICK_COLOR))
 		elif mode == Mode.TABIQUE and inner_corner != Vector2i(-999, -999):
-			_tiles.add_child(_tile(inner_corner, PICK_COLOR, 0.02))
+			_tiles.add_child(_vertex_dot(inner_corner, PICK_COLOR))
 		elif mode == Mode.HABITACION and room_corner != Vector2i(-999, -999):
 			_tiles.add_child(_tile(room_corner, PICK_COLOR, 0.02))
 	elif mode == Mode.PUERTA and pending:
@@ -1171,6 +1218,41 @@ func _draw_footprint(color: Color) -> void:
 		_tiles.add_child(_tile(c, color, 0.02))
 	for c in fp["seats"]:
 		_tiles.add_child(_tile(c, Color(color, color.a * 0.6), 0.02))
+
+
+## Un tramo de pared en plano: una barra fina sobre la línea del suelo (más baja y con hueco
+## si es la puerta).
+func _edge_bar(e: Vector2i, color: Color, door := false) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	var length := 0.5 if door else 1.0
+	var tall := 0.08 if door else 0.45
+	box.size = Vector3(length, tall, 0.12) if EdgeGrid.runs_along_x(e) else Vector3(0.12, tall, length)
+	m.mesh = box
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(color, maxf(color.a, 0.7))
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.material_override = mat
+	var at := EdgeGrid.world_center(e)
+	m.position = Vector3(at.x, tall / 2.0 + 0.01, at.y)
+	return m
+
+
+## Marca de un vértice (esquina de la rejilla) donde empieza o acaba una pared.
+func _vertex_dot(v: Vector2i, color: Color) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.16
+	mesh.bottom_radius = 0.16
+	mesh.height = 0.05
+	m.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.material_override = mat
+	m.position = Vector3(v.x / 2.0, 0.04, v.y / 2.0)
+	return m
 
 
 func _tile(c: Vector2i, color: Color, height: float) -> MeshInstance3D:

@@ -11,7 +11,7 @@ signal done
 const DECOR_TABS := [["mesas", "Mesas", "table"], ["plantas", "Plantas", "leaf"], ["decoracion", "Decoración", "gem"],
 		["luces", "Luces", "lamp"], ["servicio", "Servicio", "bell"], ["cocina", "Cocina", "chef"], ["equipo", "Equipo", "rooms"], ["suelos", "Suelos", "floor"], ["paredes", "Paredes", "roller"],
 		["ventanas", "Ventanas", "window"], ["cuadros", "Cuadros", "frame"]]
-const BUILD_TABS := [["habitaciones", "Habitaciones", "rooms"], ["tabiques", "Tabiques", "grid"],
+const BUILD_TABS := [["habitaciones", "Habitaciones", "rooms"], ["tabiques", "Muros", "grid"],
 		["fachada", "Fachada", "home"], ["ampliar", "Ampliar local", "building"]]
 const TABS := DECOR_TABS + BUILD_TABS
 const PAPER := UiStyle.PAPER
@@ -32,6 +32,7 @@ var _message: Label
 var _buttons: HBoxContainer
 var _free_toggle: CheckButton
 var _header: PanelContainer
+var _walls_button: Button
 var _section_buttons := {}
 const GAMAS := { "B": "Básica", "E": "Estándar", "P": "Premium" }
 const GAMA_COLORS := { "B": Color("8e9aab"), "E": Color("2f7fd6"), "P": Color("c9a15a") }
@@ -338,6 +339,26 @@ func _build_header() -> void:
 		_free_toggle.add_theme_color_override(key, INK)
 	_free_toggle.toggled.connect(_on_free_toggled)
 	row.add_child(_free_toggle)
+	# Como en los Sims: paredes subidas, cortadas (las que tapan, bajadas) o bajadas.
+	_walls_button = Button.new()
+	_walls_button.focus_mode = Control.FOCUS_NONE
+	_walls_button.icon = UiStyle.icon("building")
+	_walls_button.add_theme_constant_override("icon_max_width", 24)
+	_walls_button.add_theme_font_override("font", UiStyle.font(800))
+	_walls_button.add_theme_font_size_override("font_size", 20)
+	_walls_button.custom_minimum_size = Vector2(0, 50)
+	_walls_button.tooltip_text = "Subir o bajar las paredes para ver mejor"
+	UiStyle.style_tab(_walls_button, UiStyle.SOFT, INK, UiStyle.SOFT, INK)
+	_walls_button.toggle_mode = false
+	_walls_button.text = _walls_text()
+	_walls_button.pressed.connect(func():
+		RoomFinishes.next_wall_mode()
+		_walls_button.text = _walls_text())
+	row.add_child(_walls_button)
+
+
+func _walls_text() -> String:
+	return "Paredes: " + RoomFinishes.wall_mode
 
 
 func _on_free_toggled(on: bool) -> void:
@@ -422,8 +443,8 @@ func _show_tab(tab: String) -> void:
 				_add_card("h:" + id, def["nombre"], "%d € por casilla" % int(def["precio_casilla"]), Icon.new("habitacion", id, Color(def["color"])), build.choose_room.bind(id))
 			_add_card("h:", "Derribar", "Vende su equipo y paredes", Icon.new("quitar", ""), build.choose_room.bind(""))
 		"tabiques":
-			_add_card("t:rodear", "Rodear con paredes", "%d €/casilla + puerta" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "rodear"), build.choose_inner.bind("rodear"))
-			_add_card("t:pared", "Pared interior", "%d € por casilla" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "pared"), build.choose_inner.bind("pared"))
+			_add_card("t:pared", "Pared", "%d € por tramo · de esquina a esquina" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "pared"), build.choose_inner.bind("pared"))
+			_add_card("t:rodear", "Rodear habitación", "%d €/tramo + puerta" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "rodear"), build.choose_inner.bind("rodear"))
 			_add_card("t:puerta", "Puerta", "%d € · en una pared" % int(RestaurantSim.DOOR_PRICE), Icon.new("pared", "puerta"), build.choose_inner.bind("puerta"))
 			_add_card("t:quitar", "Tirar pared o puerta", "Recuperas la mitad", Icon.new("pared", "quitar"), build.choose_inner.bind("quitar"))
 		"fachada":
@@ -946,7 +967,7 @@ func _refresh() -> void:
 			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.TABIQUE:
 			if text == "":
-				text = "Arrastra por el suelo para dibujar la pared (o toca sus dos extremos)." if build.inner_tool == "pared" else "Toca el suelo para construir."
+				text = "Arrastra por las líneas del suelo, de esquina a esquina (o toca las dos esquinas)." if build.inner_tool == "pared" else "Toca el suelo para construir."
 			if build.pending:
 				_plan_buttons()
 				color = INK if build.plan_ok() else UiStyle.RED

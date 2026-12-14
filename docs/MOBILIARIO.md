@@ -238,7 +238,7 @@ Reglas nuevas:
   superficie (barra, mesa de acero, aparador): cafetera, caja registradora, vitrina, botellero.
   No ocupan casilla; cada superficie tiene huecos (1 por casilla).
 - **Pegado a pared** (`contra_pared: true`): estanterías, aparadores, chimenea, piano. Solo se
-  pueden poner con la espalda contra una pared o tabique.
+  pueden poner con la espalda contra una pared (en el borde de su casilla, como en los Sims).
 - **Exterior** (`colocacion: "exterior"`): terraza, solo en la acera y con licencia de terraza.
 
 ---

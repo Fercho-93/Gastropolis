@@ -243,10 +243,16 @@ Plan por pasos:
      las usan de verdad: van al baño mientras esperan o comen (sin baños se quejan y baja la
      valoración), el que lidera el grupo deja los abrigos en el ropero, y los que esperan mesa
      se sientan en la barra a tomar algo (dinero extra y más paciencia).
-   - ✅ **Paredes interiores y puertas**: se dibujan por casillas en línea recta, se les
-     abre una puerta, se tiran (recuperando la mitad) o se rodea una habitación entera con
-     paredes y una puerta. Ocupan su casilla y no se atraviesan; el juego no deja cerrar el
-     paso a ninguna parte del local.
+   - ✅ **Paredes finas, como en los Sims**: las paredes van en el **borde entre dos
+     casillas**, no ocupan casilla. Se dibujan arrastrando por las líneas del suelo **de
+     esquina a esquina** (o tocando las dos esquinas), se les abre una puerta en cualquier
+     tramo, se tiran (recuperando la mitad) o se rodea una habitación entera con paredes y una
+     puerta. Nadie cruza una pared ni corta una esquina en diagonal; las puertas sí se
+     cruzan. La fachada también es una pared de verdad: se entra por el hueco de la puerta.
+     El juego no deja cerrar el paso a ninguna parte del local. En la cabecera de Construir,
+     **Paredes: subidas / cortadas / bajadas** (como en los Sims): con «cortadas» se bajan las
+     de dentro y la del local que queda delante de la cámara; con «subidas» se ven enteras,
+     con sus cuadros y ventanas también en las paredes interiores.
    - ✅ **Barra con servicio**: solo abre si hay alguien con el rol de barra tras el
      mostrador, bebidas en el almacén (se reponen con el pedido diario) y no está sucia.
      Cada copa ensucia la barra; la limpia el personal de limpieza (o el de la barra).
@@ -274,7 +280,7 @@ Plan por pasos:
      son espacios abiertos: no se rodean de paredes ni llevan puerta. La **cocina**, la
      **despensa**, los **baños** y el **despacho** salen cerrados, con paredes y puerta. Cada
      habitación lo dice en `habitaciones.json` (`"paredes": false` = abierta); con
-     Tabiques → «Rodear con paredes» se puede cerrar a mano cualquier zona.
+     Muros → «Rodear habitación» se puede cerrar a mano cualquier zona.
    - ✅ **Derribar habitaciones como en los Sims**: al tocar una habitación con «Derribar» se
      marca en rojo con sus paredes y se dice qué pasará («¿Derribar baños? Se venden 3
      muebles, se tiran sus paredes · +685 €»); con el tic verde se derriba. Se vende su
@@ -303,7 +309,7 @@ Plan por pasos:
 4. ✅ **Decorar y Construir, dinámico y flexible** (estilo de los juegos de vida y
    construcción para móvil). La hoja de abajo se separa en **Decorar** (Mesas, Decoración,
    Luces, Cocina, Suelos, Paredes, Ventanas, Cuadros) y **Construir** (Habitaciones,
-   Tabiques, Ampliar local).
+   Muros, Fachada, Ampliar local).
    - **Decorar**: tocar un mueble lo **levanta** (desaparece de su sitio y queda el fantasma);
      se **arrastra con el dedo** por el local (o se toca el suelo para llevarlo allí). Junto
      al mueble flotan tres botones redondos: **girar**, **aspa roja** (el nuevo se descarta;
@@ -696,6 +702,20 @@ Hito 1 en curso:
   la cola de fuera (que sale por la acera). La obra cuesta 900 €, se hace con el local vacío
   de clientes, tapia el hueco viejo y no deja mover la puerta si algo estorba (una habitación
   o un mueble donde iría la recepción) o si una parte del local quedaría sin acceso.
+- ✅ **Paredes finas entre casillas, como en los Sims** (fase 1 del modo construcción de los
+  Sims; `simulation/edge_grid.gd`, `nav_grid.gd`, `wall_plan.gd`, `wall_migration.gd`):
+  cada pared va en el borde entre dos casillas y se guarda por su borde (coordenadas «finas»
+  al doble de resolución). Los caminos usan una rejilla al doble de resolución que no cruza
+  paredes ni corta esquinas. Construir → Muros: pared de esquina a esquina, rodear
+  habitación, puerta en cualquier tramo y tirar. Las paredes interiores se decoran como las
+  del local (estilo, ventanas, cuadros) y se ven subidas, cortadas o bajadas (botón en la
+  cabecera). Si dos personas se ceden el paso sin fin en un pasillo estrecho, una acaba
+  pasando (cruce forzado). Partidas: versión 2 del guardado; las antiguas pasan sus tabiques
+  de casilla al borde de sus habitaciones (los sueltos se quitan).
+  - Siguientes fases (acordadas): **2** solar vacío de césped donde se levanta el edificio con
+    una herramienta de habitación (paredes y suelo de una vez) y una lista de requisitos para
+    abrir; **3** habitaciones sin tipo (su uso lo deciden los muebles de dentro) y un
+    catálogo de habitaciones prediseñadas.
 - ✅ Mobiliario a fondo ([MOBILIARIO.md](MOBILIARIO.md)):
   - el ambiente se calcula para cada mesa, con radio, menos valor al repetir piezas,
     bonificación de estilo y molestias (baños, pase);
