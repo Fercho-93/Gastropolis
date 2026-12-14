@@ -5,8 +5,8 @@ extends VBoxContainer
 
 signal pressed(cell: Vector2i)
 
-const LIFETIME := 7.0
-const MAX_SHOWN := 4
+const LIFETIME := 6.0
+const MAX_SHOWN := 3
 
 
 func _ready() -> void:
@@ -18,11 +18,11 @@ func add(text: String, cell: Vector2i) -> void:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var style := UiStyle.box(Color(1, 1, 1, 0.97), 30, 16, true, UiStyle.LINE, 2)
-	style.content_margin_left = 12
-	style.content_margin_right = 22
-	style.content_margin_top = 10
-	style.content_margin_bottom = 10
+	var style := UiStyle.box(Color(1, 1, 1, 0.93), 24, 12, true, UiStyle.LINE, 2)
+	style.content_margin_left = 8
+	style.content_margin_right = 16
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
 	var hover := style.duplicate() as StyleBoxFlat
 	hover.bg_color = UiStyle.CREAM
 	for state in ["normal", "focus"]:
@@ -30,14 +30,14 @@ func add(text: String, cell: Vector2i) -> void:
 	for state in ["hover", "pressed"]:
 		b.add_theme_stylebox_override(state, hover)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 10)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(row)
-	row.add_child(UiStyle.icon_badge("bell", UiStyle.BLUE_SOFT, UiStyle.BLUE, 48))
-	var label := UiStyle.label(text, 24, UiStyle.NAVY, 800)
+	row.add_child(UiStyle.icon_badge("bell", UiStyle.BLUE_SOFT, UiStyle.BLUE, 36))
+	var label := UiStyle.label(text, 19, UiStyle.NAVY, 800)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(label)
-	row.add_child(UiStyle.icon_rect("chevron_right", UiStyle.FAINT, 26))
+	row.add_child(UiStyle.icon_rect("chevron_right", UiStyle.FAINT, 20))
 	# El botón no calcula el tamaño de lo que lleva dentro: se lo damos.
 	var fit := func():
 		b.custom_minimum_size = row.get_combined_minimum_size() + Vector2(style.content_margin_left + style.content_margin_right,

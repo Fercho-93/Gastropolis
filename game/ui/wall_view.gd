@@ -12,14 +12,14 @@ var _buttons := {}
 
 
 func _init() -> void:
-	add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PAPER, 26, 6, true, UiStyle.LINE, 2))
+	add_theme_stylebox_override("panel", UiStyle.box(Color(1, 1, 1, 0.9), 24, 5, true, UiStyle.LINE, 2))
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 4)
 	add_child(column)
 	for entry in MODES:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(68, 64)
+		b.custom_minimum_size = Vector2(58, 54)
 		b.tooltip_text = entry[1]
 		b.pressed.connect(_choose.bind(entry[0]))
 		var glyph := Glyph.new(entry[0])
@@ -63,7 +63,7 @@ class Glyph extends Control:
 	func _draw() -> void:
 		var ink := Color.WHITE if on else UiStyle.NAVY
 		var floor_c := Color(ink, 0.25)
-		var c := size / 2.0 + Vector2(0, 6)
+		var c := size / 2.0 + Vector2(0, 5)
 		# Suelo en rombo.
 		var floor_pts := PackedVector2Array([c + Vector2(0, -12), c + Vector2(22, 0), c + Vector2(0, 12), c + Vector2(-22, 0)])
 		draw_colored_polygon(floor_pts, floor_c)
