@@ -20,6 +20,10 @@ const GREEN := UiStyle.GREEN
 const GOLD := UiStyle.YELLOW
 const RED := UiStyle.RED
 const BLUE := UiStyle.BLUE
+## Fondo de la hoja (crema muy claro: las tarjetas blancas resaltan encima).
+const SHEET := Color("f7f5f0")
+## Fondo de la miniatura de cada tarjeta.
+const THUMB_BG := Color("f3eee5")
 
 var build: BuildMode
 var _tab := "mesas"
@@ -78,7 +82,7 @@ func _build_ui() -> void:
 	_bottom = PanelContainer.new()
 	_bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	_bottom.offset_top = -SHEET_OPEN
-	var sheet := UiStyle.box(PAPER, 0, 26, true, UiStyle.LINE, 2)
+	var sheet := UiStyle.box(SHEET, 0, 26, true, UiStyle.LINE, 2)
 	sheet.corner_radius_top_left = 40
 	sheet.corner_radius_top_right = 40
 	sheet.border_width_bottom = 0
@@ -117,21 +121,34 @@ func _build_ui() -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
 	column.add_child(header)
+	# Decorar / Construir: un selector de dos posiciones dentro de una pista gris.
+	var track := PanelContainer.new()
+	track.add_theme_stylebox_override("panel", UiStyle.box(Color("e9e6df"), 32, 5))
+	track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var sections := HBoxContainer.new()
-	sections.add_theme_constant_override("separation", 0)
-	sections.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sections.add_theme_constant_override("separation", 4)
+	track.add_child(sections)
 	for sec in [["decorar", "Decorar", "palette"], ["construir", "Construir", "hammer"]]:
 		var sb := Button.new()
 		sb.text = sec[1]
 		sb.icon = UiStyle.icon(sec[2])
-		sb.add_theme_constant_override("icon_max_width", 30)
-		sb.custom_minimum_size = Vector2(176, 76)
-		sb.add_theme_font_size_override("font_size", 23)
-		UiStyle.style_tab(sb, UiStyle.NAVY, Color.WHITE, UiStyle.BLUE_SOFT, UiStyle.BLUE_DARK)
+		sb.add_theme_constant_override("icon_max_width", 26)
+		sb.add_theme_constant_override("h_separation", 8)
+		sb.custom_minimum_size = Vector2(158, 62)
+		sb.add_theme_font_size_override("font_size", 21)
+		UiStyle.style_tab(sb, UiStyle.NAVY, Color.WHITE, Color(0, 0, 0, 0), UiStyle.INK)
+		var on := UiStyle.box(UiStyle.NAVY, 27, 16, true)
+		on.shadow_color = Color(UiStyle.NAVY, 0.3)
+		on.shadow_size = 6
+		on.shadow_offset = Vector2(0, 2)
+		sb.add_theme_stylebox_override("pressed", on)
+		sb.add_theme_stylebox_override("hover_pressed", on)
+		sb.add_theme_stylebox_override("hover", UiStyle.box(Color(1, 1, 1, 0.6), 27, 16))
+		sb.add_theme_stylebox_override("normal", UiStyle.box(Color(0, 0, 0, 0), 27, 16))
 		sb.pressed.connect(_show_section.bind(sec[0]))
 		sections.add_child(sb)
 		_section_buttons[sec[0]] = sb
-	header.add_child(sections)
+	header.add_child(track)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(8, 0)
 	header.add_child(gap)
@@ -141,10 +158,19 @@ func _build_ui() -> void:
 		b.icon = UiStyle.icon(t[2])
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		b.add_theme_constant_override("icon_max_width", 34)
-		b.custom_minimum_size = Vector2(106, 92)
-		b.add_theme_font_size_override("font_size", 17)
-		UiStyle.style_tab(b, BLUE, Color.WHITE, UiStyle.SOFT, INK)
+		b.add_theme_constant_override("icon_max_width", 30)
+		b.add_theme_constant_override("h_separation", 2)
+		b.custom_minimum_size = Vector2(100, 84)
+		b.add_theme_font_size_override("font_size", 16)
+		UiStyle.style_tab(b, BLUE, Color.WHITE, Color(0, 0, 0, 0), INK)
+		var tab_on := UiStyle.box(BLUE, 22, 8, true)
+		tab_on.shadow_color = Color(BLUE, 0.35)
+		tab_on.shadow_size = 8
+		tab_on.shadow_offset = Vector2(0, 3)
+		b.add_theme_stylebox_override("pressed", tab_on)
+		b.add_theme_stylebox_override("hover_pressed", tab_on)
+		b.add_theme_stylebox_override("normal", UiStyle.box(Color(0, 0, 0, 0), 22, 8))
+		b.add_theme_stylebox_override("hover", UiStyle.box(Color("ebe7df"), 22, 8))
 		b.pressed.connect(_show_tab.bind(t[0]))
 		header.add_child(b)
 		_tab_buttons[t[0]] = b
@@ -171,6 +197,9 @@ func _build_ui() -> void:
 	_scroll = ScrollContainer.new()
 	_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# Sin barra de desplazamiento (tapaba el pie de las tarjetas): se desliza con el dedo y
+	# hay flechas a los lados.
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_strip.add_child(_scroll)
 	_cards = HBoxContainer.new()
 	_cards.add_theme_constant_override("separation", 14)
@@ -340,8 +369,14 @@ func _build_header() -> void:
 	_header.add_child(row)
 	# Una sola línea: qué modo es, que el tiempo está parado y los interruptores. Ocupa poco
 	# para dejar ver el local.
-	row.add_child(UiStyle.icon_badge("hammer", Color("e6f0fd"), BLUE, 46))
-	var title := UiStyle.label("Construir y decorar", 26, INK, 900)
+	var badge := TextureRect.new()
+	badge.texture = load("res://ui/icons/app_construir.svg")
+	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	badge.custom_minimum_size = Vector2(46, 46)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(badge)
+	var title := UiStyle.label("Construir y decorar", 23, INK, 900)
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(title)
 	row.add_child(UiStyle.chip("Tiempo parado", UiStyle.MUTED, "pause", 17, UiStyle.SOFT))
@@ -637,7 +672,7 @@ static func _num(value: Variant) -> String:
 ## Tarjeta del catálogo: miniatura, nombre, precio y lo que aporta.
 func _add_card(key: String, name: String, info: String, thumb: Control, action: Callable) -> void:
 	var card := Button.new()
-	card.custom_minimum_size = Vector2(240, 184)
+	card.custom_minimum_size = Vector2(236, 182)
 	card.focus_mode = Control.FOCUS_NONE
 	# Si el dedo ha deslizado la tira, no se pulsa la tarjeta en la que se soltó.
 	card.pressed.connect(func():
@@ -645,22 +680,44 @@ func _add_card(key: String, name: String, info: String, thumb: Control, action: 
 			action.call())
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 12
-	box.offset_right = -12
-	box.offset_top = 10
+	box.offset_left = 8
+	box.offset_right = -8
+	box.offset_top = 8
 	box.offset_bottom = -8
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 2)
+	box.add_theme_constant_override("separation", 3)
 	card.add_child(box)
-	box.add_child(thumb)
-	for text in [name, info]:
-		var is_title: bool = text == name
-		var label := UiStyle.label(text, 21 if is_title else 17, INK if is_title else UiStyle.MUTED, 800 if is_title else 700)
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.clip_text = true
-		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		box.add_child(label)
-	for child in box.get_children():
+	# La miniatura, sobre un fondo crema redondeado.
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", UiStyle.box(THUMB_BG, 16, 0))
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(thumb)
+	box.add_child(frame)
+	var title := UiStyle.label(name, 19, INK, 800)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	box.add_child(title)
+	# Debajo, el precio en verde (si lo hay) y lo demás en gris.
+	var parts := info.split(" · ", true, 1)
+	var line := HBoxContainer.new()
+	line.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.add_theme_constant_override("separation", 6)
+	box.add_child(line)
+	var rest := info
+	if parts.size() >= 1 and parts[0].ends_with("€"):
+		line.add_child(UiStyle.label(parts[0], 15, UiStyle.GREEN.darkened(0.25), 900))
+		rest = parts[1] if parts.size() > 1 else ""
+	if rest != "":
+		var more := UiStyle.label(rest, 15, UiStyle.MUTED, 700)
+		more.clip_text = true
+		more.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		more.size_flags_horizontal = Control.SIZE_EXPAND_FILL if line.get_child_count() > 0 else Control.SIZE_FILL
+		if line.get_child_count() == 0:
+			more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			more.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(more)
+	for child in [frame, title, line] + line.get_children():
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cards.add_child(card)
 	_card_buttons[key] = card
@@ -1240,13 +1297,19 @@ func _button(text: String, bg: Color, fg: Color, action: Callable, icon_name: St
 
 ## Tarjeta del catálogo: blanca; la elegida, con borde verde.
 func _style_card(b: Button, chosen: bool) -> void:
-	var normal := UiStyle.box(PAPER, 24, 0, false, UiStyle.LINE, 2)
+	var normal := UiStyle.box(PAPER, 22, 0, true, Color("ebe6dc"), 2)
+	normal.shadow_color = Color(0.25, 0.2, 0.1, 0.08)
+	normal.shadow_size = 6
+	normal.shadow_offset = Vector2(0, 3)
 	if chosen:
-		normal = UiStyle.box(Color("f2fbf3"), 24, 0, true, GREEN, 4)
-		normal.shadow_color = Color(GREEN, 0.3)
+		normal = UiStyle.box(Color("eef5ff"), 22, 0, true, BLUE, 4)
+		normal.shadow_color = Color(BLUE, 0.3)
+		normal.shadow_size = 10
+		normal.shadow_offset = Vector2(0, 3)
 	var hover := normal.duplicate() as StyleBoxFlat
 	if not chosen:
-		hover.bg_color = UiStyle.SOFT
+		hover.border_color = Color("d9d2c4")
+		hover.shadow_size = 9
 	for state in ["normal", "focus", "disabled"]:
 		b.add_theme_stylebox_override(state, normal)
 	for state in ["hover", "pressed", "hover_pressed"]:
