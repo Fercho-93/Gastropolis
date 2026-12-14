@@ -247,7 +247,27 @@ func choose_inner(tool: String) -> void:
 			message = "Toca la pared o la puerta que quieras tirar."
 		"rodear":
 			message = "Toca dentro de una habitación para rodearla con paredes y una puerta."
+		"sala":
+			message = "Habitación: arrastra un rectángulo (o toca dos esquinas). Salen sus paredes, una puerta y solera."
 	_set_mode(Mode.TABIQUE)
+	if tool == "edificio":
+		_plan_building()
+
+
+## «Edificio entero»: se enseña en el plano todo lo que falta (paredes y solera) y su precio;
+## con el tic verde se levanta.
+func _plan_building() -> void:
+	var plan := LotBuilder.building_plan(sim)
+	_preview_cells.assign(plan["suelo"])
+	_preview_ring.clear()
+	_preview_edges.assign(plan["paredes"])
+	_preview_door = RoomFinishes.NONE
+	_preview_ok = plan["problema"] == ""
+	pending = _preview_ok
+	var walls: int = (plan["paredes"] as Array).size()
+	message = plan["problema"] if not _preview_ok else "Levantar el edificio: %d tramos de pared y solera en %d casillas · %d €" % [
+			walls, (plan["suelo"] as Array).size(), int(plan["coste"])]
+	_refresh()
 
 
 ## Guarda cómo está el local antes de una reforma, para poder deshacerla.
@@ -293,7 +313,7 @@ func _room_options() -> Dictionary:
 
 ## ¿Se dibuja arrastrando con la herramienta actual?
 func is_drag_tool() -> bool:
-	return active and ((mode == Mode.HABITACION and room_type != "" and room_type != "__equipar") or (mode == Mode.TABIQUE and inner_tool == "pared"))
+	return active and ((mode == Mode.HABITACION and room_type != "" and room_type != "__equipar") or (mode == Mode.TABIQUE and inner_tool in ["pared", "sala"]))
 
 
 func _cell_at(screen_pos: Vector2) -> Vector2i:
@@ -303,7 +323,7 @@ func _cell_at(screen_pos: Vector2) -> Vector2i:
 
 ## Lo que se marca al arrastrar: el vértice más cercano dibujando paredes; si no, la casilla.
 func _drag_point(screen_pos: Vector2) -> Vector2i:
-	if mode == Mode.TABIQUE:
+	if mode == Mode.TABIQUE and inner_tool == "pared":
 		var ground := camera.screen_to_ground(screen_pos)
 		return EdgeGrid.nearest_vertex(Vector2(ground.x, ground.z))
 	return _cell_at(screen_pos)
@@ -418,6 +438,18 @@ func accept_plan() -> void:
 		_demolish()
 	elif mode == Mode.HABITACION:
 		_make_room(drag_from, drag_to)
+	elif inner_tool == "edificio":
+		var snap := _checkpoint()
+		var result := LotBuilder.raise_building(sim)
+		message = "Edificio levantado. Ahora, a repartirlo por dentro." if result == "" else result
+		if result == "":
+			_commit(snap)
+	elif inner_tool == "sala":
+		var snap2 := _checkpoint()
+		var result2 := LotBuilder.build_room(sim, RestaurantLayout.rect_between(drag_from, drag_to))
+		message = "Habitación hecha: paredes, puerta y solera." if result2 == "" else result2
+		if result2 == "":
+			_commit(snap2)
 	else:
 		_make_wall(drag_from, drag_to)
 	_refresh()
@@ -439,6 +471,8 @@ func focus_point() -> Vector3:
 	if mode == Mode.COLOCANDO:
 		var fp := sim.layout.footprint(tipo, cell, rot)
 		return _center_of(fp["solid"] + fp["seats"], 1.1)
+	if pending and mode == Mode.TABIQUE and inner_tool != "pared":
+		return _center_of(_preview_cells if not _preview_cells.is_empty() else _preview_edges.map(func(e: Vector2i): return EdgeGrid.world_center(e)), 0.6)
 	if pending and mode == Mode.TABIQUE:
 		var centers: Array = _preview_edges.map(func(e: Vector2i): return EdgeGrid.world_center(e))
 		return _center_of(centers, 0.8)
@@ -485,6 +519,19 @@ func _update_preview() -> void:
 		_preview_ok = problem == ""
 		var head := "%s %d×%d" % [def["nombre"], rect.size.x, rect.size.y]
 		message = "%s · %d €" % [head, int(total)] if problem == "" else "%s: %s" % [head, problem]
+	elif inner_tool == "edificio":
+		_plan_building()
+	elif inner_tool == "sala":
+		var rect := RestaurantLayout.rect_between(drag_from, drag_to)
+		var plan := LotBuilder.room_plan(sim, rect)
+		for x in range(rect.position.x, rect.end.x):
+			for y in range(rect.position.y, rect.end.y):
+				_preview_cells.append(Vector2i(x, y))
+		_preview_edges.assign(plan["bordes"])
+		_preview_door = plan["puerta"]
+		_preview_ok = plan["problema"] == ""
+		var head := "Habitación %d×%d" % [rect.size.x, rect.size.y]
+		message = "%s · %d €" % [head, int(plan["coste"])] if _preview_ok else "%s: %s" % [head, plan["problema"]]
 	else:
 		var line := EdgeGrid.line_edges(drag_from, drag_to)
 		_preview_edges.assign(line)
@@ -674,6 +721,17 @@ func _tap_inner(screen_pos: Vector2) -> void:
 	var c := _cell_at(screen_pos)
 	var result := ""
 	match inner_tool:
+		"edificio":
+			return
+		"sala":
+			if inner_corner == Vector2i(-999, -999):
+				pending = false
+				inner_corner = c
+				message = "Toca la esquina de enfrente para cerrar la habitación (o arrastra)."
+				_refresh()
+				return
+			_set_pending(inner_corner, c)
+			return
 		"pared":
 			var v := _drag_point(screen_pos)
 			if inner_corner == Vector2i(-999, -999):
@@ -1130,11 +1188,14 @@ func _refresh() -> void:
 				_tiles.add_child(_edge_bar(e, wall_color, e == _preview_door))
 			if _preview_door != RoomFinishes.NONE and not _preview_edges.has(_preview_door):
 				_tiles.add_child(_edge_bar(_preview_door, wall_color, true))
-			if mode == Mode.TABIQUE:
+			if mode == Mode.TABIQUE and inner_tool == "pared":
 				_tiles.add_child(_vertex_dot(drag_from, PICK_COLOR))
 				_tiles.add_child(_vertex_dot(drag_to, PICK_COLOR))
 		elif mode == Mode.TABIQUE and inner_corner != Vector2i(-999, -999):
-			_tiles.add_child(_vertex_dot(inner_corner, PICK_COLOR))
+			if inner_tool == "pared":
+				_tiles.add_child(_vertex_dot(inner_corner, PICK_COLOR))
+			else:
+				_tiles.add_child(_tile(inner_corner, PICK_COLOR, 0.02))
 		elif mode == Mode.HABITACION and room_corner != Vector2i(-999, -999):
 			_tiles.add_child(_tile(room_corner, PICK_COLOR, 0.02))
 	elif mode == Mode.PUERTA and pending:

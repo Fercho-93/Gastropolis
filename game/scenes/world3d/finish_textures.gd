@@ -35,6 +35,16 @@ static func _floor_image(id: String) -> Image:
 	var grain := _noise(7, 0.03)
 	var fine := _noise(11, 0.35)
 	match id:
+		"cesped":
+			# Hierba del solar: verdes que varían a manchas, con briznas más claras y oscuras.
+			var patches := _noise(53, 0.04)
+			for y in SIZE:
+				for x in SIZE:
+					var n := grain.get_pixel(x, y).r - 0.5
+					var f := fine.get_pixel(x, y).r - 0.5
+					var m := patches.get_pixel(x, y).r - 0.5
+					var g := 0.58 + n * 0.1 + f * 0.16 + m * 0.08
+					img.set_pixel(x, y, Color(g * 0.62, g, g * 0.42))
 		"obra":
 			# Solera de hormigón en bruto: gris irregular, con motas y alguna mancha.
 			var stains := _noise(41, 0.05)

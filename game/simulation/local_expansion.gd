@@ -87,7 +87,9 @@ static func build(old: RestaurantLayout, dw: int, dh: int, door_row := -1) -> Re
 			b = a + Vector2i(signi(b.x - a.x), signi(b.y - a.y)) * Vector2i(1 if a.y == b.y else 0, 1 if a.x == b.x else 0)
 		var to := EdgeGrid.edge_between(a, b)
 		if WallPlan.is_shell(old, e):
-			if fresh.walls.has(to):
+			# En un solar la carcasa es del jugador: sigue donde siga siendo contorno (la que
+			# queda por dentro al ampliar, o donde ahora está la puerta, se quita).
+			if fresh.walls.has(to) or (fresh.open_plan and LotPlan.perimeter(fresh).has(to)):
 				fresh.walls[to] = old.walls[e].duplicate(true)
 		else:
 			fresh.walls[to] = old.walls[e].duplicate(true)
@@ -104,6 +106,10 @@ static func build(old: RestaurantLayout, dw: int, dh: int, door_row := -1) -> Re
 		var to := move_cell(c, cw, h, dw, dh, op)
 		if fresh.floors.has(to):
 			fresh.floors[to] = old.floors[c]
+	# Si el edificio ya estaba levantado, la obra lo deja cerrado: tapia el hueco viejo de la
+	# puerta y levanta las paredes y la solera de lo ampliado.
+	if op and LotPlan.missing_walls(old).is_empty() and LotPlan.grass_cells(old).is_empty():
+		LotPlan.raise_building(fresh)
 	fresh._rebuild()
 	return fresh
 

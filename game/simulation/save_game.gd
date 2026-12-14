@@ -11,7 +11,9 @@ extends RefCounted
 
 ## Sube si cambia el formato, para poder adaptar (o rechazar) partidas antiguas.
 ## 2: paredes finas (en el borde entre casillas); las de la versión 1 se convierten al cargar.
-const VERSION := 2
+## 3: el local comprado es un solar con paredes en sus cuatro lados; en las partidas de antes,
+## el edificio ya estaba hecho: se le ponen las paredes de la derecha y de abajo al cargar.
+const VERSION := 3
 
 
 ## La partida en un diccionario guardable (solo tipos básicos de Godot).
@@ -108,6 +110,9 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 		WallMigration.from_v1(layout, plan["paredes"], plan.get("tabiques", {}))
 	else:
 		layout.walls = plan["paredes"].duplicate(true)
+	if int(state.get("version", 1)) < 3 and LotPlan.is_lot(layout):
+		for e in LotPlan.missing_walls(layout):
+			layout.walls[e] = WallPlan.segment("pared", RestaurantLayout.RAW_WALL)
 	layout._next_uid = int(plan["siguiente_mueble"])
 	layout._next_room_id = int(plan["siguiente_habitacion"])
 	layout._rebuild()

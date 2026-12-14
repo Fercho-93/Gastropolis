@@ -443,6 +443,11 @@ func _show_tab(tab: String) -> void:
 				_add_card("h:" + id, def["nombre"], "%d € por casilla" % int(def["precio_casilla"]), Icon.new("habitacion", id, Color(def["color"])), build.choose_room.bind(id))
 			_add_card("h:", "Derribar", "Vende su equipo y paredes", Icon.new("quitar", ""), build.choose_room.bind(""))
 		"tabiques":
+			if LotPlan.is_lot(layout):
+				var raise := LotBuilder.building_plan(build.sim)
+				var raise_note := "Hecho" if (raise["paredes"] as Array).is_empty() and (raise["suelo"] as Array).is_empty() else "Paredes alrededor y solera · %d €" % int(raise["coste"])
+				_add_card("t:edificio", "Edificio entero", raise_note, Icon.new("pared", "edificio"), build.choose_inner.bind("edificio"))
+				_add_card("t:sala", "Habitación", "Paredes, puerta y solera · arrastra", Icon.new("pared", "sala"), build.choose_inner.bind("sala"))
 			_add_card("t:pared", "Pared", "%d € por tramo · de esquina a esquina" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "pared"), build.choose_inner.bind("pared"))
 			_add_card("t:rodear", "Rodear habitación", "%d €/tramo + puerta" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "rodear"), build.choose_inner.bind("rodear"))
 			_add_card("t:puerta", "Puerta", "%d € · en una pared" % int(RestaurantSim.DOOR_PRICE), Icon.new("pared", "puerta"), build.choose_inner.bind("puerta"))
@@ -720,6 +725,17 @@ class Icon extends Control:
 						draw_circle(c + Vector2(-18, -4), 9.0, Color("8ec1ec"))
 						draw_rect(Rect2(c + Vector2(4, -12), Vector2(28, 16)), brown)
 						draw_rect(Rect2(c + Vector2(-34, 8), Vector2(26, 8)), Color("c98a96"))
+					"edificio":
+						# Solar de césped con el edificio levantado encima.
+						draw_rect(Rect2(c + Vector2(-66, -38), Vector2(132, 76)), Color("8cc063"))
+						draw_rect(Rect2(c + Vector2(-50, -28), Vector2(100, 56)), Color("bdbdb5"))
+						draw_rect(Rect2(c + Vector2(-50, -28), Vector2(100, 56)), wall, false, 8.0)
+						draw_rect(Rect2(c + Vector2(-54, -4), Vector2(8, 18)), Color("bdbdb5"))
+					"sala":
+						draw_rect(Rect2(c + Vector2(-50, -32), Vector2(100, 64)), Color("d8c7a6"))
+						draw_rect(Rect2(c + Vector2(-50, -32), Vector2(100, 64)), wall.darkened(0.15), false, 8.0)
+						draw_rect(Rect2(c + Vector2(-12, 24), Vector2(24, 12)), Color("d8c7a6"))
+						draw_line(c + Vector2(-40, -22), c + Vector2(40, 22), Color(1, 1, 1, 0.6), 3.0)
 					"rodear":
 						draw_rect(Rect2(c + Vector2(-50, -32), Vector2(100, 64)), wall, false, 8.0)
 						draw_rect(Rect2(c + Vector2(-10, 24), Vector2(20, 12)), Color("f3e6d3"))
@@ -967,7 +983,13 @@ func _refresh() -> void:
 			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.TABIQUE:
 			if text == "":
-				text = "Arrastra por las líneas del suelo, de esquina a esquina (o toca las dos esquinas)." if build.inner_tool == "pared" else "Toca el suelo para construir."
+				match build.inner_tool:
+					"pared":
+						text = "Arrastra por las líneas del suelo, de esquina a esquina (o toca las dos esquinas)."
+					"sala":
+						text = "Arrastra para dibujar la habitación (o toca dos esquinas): paredes, puerta y solera."
+					_:
+						text = "Toca el suelo para construir."
 			if build.pending:
 				_plan_buttons()
 				color = INK if build.plan_ok() else UiStyle.RED

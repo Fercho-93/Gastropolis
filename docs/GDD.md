@@ -684,9 +684,23 @@ Hito 1 en curso:
   paredes con puerta, pero **sin muebles**: el equipo se compra luego en Decorar (pestañas
   Cocina y Equipo). El mostrador de pase puesto contra la pared de la cocina abre en ella una
   ventanilla. En un comedor dibujado también van mesas.
-- ✅ **Local en bruto**: el local comprado no trae nada de serie, como el solar de los Sims:
-  suelo de solera de hormigón (ambiente −6, limpieza −6), paredes de bloque sin enlucir
-  (ambiente −3) y ni una ventana, tampoco en la fachada. Ambiente de partida 25 en vez de 50.
+- ✅ **Solar vacío** (fase 2 del modo construcción de los Sims; `simulation/lot_plan.gd`,
+  `lot_builder.gd`): el local comprado es un **solar de césped sin paredes** (césped:
+  ambiente −8, limpieza −10). Se levanta en Construir → Muros:
+  - **«Edificio entero»**: paredes de bloque alrededor (con el hueco de la entrada) y solera
+    donde hay césped, de una vez; se enseña el plano con su precio y se confirma;
+  - **«Habitación»** (la herramienta de habitación de los Sims): se arrastra un rectángulo y
+    salen sus paredes (también las de fuera, si toca el borde del solar), una puerta y solera
+    debajo, sin tipo;
+  - las paredes de fuera se tiran y se levantan como las demás, salvo el hueco de la entrada
+    (que se mueve en Fachada). Al ampliar o mover la puerta con el edificio hecho, la obra lo
+    deja cerrado.
+  - **Requisitos para abrir** (en la barra de arriba, «Para abrir: …», y en el ordenador):
+    edificio cerrado (paredes en los cuatro lados), sin césped dentro, cocina con fogón y pase
+    y despensa con estantería. Las paredes de la derecha y de abajo se bajan cuando tapan la
+    vista. Guardado versión 3: las partidas de antes cargan con su edificio cerrado.
+- ✅ **Local en bruto** (debajo del solar): solera de hormigón (ambiente −6, limpieza −6),
+  paredes de bloque sin enlucir (ambiente −3) y ni una ventana. Ambiente de partida 25 en vez de 50.
   El jugador elige suelos, pintura y ventanas en Decorar (la solera y el bloque no salen en
   el catálogo: son como viene el local), y las habitaciones ponen su propio suelo. Al
   derribar una habitación vuelve la solera. El restaurante montado del menú de pruebas sigue
@@ -712,10 +726,8 @@ Hito 1 en curso:
   cabecera). Si dos personas se ceden el paso sin fin en un pasillo estrecho, una acaba
   pasando (cruce forzado). Partidas: versión 2 del guardado; las antiguas pasan sus tabiques
   de casilla al borde de sus habitaciones (los sueltos se quitan).
-  - Siguientes fases (acordadas): **2** solar vacío de césped donde se levanta el edificio con
-    una herramienta de habitación (paredes y suelo de una vez) y una lista de requisitos para
-    abrir; **3** habitaciones sin tipo (su uso lo deciden los muebles de dentro) y un
-    catálogo de habitaciones prediseñadas.
+  - Siguiente fase (acordada): **3** habitaciones sin tipo (su uso lo deciden los muebles de
+    dentro) y un catálogo de habitaciones prediseñadas.
 - ✅ Mobiliario a fondo ([MOBILIARIO.md](MOBILIARIO.md)):
   - el ambiente se calcula para cada mesa, con radio, menos valor al repetir piezas,
     bonificación de estilo y molestias (baños, pase);

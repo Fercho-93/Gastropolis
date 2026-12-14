@@ -66,7 +66,7 @@ func rebuild() -> void:
 			child.queue_free()
 	_lights.clear()
 	_glows.clear()
-	for side in ["N", "O", "I"]:
+	for side in ["N", "O", "E", "S", "I"]:
 		_side_full[side] = Node3D.new()
 		_wall_root.add_child(_side_full[side])
 		_side_stub[side] = Node3D.new()
@@ -141,6 +141,8 @@ func _wall_shade() -> void:
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	var depth := 0.7
+	if layout.walls.is_empty():
+		return
 	# Pared del fondo: el lado oscuro del degradado pegado a la pared (z = -0.5).
 	var north := _shade_quad(Vector2(layout.size.x, depth), Vector3(layout.size.x / 2.0 - 0.5, 0.004, -0.5 + depth / 2.0), 0.0, mat)
 	north.name = "SombraFondo"
@@ -190,14 +192,7 @@ func _build_walls() -> void:
 	var layout := sim.layout
 	if layout.walls.is_empty():
 		return
-	var w := layout.size.x
-	var h := layout.size.y
-	var stub := _trim_mat("remate", Color("fbf8f2"))
-	if layout.walls.has(WallPlan.back_edge(0)) or layout.walls.has(WallPlan.front_edge(0)):
-		# Esquina de las dos paredes del local y muretes para cuando la pared entera tape la vista.
-		_box(Vector3(THICKNESS, H, THICKNESS), Vector3(-0.6, H / 2.0, -0.6), _style_mat(_style_of(WallPlan.back_edge(0))))
-		_box(Vector3(w, STUB, THICKNESS), Vector3(w / 2.0 - 0.5, STUB / 2.0, -0.6), stub, _side_stub["N"])
-		_box(Vector3(THICKNESS, STUB, h), Vector3(-0.6, STUB / 2.0, h / 2.0 - 0.5), stub, _side_stub["O"])
+	_lot_corners()
 	for key in layout.walls:
 		var e: Vector2i = key
 		var seg: Dictionary = layout.walls[e]
@@ -206,9 +201,9 @@ func _build_walls() -> void:
 		else:
 			_segment(e, seg)
 	_inner_posts()
-	# Dintel y marco de la puerta de la fachada.
+	# Dintel y marco de la puerta de la fachada (si hay fachada a los lados).
 	var rows := layout.door_rows
-	if not rows.is_empty():
+	if not rows.is_empty() and (layout.walls.has(WallPlan.front_edge(rows.min() - 1)) or layout.walls.has(WallPlan.front_edge(rows.max() + 1))):
 		var first: int = rows.min()
 		var span: int = rows.max() - first + 1
 		_box(Vector3(THICKNESS, 0.3, span), Vector3(-0.6, H - 0.15, first + span / 2.0 - 0.5), _style_mat(_style_of(WallPlan.front_edge(first - 1))), _side_full["O"])
@@ -288,9 +283,9 @@ func _segment(e: Vector2i, seg: Dictionary) -> void:
 		_decor(e, decor)
 	elif in_kitchen and opening == "":
 		_kitchen_shelf(e)
-	if _group(e) == "I":
-		_wbox(e, 0.0, STUB / 2.0, 0.0, 1.0, STUB, t, mat, true)
-		_wbox(e, 0.0, STUB + 0.015, 0.0, 1.0, 0.03, t + 0.02, _trim_mat("remate", Color("fbf8f2")), true)
+	# Bajada: un murete con su remate.
+	_wbox(e, 0.0, STUB / 2.0, 0.0, 1.0, STUB, t, mat, true)
+	_wbox(e, 0.0, STUB + 0.015, 0.0, 1.0, 0.03, t + 0.02, _trim_mat("remate", Color("fbf8f2")), true)
 
 
 ## Puerta interior: marco de madera, hueco de paso y pared encima del dintel.
@@ -307,6 +302,28 @@ func _door(e: Vector2i, seg: Dictionary) -> void:
 	# Bajada: solo las jambas, para ver que ahí hay una puerta.
 	for sign in [-1.0, 1.0]:
 		_wbox(e, sign * 0.42, STUB / 2.0, 0.0, 0.16, STUB, t + 0.04, wood, true)
+
+
+## Esquinas del edificio: un poste donde se juntan dos paredes de fuera (las del contorno van
+## por fuera del suelo y no llegan a tocarse).
+func _lot_corners() -> void:
+	var layout := sim.layout
+	var w := layout.size.x
+	var h := layout.size.y
+	var corners := [
+		[WallPlan.back_edge(0), WallPlan.front_edge(0), Vector3(-0.6, 0, -0.6), "N"],
+		[WallPlan.back_edge(w - 1), Vector2i(2 * w - 1, 0), Vector3(w - 0.4, 0, -0.6), "N"],
+		[Vector2i(0, 2 * h - 1), WallPlan.front_edge(h - 1), Vector3(-0.6, 0, h - 0.4), "S"],
+		[Vector2i(2 * (w - 1), 2 * h - 1), Vector2i(2 * w - 1, 2 * (h - 1)), Vector3(w - 0.4, 0, h - 0.4), "S"],
+	]
+	for c in corners:
+		if not (layout.walls.has(c[0]) or layout.walls.has(c[1])):
+			continue
+		var key: Vector2i = c[0] if layout.walls.has(c[0]) else c[1]
+		var mat := _style_mat(_style_of(key))
+		var at: Vector3 = c[2]
+		_box(Vector3(THICKNESS, H, THICKNESS), at + Vector3(0, H / 2.0, 0), mat, _side_full[c[3]])
+		_box(Vector3(THICKNESS, STUB, THICKNESS), at + Vector3(0, STUB / 2.0, 0), mat, _side_stub[c[3]])
 
 
 ## Postes en los vértices donde acaban o se cruzan paredes interiores (tapan la junta).
@@ -485,12 +502,17 @@ func _wall_light(e: Vector2i, v: float, w: float, color: Color, energy: float, r
 	_lights.append([light, energy])
 
 
-## "N" (pared del fondo), "O" (fachada) o "I" (pared interior).
+## "N" (pared del fondo), "O" (fachada), "E" (lado derecho), "S" (lado de abajo) o "I"
+## (pared interior). Las de fuera se bajan cuando quedan entre la cámara y el local.
 func _group(e: Vector2i) -> String:
 	if e.y == -1:
 		return "N"
 	if e.x == -1:
 		return "O"
+	if e.x == 2 * sim.layout.size.x - 1:
+		return "E"
+	if e.y == 2 * sim.layout.size.y - 1:
+		return "S"
 	return "I"
 
 
@@ -500,12 +522,10 @@ func _thick(e: Vector2i) -> float:
 
 ## Centro del tramo a ras de suelo. Las paredes del local van por fuera del suelo.
 func _origin(e: Vector2i) -> Vector3:
-	match _group(e):
-		"N":
-			return Vector3(e.x / 2.0, 0.0, -0.6)
-		"O":
-			return Vector3(-0.6, 0.0, e.y / 2.0)
-	return Vector3(e.x / 2.0, 0.0, e.y / 2.0)
+	var at := Vector3(e.x / 2.0, 0.0, e.y / 2.0)
+	if _group(e) == "I":
+		return at
+	return at - _inward(e) * (THICKNESS / 2.0)
 
 
 func _along(e: Vector2i) -> Vector3:
@@ -515,11 +535,15 @@ func _along(e: Vector2i) -> Vector3:
 ## Hacia dónde mira la cara que se decora: hacia dentro del local o, en una pared interior,
 ## hacia el lado que no es de una habitación (el comedor); si no, hacia la cámara de serie.
 func _inward(e: Vector2i) -> Vector3:
-	var g := _group(e)
-	if g == "N":
-		return Vector3(0, 0, 1)
-	if g == "O":
-		return Vector3(1, 0, 0)
+	match _group(e):
+		"N":
+			return Vector3(0, 0, 1)
+		"O":
+			return Vector3(1, 0, 0)
+		"E":
+			return Vector3(-1, 0, 0)
+		"S":
+			return Vector3(0, 0, -1)
 	var normal := Vector3(0, 0, 1) if EdgeGrid.runs_along_x(e) else Vector3(1, 0, 0)
 	var cells := EdgeGrid.edge_cells(e)
 	if sim.layout.room_at(cells[0]).is_empty() and not sim.layout.room_at(cells[1]).is_empty():
@@ -628,6 +652,8 @@ func _process(_delta: float) -> void:
 	var hide := {
 		"N": wall_mode == "bajadas" or (wall_mode == "cortadas" and back.z < -0.2),
 		"O": wall_mode == "bajadas" or (wall_mode == "cortadas" and back.x < -0.2),
+		"E": wall_mode == "bajadas" or (wall_mode == "cortadas" and back.x > 0.2),
+		"S": wall_mode == "bajadas" or (wall_mode == "cortadas" and back.z > 0.2),
 		"I": wall_mode != "subidas",
 	}
 	for side in hide:

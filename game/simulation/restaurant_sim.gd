@@ -865,6 +865,12 @@ func change_wall(key: Vector2i, part: String, id: String) -> String:
 	return ""
 
 
+## Avisa de una obra hecha desde fuera (LotBuilder): rehace caminos y acabados.
+func notify_layout_changed() -> void:
+	_after_layout_change()
+	finishes_changed.emit()
+
+
 ## Tras una reforma, quien iba andando recalcula su camino con los muebles nuevos (y el
 ## personal va a su puesto, que puede haber cambiado: un fogón nuevo, el pase movido...).
 func _after_layout_change() -> void:

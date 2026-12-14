@@ -590,6 +590,7 @@ func missing_essentials() -> Array[String]:
 	var out: Array[String] = []
 	if not open_plan:
 		return out
+	out.append_array(LotPlan.missing(self))
 	if rooms_of("cocina").is_empty():
 		out.append("Cocina")
 	else:
@@ -810,8 +811,15 @@ func _init_finishes() -> void:
 		_strip_finishes()
 
 
-## Deja el local en bruto: solera en todo el suelo y bloque sin ventanas en las paredes.
+## Deja el local como un solar de los Sims: césped en todo el suelo y ninguna pared (el
+## jugador levanta el edificio; ver LotPlan). Sin el césped en el catálogo, en bruto: solera
+## y bloque sin ventanas.
 func _strip_finishes() -> void:
+	if floor_catalog.has(LotPlan.GRASS):
+		for c in floors:
+			floors[c] = LotPlan.GRASS
+		walls.clear()
+		return
 	if floor_catalog.has(RAW_FLOOR):
 		for c in floors:
 			floors[c] = RAW_FLOOR

@@ -15,7 +15,8 @@ const MENU_SCENE := "res://scenes/start/main_menu.tscn"
 const NEW_GAME_SCENE := "res://scenes/start/start_screen.tscn"
 ## Tiempo real mínimo entre dos guardados seguidos por cambios (obras, compras...).
 const SAVE_COOLDOWN := 2.0
-const EMPTY_LOCAL_MESSAGE := "Tu local está en bruto. Elige una habitación y arrástrala por el suelo: salen su suelo y sus paredes. Suelos, pintura, ventanas y muebles, en Decorar."
+const BUILT_LOCAL_MESSAGE := "El edificio ya está en pie. Elige una habitación y arrástrala por el suelo: salen su suelo y sus paredes. Suelos, pintura, ventanas y muebles, en Decorar."
+const EMPTY_LOCAL_MESSAGE := "Has comprado un solar. Levanta el edificio: «Edificio entero» de una vez o «Habitación» a habitación. Luego, cocina, despensa y muebles."
 
 var clock := SimClock.new(1, 11, 30)
 var sim: RestaurantSim:
@@ -56,7 +57,7 @@ func start(barrio_id: String, local_id: String = "") -> void:
 	game_name = SaveGame.game_name(_sim)
 	if _sim.layout.open_plan and _sim.layout.rooms.is_empty():
 		# Local recién comprado y diáfano: se empieza en Construir, dibujando las habitaciones.
-		resume_build = { "tab": "habitaciones", "message": EMPTY_LOCAL_MESSAGE }
+		resume_build = _first_build_step()
 	if _sim.staff.is_empty():
 		# Sin personal, el gestor empieza encargándose de todo (puede dejarlo cuando quiera).
 		_sim.set_manager_covering("todo")
@@ -132,7 +133,7 @@ func load_save(path: String) -> bool:
 	game_id = meta["partida"]
 	game_name = meta["nombre"]
 	if _sim.layout.open_plan and _sim.layout.rooms.is_empty():
-		resume_build = { "tab": "habitaciones", "message": EMPTY_LOCAL_MESSAGE }
+		resume_build = _first_build_step()
 	_open_game()
 	return true
 
@@ -306,3 +307,11 @@ func _process(delta: float) -> void:
 		_sim.update(step)
 		pending -= step
 	_autosave()
+
+
+## Por dónde se sigue en Construir con un local sin habitaciones: levantar el edificio si
+## aún es un solar; si no, hacer las habitaciones.
+func _first_build_step() -> Dictionary:
+	if not LotPlan.missing(_sim.layout).is_empty():
+		return { "tab": "tabiques", "message": EMPTY_LOCAL_MESSAGE }
+	return { "tab": "habitaciones", "message": BUILT_LOCAL_MESSAGE }

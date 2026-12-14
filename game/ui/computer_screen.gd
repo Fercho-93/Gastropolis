@@ -305,7 +305,11 @@ func _todo_items() -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
 	if sim.finances.money < 0.0:
 		items.append(_todo("urgente", "Estás en números rojos", "Revisa los gastos y los precios de la carta.", "finanzas", "Ver finanzas", _show.bind("finanzas")))
-	var to_build := sim.layout.missing_essentials()
+	var building := LotPlan.missing(sim.layout)
+	if not building.is_empty():
+		items.append(_todo("urgente", "Levanta el edificio", "Te falta: %s. En Construir › Muros: «Edificio entero» o «Habitación»." % ", ".join(building),
+				"", "Ir a Construir", _go_build.bind("tabiques")))
+	var to_build := sim.layout.missing_essentials().filter(func(t: String): return not building.has(t))
 	if not to_build.is_empty():
 		items.append(_todo("urgente", "Te falta construir: %s" % ", ".join(to_build), "Sin cocina y despensa no puedes abrir. Se hacen en Construir › Habitaciones.",
 				"", "Ir a Construir", _go_build.bind("habitaciones")))

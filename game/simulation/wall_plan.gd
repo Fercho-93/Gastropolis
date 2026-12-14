@@ -2,8 +2,9 @@ class_name WallPlan
 extends RefCounted
 ## Construir paredes finas y puertas (en el borde entre casillas, como en los Sims; ver
 ## EdgeGrid): qué se puede hacer, lo que cuesta y el contorno de una habitación con su puerta.
-## Las paredes del local (la del fondo y la fachada) son la «carcasa»: se decoran, pero no se
-## tiran. Las demás las pone el jugador, sueltas o rodeando una habitación.
+## Las paredes del contorno del local son la «carcasa». En el restaurante de siempre vienen
+## hechas y no se tiran; en un solar (local comprado, ver LotPlan) las levanta y las tira el
+## jugador, salvo en el hueco de la entrada. Las demás, sueltas o rodeando una habitación.
 
 ## La ventanilla que abre el mostrador de pase en la pared de la cocina.
 const HATCH := "ventanilla"
@@ -140,9 +141,12 @@ static func build_problem(layout: RestaurantLayout, edges: Array, kind: String) 
 		if not EdgeGrid.is_edge(e):
 			return "Ahí no se puede construir"
 		if is_shell(layout, e):
-			if kind == "puerta" and layout.walls.has(e):
+			if LotPlan.is_entrance(layout, e):
+				return "Ahí va la entrada: se mueve en Fachada"
+			if kind == "puerta":
 				return "La puerta de la calle se cambia en Fachada"
-			return "Ese es el borde del local"
+			if not LotPlan.is_lot(layout) or not _in_lot(layout, e):
+				return "Ese es el borde del local"
 		for c in EdgeGrid.edge_cells(e):
 			if _locked(layout, c):
 				return "Ahí no se puede construir"
@@ -167,6 +171,12 @@ static func build_problem(layout: RestaurantLayout, edges: Array, kind: String) 
 
 
 ## Casillas en las que no se construye (el almacén cerrado del local de siempre).
+## ¿Separa este borde una casilla del local de las de fuera (el contorno del solar, no la
+## calle de delante)? La fachada sí cuenta.
+static func _in_lot(layout: RestaurantLayout, e: Vector2i) -> bool:
+	return LotPlan.perimeter(layout).has(e)
+
+
 static func _locked(layout: RestaurantLayout, c: Vector2i) -> bool:
 	for zone in layout.zones:
 		if zone["bloqueada"] and (zone["rect"] as Rect2i).has_point(c):
@@ -207,7 +217,7 @@ static func _put(layout: RestaurantLayout, edges: Array, kind: String) -> void:
 static func demolish(layout: RestaurantLayout, edges: Array) -> Dictionary:
 	var out := {}
 	for e in edges:
-		if layout.walls.has(e) and not is_shell(layout, e):
+		if layout.walls.has(e) and (not is_shell(layout, e) or LotPlan.is_lot(layout)):
 			out[e] = layout.walls[e]["tipo"]
 			layout.walls.erase(e)
 	if not out.is_empty():
@@ -229,6 +239,13 @@ static func room_border(layout: RestaurantLayout, rect: Rect2i) -> Dictionary:
 	var best := INF
 	for e in EdgeGrid.rect_border(rect):
 		if is_shell(layout, e):
+			# En un solar, el contorno también se levanta (el hueco de la entrada ya es puerta).
+			if LotPlan.is_entrance(layout, e):
+				has_door = true
+				continue
+			if not LotPlan.is_lot(layout) or layout.walls.has(e):
+				continue
+			edges.append(e)
 			continue
 		if layout.walls.has(e):
 			has_door = has_door or layout.walls[e]["tipo"] == "puerta"

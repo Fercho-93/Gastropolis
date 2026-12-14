@@ -52,6 +52,7 @@ func _initialize() -> void:
 	test_bar_needs()
 	test_inner_walls()
 	test_thin_walls()
+	test_empty_lot()
 	test_bathroom_capacity_and_cleaning()
 	test_room_tools()
 	test_local_expansion()
@@ -203,6 +204,17 @@ func check(condition: bool, message: String) -> void:
 	if not condition:
 		_failures += 1
 		printerr("FALLO: ", message)
+
+
+## Un local comprado con el edificio ya levantado (paredes de bloque y solera), gratis: así
+## las pruebas que no van del solar empiezan donde antes empezaba el local en bruto.
+func built(sim: RestaurantSim) -> RestaurantSim:
+	var was := sim.free_build
+	sim.free_build = true
+	if LotPlan.is_lot(sim.layout):
+		LotBuilder.raise_building(sim)
+	sim.free_build = was
+	return sim
 
 
 func load_data(barrio_id: String = "") -> Dictionary:
@@ -1070,9 +1082,9 @@ func test_visitors_and_visibility() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
 	check(data.local_price("alargado", "alternativo") > data.local_price("pequeno", "alternativo"), "los locales en calle principal cuestan más")
-	var hidden := RestaurantSim.new(data.sim_data("alternativo", "mediano"), 11 * 60, 8)
+	var hidden := built(RestaurantSim.new(data.sim_data("alternativo", "mediano"), 11 * 60, 8))
 	stock_pantry(hidden)
-	var corner := RestaurantSim.new(data.sim_data("alternativo", "amplio"), 11 * 60, 8)
+	var corner := built(RestaurantSim.new(data.sim_data("alternativo", "amplio"), 11 * 60, 8))
 	stock_pantry(corner)
 	check(corner.visibility > hidden.visibility, "la esquina se ve más que la bocacalle")
 	check(corner.visitor_rate() > hidden.visitor_rate() * 1.3, "y atrae más gente de fuera")
@@ -1175,7 +1187,7 @@ func test_schedule_planner() -> void:
 func test_kitchen_equipment() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var sim := RestaurantSim.new(data.sim_data("universitario", "salon"), 11 * 60, 4)
+	var sim := built(RestaurantSim.new(data.sim_data("universitario", "salon"), 11 * 60, 4))
 	stock_pantry(sim)
 	var catalog: Dictionary = data.muebles
 	data.free()
@@ -1243,7 +1255,7 @@ func test_kitchen_equipment() -> void:
 func test_manager_does_everything() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 23)
+	var sim := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 23))
 	stock_pantry(sim)
 	data.free()
 	check(sim.staff.is_empty() and sim.cooks().is_empty() and sim.waiters().is_empty(), "no hay nadie contratado")
@@ -1297,7 +1309,7 @@ func test_manager_does_everything() -> void:
 func test_manager_cooking_steps() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 12)
+	var sim := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 12))
 	stock_pantry(sim)
 	data.free()
 	var announced: Array[String] = []
@@ -1357,7 +1369,7 @@ func _dish_quality(penalty: float) -> float:
 func test_supplier_orders() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var sim := RestaurantSim.new(data.sim_data("alternativo", "mediano"), 9 * 60, 8)
+	var sim := built(RestaurantSim.new(data.sim_data("alternativo", "mediano"), 9 * 60, 8))
 	data.free()
 	check(not sim.ordering_automatic() and not sim.order_placed, "al empezar, los pedidos los haces tú")
 	var announcements: Array[String] = []
@@ -1635,6 +1647,13 @@ func test_buying_a_local() -> void:
 		check(sim.staff.is_empty(), "%s: se empieza sin personal" % local_id)
 		check(not sim.automatic_orders, "%s: los pedidos los hace el gestor" % local_id)
 		check(sim.layout.tables.is_empty() and sim.layout.furniture.is_empty() and sim.layout.rooms.is_empty(), "%s: el local viene diáfano, sin nada" % local_id)
+		# Se compra un solar de césped, como en los Sims: hay que levantar el edificio.
+		var missing := sim.layout.missing_essentials()
+		check(missing.size() == 4 and missing[0].begins_with("cerrar el edificio") and missing[1].begins_with("poner suelo") and missing.slice(2) == ["Cocina", "Despensa"], "%s: falta el edificio, la cocina y la despensa (%s)" % [local_id, missing])
+		check(sim.layout.walls.is_empty() and sim.layout.floors.values().all(func(f: String): return f == LotPlan.GRASS), "%s: el solar es césped, sin paredes" % local_id)
+		var lot_money := sim.finances.money
+		var raise := LotBuilder.building_plan(sim)
+		check(LotBuilder.raise_building(sim) == "" and is_equal_approx(sim.finances.money, lot_money - raise["coste"]) and raise["coste"] > 0.0, "%s: se levanta el edificio pagando las paredes (%d €)" % [local_id, int(raise["coste"])])
 		check(sim.layout.missing_essentials() == ["Cocina", "Despensa"] and not sim.layout.objects.has("ordenador"), "%s: falta la cocina, la despensa y el despacho" % local_id)
 		check(not sim.fixed_costs.has("alquiler") and sim.fixed_costs.has("tasas"), "%s: en propiedad paga tasas, no alquiler" % local_id)
 		check(sim.layout.accessibility_problem() == "", "%s: el local vacío es accesible" % local_id)
@@ -1736,8 +1755,8 @@ func test_floors_and_walls() -> void:
 	# Cada local nuevo trae sus acabados.
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var fresh := RestaurantSim.new(data.sim_data("alternativo", "salon"), 9 * 60, 5)
-	check(fresh.layout.walls.size() == fresh.layout.size.x + fresh.layout.size.y - 3, "un local grande tiene sus paredes")
+	var fresh := built(RestaurantSim.new(data.sim_data("alternativo", "salon"), 9 * 60, 5))
+	check(LotPlan.missing_walls(fresh.layout).is_empty() and fresh.layout.walls.size() == 2 * (fresh.layout.size.x + fresh.layout.size.y) - 3, "un local grande levantado tiene sus paredes alrededor")
 	data.free()
 
 
@@ -1761,6 +1780,7 @@ func fit_out(sim: RestaurantSim) -> void:
 	var layout := sim.layout
 	if not layout.open_plan or not layout.rooms_of("cocina").is_empty():
 		return
+	built(sim)
 	var cw := layout.size.x - 4
 	var h := layout.size.y
 	var kh := h - 4
@@ -1797,7 +1817,7 @@ func give_starting_crew(sim: RestaurantSim) -> void:
 func _equipped_local(with_wc: bool, seed_value: int, bartender := true) -> RestaurantSim:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, seed_value)
+	var sim := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, seed_value))
 	stock_pantry(sim)
 	data.free()
 	sim.free_build = true
@@ -2034,7 +2054,7 @@ func test_thin_walls() -> void:
 	# Partidas de antes: los tabiques de casilla entera pasan al borde de la habitación.
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 3)
+	var sim := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 3))
 	data.free()
 	var layout := sim.layout
 	sim.free_build = true
@@ -2051,10 +2071,63 @@ func test_thin_walls() -> void:
 	check(layout.accessibility_problem() == "" and not layout.find_path(layout.reception_cell, Vector2i(0, 0)).is_empty(), "y se entra en los baños por la puerta")
 
 
+## El solar de los Sims: se compra césped y encima se levanta el edificio, por habitaciones o
+## entero; para abrir hace falta el edificio cerrado y con suelo.
+func test_empty_lot() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 3)
+	data.free()
+	var layout := sim.layout
+	var w := layout.size.x
+	var h := layout.size.y
+	check(layout.walls.is_empty() and LotPlan.grass_cells(layout).size() == w * h, "un solar de césped sin paredes")
+	check(LotPlan.missing_walls(layout).size() == 2 * (w + h) - layout.door_rows.size(), "le falta todo el contorno menos la entrada")
+	check(not sim.is_open_for_new_customers(), "así no se puede abrir")
+	# Herramienta de habitación: un rectángulo en la esquina da paredes, una puerta y solera.
+	var rect := Rect2i(0, 0, 4, 3)
+	var plan := LotBuilder.room_plan(sim, rect)
+	check(plan["problema"] == "" and (plan["bordes"] as Array).size() == 14 and plan["puerta"] != RestaurantLayout.NONE, "el plano de la habitación: 14 tramos y una puerta (%s)" % plan["problema"])
+	check((plan["suelo"] as Array).size() == 12 and plan["coste"] > 0.0, "y solera en sus 12 casillas por %d €" % int(plan["coste"]))
+	var money := sim.finances.money
+	check(LotBuilder.build_room(sim, rect) == "" and is_equal_approx(sim.finances.money, money - plan["coste"]), "se hace pagando lo dicho")
+	check(layout.wall_between(Vector2i(3, 0), Vector2i(4, 0)) and layout.walls.has(WallPlan.back_edge(0)) and layout.walls.has(WallPlan.front_edge(0)), "con paredes por dentro y por fuera")
+	check(layout.floors[Vector2i(1, 1)] == LotPlan.SLAB and layout.floors[Vector2i(5, 5)] == LotPlan.GRASS, "con solera dentro y césped fuera")
+	check(layout.accessibility_problem() == "" and not layout.find_path(layout.reception_cell, Vector2i(1, 1)).is_empty(), "y se entra por su puerta")
+	check(LotBuilder.room_plan(sim, rect)["problema"] != "", "repetirla no hace nada")
+	check(LotBuilder.room_plan(sim, Rect2i(w - 2, h - 2, 3, 3))["problema"] != "", "fuera del solar no se dibuja")
+	check(sim.build_inner([WallPlan.front_edge(layout.door_rows[1])], "pared") != "", "la entrada no se tapia")
+	# El resto de una vez: solo quedan la cocina y la despensa.
+	check(LotBuilder.raise_building(sim) == "", "se levanta el resto del edificio")
+	check(layout.missing_essentials() == ["Cocina", "Despensa"], "ya solo faltan la cocina y la despensa (%s)" % [layout.missing_essentials()])
+	check(LotBuilder.raise_building(sim) != "", "no se levanta dos veces")
+	check(sim.demolish_inner([Vector2i(2 * w - 1, 4)]) == "" and LotPlan.missing(layout).size() == 1, "si se tira una pared de fuera, vuelve a faltar (%s)" % [LotPlan.missing(layout)])
+	check(sim.build_inner([Vector2i(2 * w - 1, 4)], "pared") == "" and LotPlan.missing(layout).is_empty(), "y se vuelve a cerrar")
+	# Ampliar o mover la puerta deja el edificio cerrado (la pared que queda dentro se abre).
+	var wider := LocalExpansion.build(layout, 2, 0)
+	check(LotPlan.missing(wider).is_empty(), "al ampliar, lo nuevo sale con paredes y solera (%s)" % [LotPlan.missing(wider)])
+	check(not wider.walls.has(Vector2i(2 * w - 1, 4)), "y la pared del lado ampliado desaparece")
+	var old_row: int = layout.door_rows[0]
+	var moved := Facade.layout_with_door(layout, 2)
+	check(LotPlan.missing(moved).is_empty() and moved.walls.has(WallPlan.front_edge(old_row)) and not moved.walls.has(WallPlan.front_edge(2)), "al mover la puerta, se tapia el hueco viejo y se abre el nuevo")
+	# Partida de antes (versión 2): el edificio venía hecho sin paredes a la derecha ni abajo.
+	for e in LotPlan.perimeter(layout):
+		if e.x == 2 * w - 1 or e.y == 2 * h - 1:
+			layout.walls.erase(e)
+	layout._rebuild()
+	var state := SaveGame.serialize(sim, sim.minutes)
+	state["version"] = 2
+	var data2 = load("res://simulation/game_data.gd").new()
+	data2.load_all()
+	var loaded := SaveGame.restore(data2.sim_data("universitario", "mediano"), state)
+	data2.free()
+	check(LotPlan.missing(loaded.layout).is_empty(), "una partida de antes carga con su edificio cerrado (%s)" % [LotPlan.missing(loaded.layout)])
+
+
 func test_inner_walls() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 9)
+	var sim := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 9))
 	stock_pantry(sim)
 	data.free()
 	var layout := sim.layout
@@ -2077,8 +2150,8 @@ func test_inner_walls() -> void:
 	# No se puede cerrar el local en dos mitades ni tocar la carcasa.
 	var wall := EdgeGrid.line_edges(Vector2i(9, -1), Vector2i(9, 2 * layout.size.y - 1))
 	check(sim.build_inner(wall, "pared") != "", "no se puede partir el local sin puerta")
-	check(sim.build_inner([WallPlan.back_edge(2)], "pared") != "", "ni construir en la pared del local")
-	check(sim.demolish_inner([WallPlan.back_edge(2)]) != "", "ni tirarla")
+	check(sim.build_inner([WallPlan.front_edge(layout.door_rows[0])], "pared") != "", "ni tapiar la entrada")
+	check(sim.demolish_inner([WallPlan.back_edge(2)]) == "" and sim.build_inner([WallPlan.back_edge(2)], "pared") == "", "en un solar la pared de fuera se tira y se vuelve a levantar")
 	var cut := wall.filter(func(e: Vector2i): return e != Vector2i(9, 14))
 	check(sim.build_inner(cut, "pared") == "", "con un hueco en la pared sí se puede pasar")
 	check(sim.demolish_inner(cut) == "", "y se tira entera")
@@ -2099,7 +2172,7 @@ func test_inner_walls() -> void:
 	# Un día entero con los baños cerrados: la gente entra y sale por la puerta.
 	var data2 = load("res://simulation/game_data.gd").new()
 	data2.load_all()
-	var walled := RestaurantSim.new(data2.sim_data("universitario", "mediano"), 11 * 60, 7)
+	var walled := built(RestaurantSim.new(data2.sim_data("universitario", "mediano"), 11 * 60, 7))
 	stock_pantry(walled)
 	data2.free()
 	walled.free_build = true
@@ -2201,7 +2274,7 @@ func test_bathroom_capacity_and_cleaning() -> void:
 func test_room_tools() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var sim := RestaurantSim.new(data.sim_data("universitario", "amplio"), 11 * 60, 4)
+	var sim := built(RestaurantSim.new(data.sim_data("universitario", "amplio"), 11 * 60, 4))
 	stock_pantry(sim)
 	data.free()
 	var layout := sim.layout
@@ -2253,7 +2326,7 @@ func test_room_tools() -> void:
 func test_open_plan() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 13 * 60, 3)
+	var sim := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 13 * 60, 3))
 	data.free()
 	for recipe_id in ["ensalada_mixta", "tortilla_patatas"]:
 		sim.add_dish(recipe_id)
@@ -2285,7 +2358,7 @@ func test_open_plan() -> void:
 	# Como en Construir: cada habitación sale con su suelo y sus paredes, sin muebles.
 	var data2 = load("res://simulation/game_data.gd").new()
 	data2.load_all()
-	var b := RestaurantSim.new(data2.sim_data("universitario", "amplio"), 13 * 60, 3)
+	var b := built(RestaurantSim.new(data2.sim_data("universitario", "amplio"), 13 * 60, 3))
 	data2.free()
 	var bw := b.layout.size.x
 	var walls_floor := { "paredes": true, "suelo": true }
@@ -2584,7 +2657,7 @@ func test_save_library() -> void:
 func test_room_stamp() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 13 * 60, 3)
+	var sim := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 13 * 60, 3))
 	data.free()
 	var layout := sim.layout
 	var w := layout.size.x
@@ -2610,7 +2683,7 @@ func test_room_stamp() -> void:
 func test_open_rooms() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 13 * 60, 3)
+	var sim := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 13 * 60, 3))
 	data.free()
 	var w := sim.layout.size.x
 	var all := { "paredes": true, "suelo": true }
@@ -2633,7 +2706,7 @@ func test_open_rooms() -> void:
 func test_raw_local() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var bought := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 3)
+	var bought := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 3))
 	var ready_made := RestaurantSim.new(data.sim_data("universitario"), 11 * 60, 3)
 	data.free()
 	var layout := bought.layout
@@ -2658,7 +2731,7 @@ func test_raw_local() -> void:
 func test_facade() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var bought := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 3)
+	var bought := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 3))
 	var ready_made := RestaurantSim.new(data.sim_data("universitario"), 11 * 60, 3)
 	var sim_data: Dictionary = data.sim_data("universitario", "mediano")
 	data.free()
@@ -2692,7 +2765,7 @@ func test_move_door() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
 	var sim_data: Dictionary = data.sim_data("universitario", "mediano")
-	var sim := RestaurantSim.new(sim_data, 11 * 60, 3)
+	var sim := built(RestaurantSim.new(sim_data, 11 * 60, 3))
 	var ready_made := RestaurantSim.new(data.sim_data("universitario"), 11 * 60, 3)
 	data.free()
 	var h := sim.layout.size.y
@@ -2730,7 +2803,7 @@ func test_move_door() -> void:
 func test_room_demolition() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 13 * 60, 3)
+	var sim := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 13 * 60, 3))
 	data.free()
 	var w := sim.layout.size.x
 	var all := { "paredes": true, "suelo": true, "equipo": true }

@@ -298,7 +298,7 @@ func _process(delta: float) -> void:
 	if not sim.layout.objects.has("ordenador") and sim.layout.open_plan:
 		missing.append("Despacho")
 	if not missing.is_empty() and sim.customers_inside() == 0:
-		stats_label.text = "Para abrir construye: " + " · ".join(missing)
+		stats_label.text = "Para abrir: " + " · ".join(missing)
 	else:
 		stats_label.text = "En sala %d · Atendidos %d · Perdidos %d · En cocina %d" % [
 			sim.customers_inside(), sim.day_stats["clientes_servidos"], sim.day_stats["grupos_perdidos"],
