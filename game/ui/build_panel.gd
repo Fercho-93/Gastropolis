@@ -399,11 +399,15 @@ func _show_tab(tab: String) -> void:
 		"suelos":
 			for id in layout.floor_catalog:
 				var def: Dictionary = layout.floor_catalog[id]
+				if def.get("en_bruto", false):
+					continue  # La solera es como viene el local: no se compra.
 				var info := "%d € · amb %+d · limp %+d" % [int(def["precio"]), int(def["ambiente"]), int(def["limpieza"])]
 				_add_card("f:" + id, def["nombre"], info, _swatch(FinishTextures.floor_texture(id)), build.choose_floor.bind(id))
 		"paredes":
 			for id in layout.wall_catalog.get("estilos", {}):
 				var def: Dictionary = layout.wall_catalog["estilos"][id]
+				if def.get("en_bruto", false):
+					continue
 				var texture := FinishTextures.wall_texture(id)
 				var thumb := _swatch(texture) if texture != null else _color_swatch(Color(def["color"]))
 				_add_card("p:estilo:" + id, def["nombre"], "%d € por tramo · amb. %+d" % [int(def["precio"]), int(def["ambiente"])], thumb, build.choose_wall.bind("estilo", id))

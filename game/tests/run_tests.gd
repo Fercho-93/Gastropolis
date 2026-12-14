@@ -58,6 +58,7 @@ func _initialize() -> void:
 	test_room_stamp()
 	test_open_rooms()
 	test_room_demolition()
+	test_raw_local()
 	test_furniture_design()
 	test_debug_tools()
 	test_save_and_load()
@@ -2147,7 +2148,7 @@ func test_room_tools() -> void:
 	# Deshacer devuelve todo: habitación, muebles, suelo, paredes y dinero.
 	sim.restore(snap)
 	check(layout.rooms_of("aseos").is_empty() and layout.inner_walls == snap["inner"] and layout.furniture.size() == snap["furniture"].size(), "deshacer quita la habitación, las paredes y el equipo")
-	check(is_equal_approx(sim.finances.money, money) and layout.floors[Vector2i(1, 1)] == "vinilico", "y devuelve el dinero y el suelo")
+	check(is_equal_approx(sim.finances.money, money) and layout.floors[Vector2i(1, 1)] == RestaurantLayout.RAW_FLOOR, "y devuelve el dinero y el suelo")
 	check(layout.accessibility_problem() == "", "el local queda bien")
 	# Sin dinero suficiente no se hace nada.
 	sim.finances.money = 100.0
@@ -2550,6 +2551,31 @@ func test_open_rooms() -> void:
 
 
 ## Derribar habitaciones: se vende su equipo, se tiran sus paredes y se recupera la mitad.
+## Un local comprado viene en bruto (como un solar de los Sims): solera, bloque sin ventanas
+## y nada más. El jugador pone suelos, pintura y ventanas, y el ambiente sube con ello.
+func test_raw_local() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var bought := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 3)
+	var ready_made := RestaurantSim.new(data.sim_data("universitario"), 11 * 60, 3)
+	data.free()
+	var layout := bought.layout
+	check(layout.floors.values().all(func(f: String): return f == RestaurantLayout.RAW_FLOOR), "todo el suelo del local comprado es solera")
+	check(layout.walls.values().all(func(w: Dictionary): return w["estilo"] == RestaurantLayout.RAW_WALL and w["abertura"] == "" and w["adorno"] == ""), "y las paredes, bloque sin ventanas")
+	check(layout.furniture.is_empty() and layout.rooms.is_empty(), "sin muebles ni habitaciones")
+	check(not ready_made.layout.floors.values().has(RestaurantLayout.RAW_FLOOR), "el restaurante montado sigue con sus acabados")
+	var before := layout.ambiente_general
+	check(before < ready_made.layout.ambiente_general, "en bruto hay menos ambiente (%d < %d)" % [int(before), int(ready_made.layout.ambiente_general)])
+	var cells: Array = layout.floors.keys()
+	check(bought.paint_floor(cells, "tarima")["problema"] == "", "se pone tarima en todo el local")
+	check(layout.ambiente_general > before, "y sube el ambiente")
+	var key: String = layout.walls.keys()[0]
+	var money := bought.finances.money
+	check(bought.change_wall(key, "estilo", "crema") == "" and bought.change_wall(key, "abertura", "ventana") == "", "se pinta un tramo y se le abre una ventana")
+	check(bought.finances.money < money, "pagando la ventana")
+	check(layout.base_floor(cells[0]) == RestaurantLayout.RAW_FLOOR, "lo de serie, al derribar, es la solera")
+
+
 func test_room_demolition() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()

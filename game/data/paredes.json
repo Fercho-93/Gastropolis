@@ -47,6 +47,15 @@
 			"ambiente": 3,
 			"color": "a8764a",
 			"descripcion": "Listones de madera, muy acogedor."
+		},
+		{
+			"id": "obra",
+			"nombre": "Bloque sin enlucir",
+			"precio": 0,
+			"ambiente": -3,
+			"color": "a9a59e",
+			"en_bruto": true,
+			"descripcion": "Bloque de hormigón a la vista: así viene el local. Hay que enlucirlo y pintarlo."
 		}
 	],
 	"aberturas": [

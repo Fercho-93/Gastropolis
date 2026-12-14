@@ -340,8 +340,11 @@ hace la sala. El módulo Personal del ordenador muestra la aptitud de cada uno p
 6. **Empezar de cero**: elegir un local vacío del barrio (tamaño, forma, precio) y montarlo.
    - ✅ Primer paso: tras elegir barrio se **compra un local** (5 tamaños, de 9×8 a 16×14
      casillas) con un presupuesto inicial de 66.000 € igual para todos; el precio del local
-     se multiplica por lo caro que es el suelo del barrio. El local es un **espacio diáfano**:
-     solo trae la puerta a la calle. El jugador decide dónde van la cocina, la despensa, el
+     se multiplica por lo caro que es el suelo del barrio. El local es un **espacio diáfano
+     y en bruto**, como un solar de los Sims: solera de hormigón, paredes de bloque sin
+     enlucir y sin ventanas; solo trae el hueco de la puerta a la calle. Suelos, pintura y
+     ventanas los pone el jugador (el ambiente parte por debajo del de un local acabado y
+     sube al arreglarlo). El jugador decide dónde van la cocina, la despensa, el
      despacho y el resto de habitaciones construyéndolas (con su equipo básico de un gesto);
      los puestos de espera de la sala y del gestor se buscan solos junto al pase y la entrada.
      Hasta tener cocina y despensa el local no abre, y arriba se indica lo que falta.
@@ -673,6 +676,13 @@ Hito 1 en curso:
   paredes con puerta, pero **sin muebles**: el equipo se compra luego en Decorar (pestañas
   Cocina y Equipo). El mostrador de pase puesto contra la pared de la cocina abre en ella una
   ventanilla. En un comedor dibujado también van mesas.
+- ✅ **Local en bruto**: el local comprado no trae nada de serie, como el solar de los Sims:
+  suelo de solera de hormigón (ambiente −6, limpieza −6), paredes de bloque sin enlucir
+  (ambiente −3) y ni una ventana, tampoco en la fachada. Ambiente de partida 25 en vez de 50.
+  El jugador elige suelos, pintura y ventanas en Decorar (la solera y el bloque no salen en
+  el catálogo: son como viene el local), y las habitaciones ponen su propio suelo. Al
+  derribar una habitación vuelve la solera. El restaurante montado del menú de pruebas sigue
+  acabado como siempre.
 - ✅ Mobiliario a fondo ([MOBILIARIO.md](MOBILIARIO.md)):
   - el ambiente se calcula para cada mesa, con radio, menos valor al repetir piezas,
     bonificación de estilo y molestias (baños, pase);

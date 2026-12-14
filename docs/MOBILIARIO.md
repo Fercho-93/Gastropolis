@@ -40,7 +40,7 @@ Complementa al GDD (§5.3 Distribución y decoración).
 | Cocina | 11 | Fogón, cocina de 4 fuegos, horno, plancha, nevera, mesa de acero, fregadero, lavavajillas, campana, pase, cafetera. |
 | Pared (adornos) | 9 | 2 cuadros, fotos, espejo, reloj, aplique, neón, estante con plantas, plantas colgantes. |
 | Pared (acabados) | 6 + 3 | 6 estilos (pinturas, ladrillo, azulejo, madera) y 3 aberturas (ventanas). |
-| Suelos | 7 | Vinílico, madera natural, tarima, microcemento, gres, cocina, oficina. |
+| Suelos | 7 | Vinílico, madera natural, tarima, microcemento, gres, cocina, oficina (más la solera en bruto con la que viene el local comprado, que no se compra). |
 
 ### 1.2 Qué hace cada mueble en la simulación hoy
 

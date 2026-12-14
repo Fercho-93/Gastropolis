@@ -61,5 +61,15 @@
 		"limpieza": -3,
 		"brillo": 0.95,
 		"descripcion": "Moqueta en losetas. Silenciosa, pero se ensucia con facilidad."
+	},
+	{
+		"id": "obra",
+		"nombre": "Solera en bruto",
+		"precio": 0,
+		"ambiente": -6,
+		"limpieza": -6,
+		"brillo": 0.15,
+		"en_bruto": true,
+		"descripcion": "Hormigón sin acabar: así viene el local. Hay que poner un suelo encima."
 	}
 ]

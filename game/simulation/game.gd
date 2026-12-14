@@ -15,7 +15,7 @@ const MENU_SCENE := "res://scenes/start/main_menu.tscn"
 const NEW_GAME_SCENE := "res://scenes/start/start_screen.tscn"
 ## Tiempo real mínimo entre dos guardados seguidos por cambios (obras, compras...).
 const SAVE_COOLDOWN := 2.0
-const EMPTY_LOCAL_MESSAGE := "Tu local está vacío. Elige una habitación y arrástrala por el suelo: salen el suelo y las paredes. Los muebles, luego en Decorar."
+const EMPTY_LOCAL_MESSAGE := "Tu local está en bruto. Elige una habitación y arrástrala por el suelo: salen su suelo y sus paredes. Suelos, pintura, ventanas y muebles, en Decorar."
 
 var clock := SimClock.new(1, 11, 30)
 var sim: RestaurantSim:

@@ -35,6 +35,18 @@ static func _floor_image(id: String) -> Image:
 	var grain := _noise(7, 0.03)
 	var fine := _noise(11, 0.35)
 	match id:
+		"obra":
+			# Solera de hormigón en bruto: gris irregular, con motas y alguna mancha.
+			var stains := _noise(41, 0.05)
+			for y in SIZE:
+				for x in SIZE:
+					var n := grain.get_pixel(x, y).r - 0.5
+					var f := fine.get_pixel(x, y).r - 0.5
+					var m := stains.get_pixel(x, y).r
+					var v := 0.6 + n * 0.12 + f * 0.1 - smoothstep(0.6, 0.75, m) * 0.06
+					if f > 0.42:
+						v -= 0.12  # poros
+					img.set_pixel(x, y, Color(v, v - 0.005, v - 0.02))
 		"madera_natural":
 			_planks(img, grain, fine, 4, [Color("a36b3c"), Color("98602f"), Color("ad7745"), Color("8f5a2e")], Color("5e3a1c"), 0.5)
 		"tarima":
@@ -131,6 +143,21 @@ static func _wall_image(id: String) -> Image:
 	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
 	var fine := _noise(31, 0.4)
 	match id:
+		"obra":
+			# Bloque de hormigón sin enlucir: piezas grandes y grises con junta de mortero.
+			var h := SIZE / 4
+			for y in SIZE:
+				var row := y / h
+				var offset := 0 if row % 2 == 0 else 32
+				for x in SIZE:
+					var bx := (x + offset) % 64
+					var block := Vector2i((x + offset) / 64, row)
+					var tone := 0.62 + float((block.x * 3 + block.y * 7) % 5) * 0.018
+					var f := (fine.get_pixel(x, y).r - 0.5) * 0.12
+					var c := Color(tone + f, tone + f - 0.005, tone + f - 0.015)
+					if y % h < 2 or bx < 2:
+						c = Color("8d8a85")
+					img.set_pixel(x, y, c)
 		"ladrillo":
 			var rows := 8
 			var h := SIZE / rows

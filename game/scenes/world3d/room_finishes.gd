@@ -181,7 +181,7 @@ func _build_walls() -> void:
 	var w := layout.size.x
 	var h := layout.size.y
 	# Esquina de las dos paredes.
-	_box(Vector3(THICKNESS, H, THICKNESS), Vector3(-0.6, H / 2.0, -0.6), _style_mat("crema"))
+	_box(Vector3(THICKNESS, H, THICKNESS), Vector3(-0.6, H / 2.0, -0.6), _style_mat(_style_of("N0")))
 	# Muretes para cuando la pared entera tape la vista.
 	var stub := _trim_mat("remate", Color("fbf8f2"))
 	_box(Vector3(w, 0.22, THICKNESS), Vector3(w / 2.0 - 0.5, 0.11, -0.6), stub, _side_stub["N"])
@@ -194,7 +194,7 @@ func _build_walls() -> void:
 	if not rows.is_empty():
 		var first: int = rows.min()
 		var span: int = rows.max() - first + 1
-		_box(Vector3(THICKNESS, 0.3, span), Vector3(-0.6, H - 0.15, first + span / 2.0 - 0.5), _style_mat("crema"), _side_full["O"])
+		_box(Vector3(THICKNESS, 0.3, span), Vector3(-0.6, H - 0.15, first + span / 2.0 - 0.5), _style_mat(_style_of("O%d" % (first - 1))), _side_full["O"])
 		for z in [first - 0.5, rows.max() + 0.5]:
 			_box(Vector3(THICKNESS + 0.04, H, 0.08), Vector3(-0.6, H / 2.0, z), _frame_mat, _side_full["O"])
 	# Cartel del restaurante sobre la pared del fondo.
@@ -429,6 +429,11 @@ func _glow(m: MeshInstance3D, color: Color) -> void:
 	mat.emission = color
 	mat.emission_energy_multiplier = 1.3
 	m.material_override = mat
+
+
+## El estilo de un tramo de pared (para la esquina y el dintel, que van a juego), o el de serie.
+func _style_of(key: String) -> String:
+	return sim.layout.walls.get(key, {}).get("estilo", RestaurantLayout.DEFAULT_WALL)
 
 
 func _style_mat(id: String) -> StandardMaterial3D:

@@ -2,7 +2,7 @@ class_name RoomDemolition
 extends RefCounted
 ## Derribar una habitación entera, como en los Sims: se venden los muebles que son de esa
 ## habitación (fogones, inodoros, perchero...), se tiran sus paredes y su puerta, y se
-## recupera parte de lo que costó. Su suelo vuelve a ser el de serie de esa zona del local
+## recupera parte de lo que costó. Su suelo vuelve a ser el de serie (la solera, en un local comprado en bruto)
 ## (salvo las casillas que el jugador ha pintado con otro). Antes se planifica (plan) para enseñarlo en rojo y
 ## pedir confirmación; luego se aplica (apply).
 ## Lo que no es de la habitación (mesas, plantas, decoración) se queda donde está, y las
@@ -94,13 +94,9 @@ static func floor_reset(layout: RestaurantLayout, room: Dictionary) -> Dictionar
 	return out
 
 
-## El suelo con el que viene de serie esta casilla (el de su zona: comedor, cocina...).
+## El suelo con el que viene de serie esta casilla (ver RestaurantLayout.base_floor).
 static func default_floor(layout: RestaurantLayout, cell: Vector2i) -> String:
-	for zone in layout.zones:
-		if (zone["rect"] as Rect2i).has_point(cell):
-			var id: String = RestaurantLayout.DEFAULT_FLOORS.get(zone["nombre"], "vinilico")
-			return id if layout.floor_catalog.has(id) else ""
-	return ""
+	return layout.base_floor(cell)
 
 
 static func _reset_floor(layout: RestaurantLayout, cells: Dictionary) -> void:

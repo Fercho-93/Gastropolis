@@ -136,6 +136,11 @@ var _sittable := {}
 
 const DEFAULT_FLOORS := { "Comedor": "vinilico", "Cocina": "cocina", "Almacén": "cocina", "Despacho": "oficina" }
 const DEFAULT_WALL := "crema"
+## Un local comprado viene en bruto, como un solar de los Sims: solera de hormigón, paredes de
+## bloque sin enlucir y sin ventanas (solo el hueco de la puerta). Suelos, paredes y ventanas
+## los elige el jugador.
+const RAW_FLOOR := "obra"
+const RAW_WALL := "obra"
 const DEFAULT_WINDOW := "ventana"
 const WALL_HEIGHT := 1.6
 
@@ -791,10 +796,37 @@ func _init_finishes() -> void:
 	for z in size.y:
 		if not door_rows.has(z):
 			walls["O%d" % z] = { "estilo": style, "abertura": shopfront, "adorno": "" }
-	var ambience := _wall_ambience()
-	_ref_wall_ambience = ambience
+	# El ambiente y la limpieza de los acabados se miden respecto a este local de serie; uno
+	# en bruto empieza por debajo y sube a medida que se arregla.
+	_ref_wall_ambience = _wall_ambience()
 	_ref_floor_ambience = _floor_ambience()
 	_ref_floor_cleanliness = _floor_cleanliness()
+	if open_plan:
+		_strip_finishes()
+
+
+## Deja el local en bruto: solera en todo el suelo y bloque sin ventanas en las paredes.
+func _strip_finishes() -> void:
+	if floor_catalog.has(RAW_FLOOR):
+		for c in floors:
+			floors[c] = RAW_FLOOR
+	if wall_catalog.get("estilos", {}).has(RAW_WALL):
+		for key in walls:
+			walls[key] = { "estilo": RAW_WALL, "abertura": "", "adorno": "" }
+
+
+## El suelo con el que viene de serie esta casilla: la solera en un local comprado (en
+## bruto) y, en el de siempre, el de su zona (comedor, cocina...). "" si no tiene suelo.
+func base_floor(cell: Vector2i) -> String:
+	if not floors.has(cell):
+		return ""
+	if open_plan and floor_catalog.has(RAW_FLOOR):
+		return RAW_FLOOR
+	for zone in zones:
+		if (zone["rect"] as Rect2i).has_point(cell):
+			var id: String = DEFAULT_FLOORS.get(zone["nombre"], "vinilico")
+			return id if floor_catalog.has(id) else ""
+	return ""
 
 
 ## ¿Se puede pintar esta casilla? (solo el interior, no el almacén)
