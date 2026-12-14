@@ -2165,6 +2165,15 @@ func test_free_rooms() -> void:
 	check(RoomPresets.place(sim, "cocina_basica", Vector2i(4, 4), true) == "", "una cocina hecha, girada")
 	check(layout.missing_essentials().is_empty(), "y con eso se puede abrir (%s)" % [layout.missing_essentials()])
 	check(RoomPresets.size_of(RoomPresets.find("despensa"), true) == Vector2i(2, 3), "girar cambia el tamaño")
+	# En el restaurante montado (que no es un solar) también se dibujan habitaciones libres.
+	var data3 = load("res://simulation/game_data.gd").new()
+	data3.load_all()
+	var built_sim := RestaurantSim.new(data3.sim_data("universitario"), 11 * 60, 3)
+	data3.free()
+	built_sim.free_build = true
+	check(LotBuilder.build_room(built_sim, Rect2i(0, 0, 3, 3)) == "" and built_sim.layout.room_at(Vector2i(0, 0)).get("libre", false), "en el local montado también hay habitaciones libres")
+	check(built_sim.build_problem("inodoro", Vector2i(0, 0), 0).begins_with("Hay mesas"), "pero con mesas dentro no se hace baños")
+	check(RoomStamp.size_fits(layout, RoomStamp.FREE, 2) and RoomStamp.place(layout, RoomStamp.FREE, 3, Vector2i(0, 0)) == Rect2i(0, 0, 3, 3), "la habitación libre también va por tamaños")
 	# Se guarda que la habitación es libre.
 	var data2 = load("res://simulation/game_data.gd").new()
 	data2.load_all()

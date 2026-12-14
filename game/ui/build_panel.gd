@@ -438,22 +438,22 @@ func _show_tab(tab: String) -> void:
 				_add_card("p:abertura:" + id, def["nombre"], "%d € · amb. +%s" % [int(def["precio"]), _num(def["ambiente"])], Icon.new("abertura", id), build.choose_wall.bind("abertura", id))
 			_add_card("p:abertura:", "Tapiar ventana", "Cierra el hueco", Icon.new("quitar", ""), build.choose_wall.bind("abertura", ""))
 		"habitaciones":
-			for id in layout.room_types:
-				var def: Dictionary = layout.room_types[id]
-				_add_card("h:" + id, def["nombre"], "%d € por casilla" % int(def["precio_casilla"]), Icon.new("habitacion", id, Color(def["color"])), build.choose_room.bind(id))
-			_add_card("h:", "Derribar", "Vende su equipo y paredes", Icon.new("quitar", ""), build.choose_room.bind(""))
-			# Habitaciones ya hechas: con equipo, suelo y paredes, de una vez.
+			# Como en los Sims: la habitación vacía (sus muebles deciden qué es), las ya hechas
+			# con todo dentro y el derribo.
+			_add_card("h:" + RoomStamp.FREE, "Habitación", "Vacía: tú la llenas", Icon.new("pared", "sala"), build.choose_room.bind(RoomStamp.FREE))
 			for preset in RoomPresets.catalog():
 				var use: Dictionary = layout.room_types.get(preset["uso"], {})
 				var size := RoomPresets.size_of(preset)
-				_add_card("hh:" + preset["id"], preset["nombre"], "Hecha · %d×%d con su equipo" % [size.x, size.y],
-						Icon.new("habitacion", preset["uso"], Color(use.get("color", "ffffff"))), build.choose_preset.bind(preset["id"]))
+				var icon := Icon.new("habitacion", preset["uso"], Color(use.get("color", "ffffff")))
+				icon.badge = "%d×%d" % [size.x, size.y]
+				_add_card("hh:" + preset["id"], preset["nombre"], "Con su equipo", icon, build.choose_preset.bind(preset["id"]))
+			_add_card("h:", "Derribar", "Vende su equipo y paredes", Icon.new("quitar", ""), build.choose_room.bind(""))
 		"tabiques":
 			if LotPlan.is_lot(layout):
 				var raise := LotBuilder.building_plan(build.sim)
 				var raise_note := "Hecho" if (raise["paredes"] as Array).is_empty() and (raise["suelo"] as Array).is_empty() else "Paredes alrededor y solera · %d €" % int(raise["coste"])
 				_add_card("t:edificio", "Edificio entero", raise_note, Icon.new("pared", "edificio"), build.choose_inner.bind("edificio"))
-				_add_card("t:sala", "Habitación", "Paredes, puerta y solera · arrastra", Icon.new("pared", "sala"), build.choose_inner.bind("sala"))
+				_add_card("h:" + RoomStamp.FREE, "Habitación", "Paredes, puerta y suelo · arrastra", Icon.new("pared", "sala"), build.choose_room.bind(RoomStamp.FREE))
 			_add_card("t:pared", "Pared", "%d € por tramo · de esquina a esquina" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "pared"), build.choose_inner.bind("pared"))
 			_add_card("t:rodear", "Rodear habitación", "%d €/tramo + puerta" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "rodear"), build.choose_inner.bind("rodear"))
 			_add_card("t:puerta", "Puerta", "%d € · en una pared" % int(RestaurantSim.DOOR_PRICE), Icon.new("pared", "puerta"), build.choose_inner.bind("puerta"))
@@ -674,6 +674,8 @@ class Icon extends Control:
 	var tint := Color.WHITE
 	## Ilustración de la habitación; se carga al crear la tarjeta, no al dibujarla.
 	var art: Texture2D
+	## Etiqueta en la esquina (el tamaño de una habitación hecha), o "".
+	var badge := ""
 
 	func _init(k: String, i: String, c: Color = Color.WHITE) -> void:
 		kind = k
@@ -703,6 +705,7 @@ class Icon extends Control:
 			"habitacion":
 				if art != null:
 					_draw_cover(art)
+					_draw_badge()
 					return
 				draw_rect(Rect2(Vector2.ZERO, size), Color("e9dfcb"))
 				draw_rect(Rect2(c - Vector2(70, 40), Vector2(140, 80)), Color(tint, 0.55))
@@ -753,6 +756,22 @@ class Icon extends Control:
 				draw_line(c + Vector2(-34, 24), c + Vector2(34, -24), Color("e57373"), 5.0)
 			"adorno":
 				_draw_ornament(c)
+
+	## Pastilla oscura arriba a la izquierda con el tamaño: distingue las habitaciones hechas.
+	func _draw_badge() -> void:
+		if badge == "":
+			return
+		var font := UiStyle.font(800)
+		var w := font.get_string_size(badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 20.0
+		var box := Rect2(Vector2(8, 8), Vector2(w, 30))
+		draw_style_box(_pill(), box)
+		draw_string(font, box.position + Vector2(10, 22), badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
+
+	static func _pill() -> StyleBoxFlat:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(UiStyle.NAVY, 0.85)
+		sb.set_corner_radius_all(15)
+		return sb
 
 	## Ilustración de la habitación (ui/art/habitaciones/<id>.svg), o null si no la tiene:
 	## entonces se dibuja el recuadro de color con el nombre.

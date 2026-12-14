@@ -84,6 +84,8 @@ var room_type := ""
 ## Tamaño fijo de la habitación (lado en casillas; 0 = libre, se dibuja a mano). Se recuerda
 ## al cambiar de habitación.
 var room_size := 0
+const FREE_ROOM_DONE := "Habitación hecha. Para qué sirve lo deciden sus muebles (en Decorar): un inodoro la hace baños; un fogón, cocina; una estantería, despensa."
+
 ## Habitación hecha que se está poniendo (RoomPresets), o "" si se dibuja a mano.
 var preset_id := ""
 ## ¿Va girada la habitación hecha? (ancho y fondo cambiados)
@@ -243,6 +245,9 @@ func set_room_size(n: int) -> void:
 
 
 func _room_hint() -> String:
+	if room_type == RoomStamp.FREE:
+		var how := "toca el suelo para ponerla; arrástrala para moverla" if room_size > 0 else "arrastra por el suelo para dibujarla (o toca dos esquinas)"
+		return "Habitación: %s. Salen paredes, puerta y suelo; para qué sirve lo deciden sus muebles." % how
 	var def: Dictionary = sim.layout.room_types.get(room_type, {})
 	if room_size > 0:
 		return "%s %d×%d: toca el suelo para ponerla; arrástrala para moverla." % [def.get("nombre", ""), room_size, room_size]
@@ -478,7 +483,7 @@ func accept_plan() -> void:
 	elif inner_tool == "sala":
 		var snap2 := _checkpoint()
 		var result2 := LotBuilder.build_room(sim, RestaurantLayout.rect_between(drag_from, drag_to))
-		message = "Habitación hecha. Para qué sirve lo deciden sus muebles: un inodoro la hace baños; un fogón, cocina." if result2 == "" else result2
+		message = FREE_ROOM_DONE if result2 == "" else result2
 		if result2 == "":
 			_commit(snap2)
 	else:
@@ -534,6 +539,8 @@ func _update_preview() -> void:
 	_preview_door = RoomFinishes.NONE
 	if mode == Mode.HABITACION and preset_id != "":
 		_preview_preset()
+	elif mode == Mode.HABITACION and room_type == RoomStamp.FREE:
+		_preview_free_room(RestaurantLayout.rect_between(drag_from, drag_to))
 	elif mode == Mode.HABITACION:
 		var rect := RestaurantLayout.rect_between(drag_from, drag_to)
 		for x in range(rect.position.x, rect.end.x):
@@ -555,16 +562,7 @@ func _update_preview() -> void:
 	elif inner_tool == "edificio":
 		_plan_building()
 	elif inner_tool == "sala":
-		var rect := RestaurantLayout.rect_between(drag_from, drag_to)
-		var plan := LotBuilder.room_plan(sim, rect)
-		for x in range(rect.position.x, rect.end.x):
-			for y in range(rect.position.y, rect.end.y):
-				_preview_cells.append(Vector2i(x, y))
-		_preview_edges.assign(plan["bordes"])
-		_preview_door = plan["puerta"]
-		_preview_ok = plan["problema"] == ""
-		var head := "Habitación %d×%d" % [rect.size.x, rect.size.y]
-		message = "%s · %d €" % [head, int(plan["coste"])] if _preview_ok else "%s: %s" % [head, plan["problema"]]
+		_preview_free_room(RestaurantLayout.rect_between(drag_from, drag_to))
 	else:
 		var line := EdgeGrid.line_edges(drag_from, drag_to)
 		_preview_edges.assign(line)
@@ -574,6 +572,19 @@ func _update_preview() -> void:
 			problem = "No hay dinero suficiente"
 		_preview_ok = problem == ""
 		message = "Pared de %d tramo%s · %d €" % [line.size(), "" if line.size() == 1 else "s", int(cost)] if problem == "" else "Pared: " + problem
+
+
+## Plano de una habitación libre (LotBuilder.room_plan): paredes, puerta, solera y precio.
+func _preview_free_room(rect: Rect2i) -> void:
+	var plan := LotBuilder.room_plan(sim, rect)
+	for x in range(rect.position.x, rect.end.x):
+		for y in range(rect.position.y, rect.end.y):
+			_preview_cells.append(Vector2i(x, y))
+	_preview_edges.assign(plan["bordes"])
+	_preview_door = plan["puerta"]
+	_preview_ok = plan["problema"] == ""
+	var head := "Habitación %d×%d" % [rect.size.x, rect.size.y]
+	message = "%s · %d €" % [head, int(plan["coste"])] if _preview_ok else "%s: %s" % [head, plan["problema"]]
 
 
 ## Plano de la habitación hecha: se monta de prueba (RoomPresets.plan) para dar su precio.
@@ -595,6 +606,15 @@ func _preview_preset() -> void:
 
 func _make_room(a: Vector2i, b: Vector2i) -> void:
 	var snap := _checkpoint()
+	if room_type == RoomStamp.FREE:
+		var made := LotBuilder.build_room(sim, RestaurantLayout.rect_between(a, b))
+		if made == "":
+			_commit(snap)
+			message = FREE_ROOM_DONE
+		else:
+			message = made
+		room_corner = Vector2i(-999, -999)
+		return
 	if preset_id != "":
 		var preset := RoomPresets.find(preset_id)
 		var cost: float = RoomPresets.plan(sim, preset_id, a, preset_turned)["coste"]

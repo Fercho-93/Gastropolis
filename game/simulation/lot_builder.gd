@@ -93,6 +93,11 @@ static func mark_room(layout: RestaurantLayout, rect: Rect2i) -> int:
 	for r in layout.rooms:
 		if r["rect"].intersects(rect):
 			return -1
+	# Sobre la cocina de fábrica o los puestos del personal solo quedan las paredes.
+	for x in range(rect.position.x, rect.end.x):
+		for y in range(rect.position.y, rect.end.y):
+			if not layout.buildable.has(Vector2i(x, y)):
+				return -1
 	return layout.add_room(RoomUsage.DEFAULT, rect, true)
 
 

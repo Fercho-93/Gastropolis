@@ -15,8 +15,8 @@ const MENU_SCENE := "res://scenes/start/main_menu.tscn"
 const NEW_GAME_SCENE := "res://scenes/start/start_screen.tscn"
 ## Tiempo real mínimo entre dos guardados seguidos por cambios (obras, compras...).
 const SAVE_COOLDOWN := 2.0
-const BUILT_LOCAL_MESSAGE := "El edificio ya está en pie. Elige una habitación y arrástrala por el suelo: salen su suelo y sus paredes. Suelos, pintura, ventanas y muebles, en Decorar."
-const EMPTY_LOCAL_MESSAGE := "Has comprado un solar. Levanta el edificio: «Edificio entero» de una vez o «Habitación» a habitación. Luego, cocina, despensa y muebles."
+const BUILT_LOCAL_MESSAGE := "El edificio ya está en pie. Pon habitaciones ya hechas (cocina, despensa, baños...) o dibuja una vacía: sus muebles deciden qué es. Suelos, pintura y muebles, en Decorar."
+const EMPTY_LOCAL_MESSAGE := "Has comprado un solar. Levanta el edificio: «Edificio entero» de una vez o «Habitación» a habitación. Luego, en Habitaciones, cocina y despensa ya hechas."
 
 var clock := SimClock.new(1, 11, 30)
 var sim: RestaurantSim:

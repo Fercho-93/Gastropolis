@@ -746,6 +746,9 @@ func _build_rooms() -> void:
 		var label := Label3D.new()
 		var missing := layout.room_missing(room)
 		var text: String = def.get("nombre", "").to_upper()
+		if room.get("libre", false) and room["tipo"] == RoomUsage.DEFAULT:
+			# Habitación libre sin equipo: aún no es nada (sus muebles lo decidirán).
+			text = "SALA"
 		var warn := not missing.is_empty()
 		if warn:
 			text += "\nfalta: " + ", ".join(missing).to_lower()

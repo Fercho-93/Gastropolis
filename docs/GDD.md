@@ -712,8 +712,14 @@ Hito 1 en curso:
     barra 4×3. Se toca el suelo, se arrastran para moverlas, «Girar» las gira y el tic las
     pone de una vez con paredes y puerta (si su uso las lleva), suelo y equipo básico. El
     precio del plano es el de verdad: se monta de prueba. Quedan como habitaciones libres.
-  - Las habitaciones de tipo fijo de antes siguen igual (y las partidas cargan igual: la
-    marca `libre` es nueva y opcional).
+  - **Pestaña Habitaciones, como el catálogo de los Sims:** primero «Habitación» (vacía; se
+    dibuja a mano o por tamaños 2×2…6×6 y su uso lo deciden los muebles), luego las hechas
+    (con su tamaño en una etiqueta) y «Derribar». Ya no se eligen tipos de habitación: una
+    cosa menos que aprender. Una habitación libre sin equipo se rotula «SALA». También se
+    dibujan en el restaurante montado. La misma herramienta está en Muros, junto a «Edificio
+    entero».
+  - Las habitaciones de tipo fijo de partidas anteriores siguen funcionando igual (la marca
+    `libre` es nueva y opcional).
 - ✅ **Local en bruto** (debajo del solar): solera de hormigón (ambiente −6, limpieza −6),
   paredes de bloque sin enlucir (ambiente −3) y ni una ventana. Ambiente de partida 25 en vez de 50.
   El jugador elige suelos, pintura y ventanas en Decorar (la solera y el bloque no salen en
