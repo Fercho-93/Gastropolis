@@ -20,6 +20,8 @@ var barrios: Dictionary = {}
 ## Tipos de vecino (estudiante, ejecutivo...) y rasgos de carácter.
 var perfiles: Dictionary = {}
 var rasgos: Dictionary = {}
+## Vida del barrio: vínculos entre vecinos, boca a boca y gente de la calle.
+var vida_barrio: Dictionary = {}
 ## Colecciones (estilos) de muebles: paleta y a qué perfiles gustan.
 var colecciones: Dictionary = {}
 ## Catálogo de muebles y decoración del modo construcción.
@@ -45,6 +47,7 @@ func load_all() -> void:
 	barrios = _by_id(_load_json("barrios.json"))
 	perfiles = _by_id(_load_json("perfiles.json"))
 	rasgos = _by_id(_load_json("rasgos.json"))
+	vida_barrio = _load_json("vida_barrio.json")
 	muebles = _by_id(_load_json("muebles.json"))
 	locales = _by_id(_load_json("locales.json"))
 	suelos = _by_id(_load_json("suelos.json"))
@@ -67,6 +70,7 @@ func sim_data(barrio_id: String = "", local_id: String = "") -> Dictionary:
 		data["barrio"] = barrios[barrio_id]
 		data["perfiles"] = perfiles
 		data["rasgos"] = rasgos
+		data["vida_barrio"] = vida_barrio
 	if locales.has(local_id):
 		var local: Dictionary = locales[local_id]
 		var price := local_price(local_id, barrio_id)
@@ -146,6 +150,15 @@ func validate() -> Array[String]:
 		for recipe_id in perfiles[profile_id]["gustos"]:
 			if not recipes.has(recipe_id):
 				errors.append("Perfil '%s' le gusta una receta desconocida '%s'" % [profile_id, recipe_id])
+		var routine: Dictionary = perfiles[profile_id].get("rutina", {})
+		for meal in ["comida", "cena"]:
+			if routine.has(meal) and (routine[meal] as Array).size() != 7:
+				errors.append("Perfil '%s': la rutina de '%s' debe tener 7 días" % [profile_id, meal])
+		if routine.has("meses") and (routine["meses"] as Array).size() != 12:
+			errors.append("Perfil '%s': los meses de la rutina deben ser 12" % profile_id)
+	for profile_id in vida_barrio.get("vinculos", {}).get("afines", {}):
+		if not perfiles.has(profile_id):
+			errors.append("vida_barrio.json: perfil desconocido '%s' en 'afines'" % profile_id)
 	for local_id in locales:
 		var size: Array = locales[local_id]["comedor"]
 		if size.size() != 2 or int(size[1]) < LocalFactory.MIN_HEIGHT:

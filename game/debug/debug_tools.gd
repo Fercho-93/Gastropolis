@@ -136,6 +136,12 @@ func _build_panel() -> void:
 	_add(row, "Cumpleaños", func(): DebugActions.spawn_group(Game.sim, 4, "cumple"), "Llega un cumpleaños")
 	_add(row, "Inspección", func(): DebugActions.inspect_now(Game.sim), "Ha pasado un inspector")
 
+	row = _section(body, "Barrio vivo")
+	_add(row, "Grupo con vínculo", func(): _say(_tie_group_text()), "")
+	_add(row, "Entra uno de la calle", func(): _say(DebugActions.walk_in_now(Game.sim)), "")
+	_add(row, "Forzar boca a boca", func(): _say(DebugActions.word_of_mouth_now(Game.sim)), "")
+	_add(row, "Ver vínculos", func(): _say(DebugActions.ties_summary(Game.sim)), "")
+
 	row = _section(body, "Partidas guardadas")
 	_add(row, "Autoguardar ahora", func(): Game.save_game(), "Autoguardado hecho")
 	_add(row, "Guardado manual", func(): Game.save_manual(), "Guardado manual hecho")
@@ -149,6 +155,8 @@ func _build_panel() -> void:
 	_add(row, "Hora punta: comida", func(): _scenario("comida"), "", false)
 	_add(row, "Hora punta: cena", func(): _scenario("cena"), "", false)
 	_add(row, "Al borde de la quiebra", func(): _scenario("quiebra"), "", false)
+	_add(row, "Oficinistas un martes", func(): _scenario("oficinistas"), "", false)
+	_add(row, "Domingo de familias", func(): _scenario("familias"), "", false)
 
 
 func _section(parent: Control, title: String) -> HFlowContainer:
@@ -159,6 +167,24 @@ func _section(parent: Control, title: String) -> HFlowContainer:
 	flow.add_theme_constant_override("v_separation", 8)
 	parent.add_child(flow)
 	return flow
+
+
+## Para los botones que cuentan algo que solo se sabe al pulsarlos (con done = "").
+func _say(text: String) -> void:
+	# _add escribe después su texto (vacío): este se pone al final del fotograma.
+	_status.set_deferred("text", text)
+
+
+func _tie_group_text() -> String:
+	var g := DebugActions.spawn_tie_group(Game.sim)
+	if g == null:
+		return "Ahora no sale nadie del barrio"
+	var who := g.person(0).nombre if g.person(0) != null else "Un grupo"
+	if g.tie_id < 0:
+		return "Llega %s con gente sin vínculo" % who
+	var tipo: String = Game.sim.population.ties.get_tie(g.tie_id)["tipo"]
+	var kid := " y su hijo/a %s" % g.child_name if g.child_name != "" else ""
+	return "Llega %s (%s)%s" % [who, SocialTies.TYPE_NAMES.get(tipo, tipo).to_lower(), kid]
 
 
 ## Un botón del menú. done: lo que se cuenta al pulsarlo.
