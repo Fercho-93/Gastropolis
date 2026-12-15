@@ -1,11 +1,18 @@
 class_name Facade
 extends RefCounted
-## La fachada del local: el toldo, el cartel y dónde está la puerta de la calle.
-## Un local comprado viene en bruto, como un solar de los Sims: sin toldo ni cartel, y la
-## puerta se puede llevar a cualquier punto de la fachada. Toldo y cartel hacen que se fije
-## más la gente que pasa (visibilidad); sin ellos, el local pasa más desapercibido.
+## La fachada del local, por partes: toldo, rótulo (la parte "cartel"), banderola, pizarra de
+## la acera, plantas y luces; y dónde está la puerta de la calle. Un local comprado viene en
+## bruto, como un solar de los Sims: sin nada, y la puerta se puede llevar a cualquier punto
+## de la fachada. Cada parte hace que se fije más la gente que pasa (visibilidad); sin nada,
+## el local pasa más desapercibido.
 
-const PARTS := ["toldo", "cartel"]
+const PARTS := ["toldo", "cartel", "banderola", "pizarra", "plantas", "luces"]
+## Nombre de cada parte para la interfaz: [nombre, texto de la tarjeta para quitarla].
+const PART_NAMES := {
+	"toldo": ["Toldo", "Quitar el toldo"], "cartel": ["Rótulo", "Quitar el rótulo"],
+	"banderola": ["Banderola", "Quitar la banderola"], "pizarra": ["Pizarra", "Quitar la pizarra"],
+	"plantas": ["Plantas", "Quitar las plantas"], "luces": ["Luces", "Quitar las luces"],
+}
 ## Lo de serie del restaurante de siempre (el que no se compra).
 const READY_MADE := { "toldo": "toldo_rayas", "cartel": "cartel_madera" }
 
@@ -16,7 +23,7 @@ var bare := 1.0
 ## Lo que cuesta mover la puerta.
 var door_work := 0.0
 ## Lo que hay puesto: parte -> id ("" = nada).
-var parts := { "toldo": "", "cartel": "" }
+var parts := { "toldo": "", "cartel": "", "banderola": "", "pizarra": "", "plantas": "", "luces": "" }
 
 
 func _init(data: Dictionary = {}) -> void:

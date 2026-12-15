@@ -186,6 +186,9 @@ const DOOR_TOP := 1.32
 ## tapan la vista se bajan: las de dentro y la del local que queda delante) o "bajadas".
 const WALL_MODES := ["subidas", "cortadas", "bajadas"]
 static var wall_mode := "cortadas"
+## Mientras se elige lo de la fachada, la fachada no se baja aunque quede delante (si no,
+## desde la calle no se vería lo que se pone). Lo activa el panel de construir.
+static var show_facade := false
 
 
 func _build_walls() -> void:
@@ -215,48 +218,9 @@ func _build_walls() -> void:
 	_build_facade()
 
 
-## Toldo sobre la puerta y cartel sobre la pared del fondo, si el jugador los ha puesto (un
-## local comprado viene sin nada). Ver Facade.
+## Lo que el jugador ha puesto en la fachada (toldo, rótulo, banderola...): ver FacadeView.
 func _build_facade() -> void:
-	var layout := sim.layout
-	var awning: Dictionary = sim.facade.item("toldo")
-	var rows := layout.door_rows
-	if not awning.is_empty() and not rows.is_empty():
-		var first: int = rows.min()
-		var span := float(int(rows.max()) - first + 2)
-		var center: float = first + (int(rows.max()) - first) / 2.0
-		var a := Color(awning.get("color", "e5675f"))
-		var b := Color(awning.get("color2", awning.get("color", "fbf6ee")))
-		for k in 6:
-			var stripe := _box(Vector3(0.9, 0.04, span / 6.0), Vector3(-1.1, 1.55, center - span / 2.0 + span / 12.0 + k * span / 6.0),
-					a if k % 2 == 0 else b)
-			stripe.rotation.z = 0.35
-		_box(Vector3(0.06, 0.16, span), Vector3(-1.52, 1.34, center), a)
-	var board_def: Dictionary = sim.facade.item("cartel")
-	if board_def.is_empty():
-		return
-	var w := layout.size.x
-	var at := Vector3(w * 0.55, H + 0.3, -0.62)
-	var board := _box(Vector3(2.9, 0.42, 0.08), at, Color(board_def.get("color", "5e3a1c")), _side_full["N"])
-	board.name = "Cartel"
-	var sign_label := Label3D.new()
-	sign_label.text = "MI RESTAURANTE"
-	sign_label.font_size = 96
-	sign_label.outline_size = 0
-	sign_label.pixel_size = 0.0036
-	sign_label.modulate = Color(board_def.get("texto", "f3e6d3"))
-	sign_label.position = at + Vector3(0, 0, 0.05)
-	_side_full["N"].add_child(sign_label)
-	if board_def.get("luz", false):
-		# Letras que se encienden: brillan solas y dan luz a su alrededor (más de noche).
-		sign_label.shaded = false
-		sign_label.modulate = sign_label.modulate * 1.4
-		var light := OmniLight3D.new()
-		light.light_color = Color(board_def.get("texto", "ffd59a"))
-		light.omni_range = 3.0
-		light.position = at + Vector3(0, 0, 0.6)
-		_side_full["N"].add_child(light)
-		_lights.append([light, 0.8])
+	FacadeView.new(self).build()
 
 
 func _segment(e: Vector2i, seg: Dictionary) -> void:
@@ -767,7 +731,7 @@ func _process(_delta: float) -> void:
 	var back := camera.global_transform.basis.z
 	var hide := {
 		"N": wall_mode == "bajadas" or (wall_mode == "cortadas" and back.z < -0.2),
-		"O": wall_mode == "bajadas" or (wall_mode == "cortadas" and back.x < -0.2),
+		"O": wall_mode == "bajadas" or (wall_mode == "cortadas" and back.x < -0.2 and not show_facade),
 		"E": wall_mode == "bajadas" or (wall_mode == "cortadas" and back.x > 0.2),
 		"S": wall_mode == "bajadas" or (wall_mode == "cortadas" and back.z > 0.2),
 		"I": wall_mode != "subidas",

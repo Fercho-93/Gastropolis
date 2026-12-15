@@ -560,7 +560,7 @@ func _build_surroundings() -> void:
 				_box(Vector3(0.42, 0.5, 0.04), Vector3(x + 0.6 + col * 0.95, row * 1.0 - 0.1, -3.48), Color("9fc3e0"), _backdrop)
 		x += bw
 		i2 += 1
-	# El toldo y el cartel los pone el jugador: los dibuja RoomFinishes (ver Facade).
+	# Lo de la fachada lo pone el jugador: lo dibuja FacadeView (ver Facade).
 
 
 func _tree(at: Vector3, size: float) -> void:

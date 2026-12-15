@@ -742,12 +742,27 @@ Hito 1 en curso:
   el catálogo: son como viene el local), y las habitaciones ponen su propio suelo. Al
   derribar una habitación vuelve la solera. El restaurante montado del menú de pruebas sigue
   acabado como siempre.
-- ✅ **Fachada a elegir** (Construir → Fachada, `simulation/facade.gd`, `data/fachada.json`):
-  el local comprado tampoco trae toldo ni cartel. Hay 4 toldos y 3 carteles (madera, lacado
-  blanco y luminoso, que se enciende de noche); cada uno suma visibilidad, es decir, cuánto se
-  fija la gente que pasa (sin nada, 0,85; con toldo y cartel normales, 1,0; con el luminoso,
-  hasta 1,07). Quitarlos devuelve la mitad. El restaurante montado trae los de siempre, y las
-  partidas guardadas antes de esto los conservan.
+- ✅ **Fachada a elegir** (Construir → Fachada, `simulation/facade.gd`, `data/fachada.json`,
+  dibujada en `scenes/world3d/facade_view.gd`): el local comprado no trae nada. Seis partes,
+  cada una con varios modelos con su forma y su dibujo en la tarjeta:
+  - **Toldo** (7): de brazos a rayas o liso con faldón de ondas, capota de bistró, toldo
+    corrido de lona a lo largo de la fachada y marquesina de cristal con tirantes.
+  - **Rótulo** (6), encima de la puerta y coronando la fachada (se lee desde la calle y desde
+    dentro): madera, lacado blanco, caja luminosa, letras corpóreas doradas con luz, neón y
+    azulejo con cenefa azul.
+  - **Banderola** (3), perpendicular a la fachada junto a la puerta: disco de forja con plato
+    y cubiertos, caja luminosa «COMIDAS» y chapa «CAFÉ».
+  - **Pizarra** (3): caballete en la acera «Menú del día», atril con la carta y pizarra
+    colgada.
+  - **Plantas** (3), a los lados de la puerta: geranios, jardineras de boj y olivos.
+  - **Luces** (3): faroles de forja, guirnalda de bombillas y focos sobre el rótulo; se
+    encienden de noche.
+  Lo de la acera va del lado contrario a la cola. Cada elemento suma **visibilidad** (cuánto se
+  fija la gente que pasa): sin nada, 0,85; con toldo y rótulo normales, 1,0; con todo de lo
+  mejor, hasta 1,21. Quitar algo devuelve la mitad. Mientras está abierta la pestaña Fachada,
+  la fachada no se baja aunque la cámara mire desde la calle. El restaurante montado trae el
+  toldo a rayas y el rótulo de madera (ya sobre la entrada, no en la pared del fondo), y las
+  partidas guardadas antes de esto conservan lo que tenían.
 - ✅ **Puerta de la calle donde quieras**, como en los Sims: en Construir → Fachada → «Puerta
   de la calle» se toca un punto de la fachada y se ve dónde quedan la puerta, la recepción y
   la cola de fuera (que sale por la acera). La obra cuesta 900 €, se hace con el local vacío

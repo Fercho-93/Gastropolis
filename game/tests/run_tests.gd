@@ -2821,6 +2821,24 @@ func test_facade() -> void:
 	check(SaveGame.restore(sim_data, state).facade.parts["cartel"] != "", "las partidas antiguas conservan el toldo y el cartel que traían")
 	var before := bought.finances.money
 	check(bought.set_facade("cartel", "") == "" and bought.finances.money > before, "quitar el cartel devuelve dinero")
+	# Más partes y más variedad: cada una con varios modelos que suman visibilidad.
+	for part in Facade.PARTS:
+		check(bought.facade.options(part).size() >= 3, "la fachada tiene varios modelos de %s" % part)
+		for def in bought.facade.options(part):
+			check(def.has("forma") and float(def["visibilidad"]) > 0.0, "%s tiene forma y suma visibilidad" % def["id"])
+	check(Facade.PART_NAMES.size() == Facade.PARTS.size(), "cada parte tiene su nombre")
+	var seen := bought.street_visibility()
+	for pair in [["banderola", "banderola_forja"], ["pizarra", "pizarra_caballete"], ["plantas", "olivos"], ["luces", "guirnalda"]]:
+		check(bought.set_facade(pair[0], pair[1]) == "", "se pone %s" % pair[1])
+	check(bought.street_visibility() > seen, "y el local se ve más")
+	check(bought.set_facade("plantas", "banderola_forja") != "", "una banderola no va en las plantas")
+	var full := SaveGame.restore(sim_data, SaveGame.serialize(bought, 11 * 60))
+	check(full.facade.parts == bought.facade.parts, "todo lo de la fachada se guarda")
+	var old_state := SaveGame.serialize(bought, 11 * 60)
+	old_state["fachada"] = { "toldo": "toldo_verde", "cartel": "cartel_madera" }
+	var old_loaded := SaveGame.restore(sim_data, old_state)
+	check(old_loaded.facade.parts["toldo"] == "toldo_verde" and old_loaded.facade.parts["banderola"] == "", "una partida de antes carga sin las partes nuevas")
+	check(is_equal_approx(ready_made.facade.visibility_factor(), 1.0), "el restaurante de siempre sigue igual de visible")
 
 
 ## La puerta de la calle se puede llevar a otro punto de la fachada (como en los Sims): la

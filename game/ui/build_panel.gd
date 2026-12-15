@@ -290,7 +290,12 @@ func _round(icon_name: String, bg: Color, fg: Color, action: Callable, size: flo
 
 
 ## Pone los botones flotantes y las flechas de las paredes en su sitio de la pantalla.
+func _exit_tree() -> void:
+	RoomFinishes.show_facade = false
+
+
 func _process(delta: float) -> void:
+	RoomFinishes.show_facade = build != null and build.active and is_visible_in_tree() and _tab == "fachada"
 	if build == null or not build.active:
 		return
 	# Mientras se arrastra un mueble o se dibuja, el catálogo se vuelve casi transparente
@@ -522,10 +527,12 @@ func _show_tab(tab: String) -> void:
 				_add_card("fa:puerta", "Puerta de la calle", "Muévela · %d €" % int(build.sim.door_cost()), Icon.new("pared", "puerta"), build.choose_door)
 			for part in Facade.PARTS:
 				for def in facade.options(part):
-					var swatch := _color_swatch(Color(def["color"]))
+					var icon := Icon.new("fachada", part)
+					icon.data = def
 					_add_card("fa:%s:%s" % [part, def["id"]], def["nombre"], "%d € · visibilidad +%d %%" % [int(def["precio"]), roundi(float(def["visibilidad"]) * 100.0)],
-							swatch, build.set_facade.bind(part, def["id"]))
-				_add_card("fa:%s:" % part, "Quitar el " + part, "Recuperas la mitad", Icon.new("quitar", ""), build.set_facade.bind(part, ""))
+							icon, build.set_facade.bind(part, def["id"]))
+				if facade.parts.get(part, "") != "":
+					_add_card("fa:%s:" % part, Facade.PART_NAMES[part][1], "Recuperas la mitad", Icon.new("quitar", ""), build.set_facade.bind(part, ""))
 		"ampliar":
 			_cards.add_child(_license_card())
 		"cuadros", "luces", "decoracion", "plantas", "servicio", "mesas":
@@ -776,6 +783,8 @@ class Icon extends Control:
 	var badge := ""
 	## Datos del modelo de puerta que se dibuja (kind "puerta").
 	var door := {}
+	## Datos del elemento de fachada que se dibuja (kind "fachada").
+	var data := {}
 
 	func _init(k: String, i: String, c: Color = Color.WHITE) -> void:
 		kind = k
@@ -858,6 +867,136 @@ class Icon extends Control:
 				_draw_ornament(c)
 			"puerta":
 				_draw_door(c)
+			"fachada":
+				_draw_facade(c)
+
+	## Un trozo de fachada con su puerta y el elemento puesto, visto de frente.
+	func _draw_facade(c: Vector2) -> void:
+		var c1 := Color(data.get("color", "8a5a35"))
+		var c2 := Color(data.get("color2", data.get("color", "6d4428")))
+		var ink := Color(data.get("texto", "f3e6d3"))
+		var form: String = data.get("forma", "")
+		draw_rect(Rect2(Vector2.ZERO, size), Color("dfe9f0"))
+		var ground := size.y - 12.0
+		draw_rect(Rect2(Vector2(0, ground), Vector2(size.x, 12)), Color("cfd3d1"))
+		var wall := Rect2(Vector2(c.x - 70, 30), Vector2(140, ground - 30))
+		draw_rect(wall, Color("efe4d2"))
+		var door := Rect2(Vector2(c.x - 16, ground - 52), Vector2(32, 52))
+		draw_rect(door, Color("a9c4d6"))
+		draw_rect(door, Color("3b4048"), false, 3.0)
+		var font := UiStyle.font(800)
+		match id:
+			"toldo":
+				match form:
+					"capota":
+						draw_circle(Vector2(c.x, door.position.y - 2), 30.0, c1)
+						draw_rect(Rect2(Vector2(c.x - 34, door.position.y - 2), Vector2(68, 12)), Color("efe4d2"))
+						draw_rect(Rect2(Vector2(c.x - 31, door.position.y - 4), Vector2(62, 4)), Color("c9a15a"))
+					"marquesina":
+						draw_rect(Rect2(Vector2(c.x - 38, door.position.y - 10), Vector2(76, 6)), Color(c2, 0.8))
+						draw_rect(Rect2(Vector2(c.x - 38, door.position.y - 10), Vector2(76, 6)), c1, false, 2.0)
+						draw_line(Vector2(c.x - 30, wall.position.y + 4), Vector2(c.x - 36, door.position.y - 8), c1, 2.0)
+						draw_line(Vector2(c.x + 30, wall.position.y + 4), Vector2(c.x + 36, door.position.y - 8), c1, 2.0)
+					_:
+						var half := 62.0 if form == "corrido" else 34.0
+						var top := door.position.y - 22
+						var n := 1 if form == "corrido" else 7
+						var w := half * 2.0 / n
+						for k in n:
+							var x := c.x - half + k * w
+							var col := c1 if k % 2 == 0 or c1 == c2 else c2
+							draw_colored_polygon(PackedVector2Array([Vector2(x + 4, top), Vector2(x + w + 4, top), Vector2(x + w, top + 18), Vector2(x, top + 18)]), col)
+						for k in int(half * 2.0 / 10.0):
+							var x := c.x - half + k * 10.0
+							draw_circle(Vector2(x + 5, top + 19), 5.0, c1 if c1 == c2 or k % 2 == 0 else c2)
+			"cartel":
+				var board := Rect2(Vector2(c.x - 60, 10), Vector2(120, 28))
+				match form:
+					"letras":
+						draw_line(Vector2(c.x - 54, 36), Vector2(c.x + 54, 36), Color("8d7a55"), 2.0)
+					"azulejo":
+						draw_rect(board.grow(3), Color("2a4f9b"))
+						draw_rect(board, c1)
+					_:
+						draw_rect(board.grow(2), c1.darkened(0.35))
+						draw_rect(board, c1)
+				var text := "MI RESTAURANTE"
+				var fs := 13
+				while fs > 8 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > board.size.x - 10.0:
+					fs -= 1
+				var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				if form == "neon" or data.get("luz", false):
+					draw_string(font, Vector2(c.x - tw / 2.0, 30), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(ink, 0.35))
+				draw_string(font, Vector2(c.x - tw / 2.0, 29), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+			"banderola":
+				var arm := Vector2(c.x + 30, 50)
+				draw_line(arm, arm + Vector2(44, 0), Color("2b2b2b"), 3.0)
+				var center := arm + Vector2(30, 22)
+				match form:
+					"disco":
+						draw_circle(center, 18.0, c1)
+						draw_circle(center, 9.0, Color("f7f4ec"))
+						draw_line(center + Vector2(-13, -8), center + Vector2(-13, 8), ink, 2.0)
+						draw_line(center + Vector2(13, -8), center + Vector2(13, 8), ink, 2.0)
+					_:
+						var r := Rect2(center - Vector2(22, 14), Vector2(44, 28))
+						draw_rect(r.grow(2), Color("8d959b") if form == "caja" else Color("fbf6ee"))
+						draw_rect(r, c1)
+						var t := "COMIDAS" if form == "caja" else "CAFÉ"
+						var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+						draw_string(font, center + Vector2(-w / 2.0, 4), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ink)
+			"pizarra":
+				var x := c.x + 34.0
+				match form:
+					"atril":
+						draw_line(Vector2(x + 12, ground), Vector2(x + 12, ground - 34), c1, 3.0)
+						draw_rect(Rect2(Vector2(x, ground - 46), Vector2(26, 16)), c2)
+						draw_rect(Rect2(Vector2(x, ground - 46), Vector2(26, 16)), c1, false, 2.0)
+					"mural":
+						draw_rect(Rect2(Vector2(x, ground - 52), Vector2(28, 32)), c2)
+						draw_rect(Rect2(Vector2(x + 3, ground - 49), Vector2(22, 26)), c1)
+						for k in 3:
+							draw_line(Vector2(x + 6, ground - 44 + k * 7), Vector2(x + 22, ground - 44 + k * 7), ink, 1.5)
+					_:
+						draw_colored_polygon(PackedVector2Array([Vector2(x, ground), Vector2(x + 6, ground - 38), Vector2(x + 26, ground - 38), Vector2(x + 32, ground)]), c2)
+						draw_rect(Rect2(Vector2(x + 7, ground - 34), Vector2(18, 26)), c1)
+						for k in 3:
+							draw_line(Vector2(x + 9, ground - 29 + k * 7), Vector2(x + 23, ground - 29 + k * 7), ink, 1.5)
+			"plantas":
+				for side in [-1.0, 1.0]:
+					var x: float = c.x + side * 30.0
+					match form:
+						"boj":
+							draw_rect(Rect2(Vector2(x - 9, ground - 18), Vector2(18, 18)), c1)
+							draw_circle(Vector2(x, ground - 27), 11.0, c2)
+						"olivo":
+							draw_rect(Rect2(Vector2(x - 8, ground - 20), Vector2(16, 20)), c1)
+							draw_line(Vector2(x, ground - 20), Vector2(x, ground - 44), Color("6b5340"), 2.0)
+							for k in 4:
+								draw_circle(Vector2(x + cos(k * 1.6) * 8.0, ground - 50 + sin(k * 1.6) * 5.0), 7.0, c2.lerp(Color("a9b98f"), (k % 2) * 0.4))
+						_:
+							draw_colored_polygon(PackedVector2Array([Vector2(x - 8, ground - 16), Vector2(x + 8, ground - 16), Vector2(x + 6, ground), Vector2(x - 6, ground)]), c1)
+							draw_circle(Vector2(x, ground - 22), 8.0, Color("5d9e4f"))
+							for k in 3:
+								draw_circle(Vector2(x - 5 + k * 5, ground - 26 + (k % 2) * 4), 3.5, c2)
+			"luces":
+				match form:
+					"guirnalda":
+						for k in 13:
+							var x := wall.position.x + 6 + k * 10.5
+							var y := wall.position.y + 8 + 8.0 * sin(PI * fmod(k, 6.0) / 6.0)
+							draw_circle(Vector2(x, y), 3.5, ink)
+					"focos":
+						for side in [-1.0, 1.0]:
+							var base: Vector2 = Vector2(c.x + side * 34, wall.position.y + 4)
+							draw_line(base, base + Vector2(side * -10, -12), c1, 2.0)
+							draw_circle(base + Vector2(side * -10, -12), 4.0, c1)
+							draw_colored_polygon(PackedVector2Array([base + Vector2(side * -10, -10), base + Vector2(side * -40, 30), base + Vector2(side * -4, 30)]), Color(ink, 0.35))
+					_:
+						for side in [-1.0, 1.0]:
+							var at: Vector2 = Vector2(c.x + side * 28, door.position.y + 10)
+							draw_rect(Rect2(at - Vector2(6, 8), Vector2(12, 16)), c1)
+							draw_rect(Rect2(at - Vector2(4, 5), Vector2(8, 10)), ink)
 
 	## Una puerta vista de frente, en su pared, según su forma (ver DoorStyles).
 	func _draw_door(c: Vector2) -> void:
