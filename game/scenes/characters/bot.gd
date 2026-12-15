@@ -23,6 +23,10 @@ var eyes := Eyes.FELIZ
 var carrying := false
 var eating := false
 var waving := false
+## Lo que está haciendo ahora (gesto por encima de la pose): "" o el id de una actividad de
+## la IA ("beber", "movil", "charlar", "bostezar"...). Ver _animate_customer_activity y
+## _animate_staff_activity.
+var activity := ""
 ## Entidad de la simulación que representa (CustomerGroup, StaffMember o Manager).
 var entity = null
 ## En un grupo de clientes, qué miembro es.
@@ -249,6 +253,18 @@ func _animate() -> void:
 	_foot_r.position.z = (-0.12 if seated else FOOT_Z) - foot_swing
 	_hand_plate.visible = carrying
 	_table_plate.visible = seated and eating
+	if activity != "" and not _animate_customer_activity(activity, t):
+		_animate_staff_activity(activity, t)
+
+
+## Gestos de los clientes (beber, mirar el móvil, charlar...). Devuelve si conocía la actividad.
+func _animate_customer_activity(_kind: String, _t: float) -> bool:
+	return false
+
+
+## Gestos del personal (bostezar, estirarse, doblar servilletas...). Devuelve si la conocía.
+func _animate_staff_activity(_kind: String, _t: float) -> bool:
+	return false
 
 
 func _update_eyes(delta: float) -> void:
