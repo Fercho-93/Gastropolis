@@ -668,9 +668,14 @@ Hito 1 en curso:
 - ✅ Cámara giratoria: girando los dos dedos (o con uno quieto y el otro alrededor; Q / E o el
   botón derecho en el ordenador) se gira la vista. Con dos dedos se mueve, se acerca y se gira
   a la vez, como en un mapa (`scenes/world3d/iso_camera.gd`): cada cosa se activa al pasar
-  su umbral (el giro, a los 12°, para que un pellizco no gire sin querer) y se calcula desde
-  donde empezó el gesto, así el suelo no se escapa de los dedos. Al soltar un arrastre,
-  la vista sigue deslizando y frena. Con tres dedos, al levantar uno, siguen los otros dos; al
+  su umbral (el giro, a los 10°, para que un pellizco no gire sin querer) y se calcula desde
+  donde empezó el gesto, así el suelo no se escapa de los dedos. El giro y el pellizco se miden
+  sobre el suelo, no sobre la pantalla (la vista inclinada achata el suelo en vertical), y los
+  grados del umbral se recuperan poco a poco: al rato lo tocado va justo bajo los dedos. Al
+  soltar un giro con fuerza sigue girando y frena; después se asienta con suavidad en el
+  múltiplo de 45° más cercano (Q / E giran 45° con la misma animación). Al soltar un arrastre,
+  la vista sigue deslizando y frena. Con las paredes cortadas, cada lado se baja y se sube con
+  dos umbrales distintos, así no parpadea al girar despacio. Con tres dedos, al levantar uno, siguen los otros dos; al
   coger un mueble, un segundo dedo lo suelta y pasa a mover la cámara con los dos. La pared que quedaría delante se recorta a un murete bajo y
   los edificios del fondo se esconden. Barra con caja registradora, vitrina con bollería,
   vasos, grifo de cerveza y plantas; tabiques que cierran cocina, almacén y despacho;

@@ -594,6 +594,82 @@ func _camera_two_finger_gestures(cam: IsoCamera) -> void:
 	cam.focus(Vector3(cam.bounds.end.x, 0, cam.bounds.end.y))
 	cam.rotate_around(Vector2(100, 100), 90.0)
 	check(cam.bounds.grow(0.001).has_point(Vector2(cam.target.x, cam.target.z)), "girar no saca la cámara de su zona")
+	_camera_turn_feel(cam)
+
+
+## El giro afinado: se mide en el suelo, sigue a los dedos, tiene inercia y se asienta a 45°.
+func _camera_turn_feel(cam: IsoCamera) -> void:
+	var settle := func() -> void:
+		for k in 200:
+			cam._process(0.02)
+	var on_step := func() -> bool:
+		return absf(fposmod(cam.yaw + 0.5, IsoCamera.TURN_STEP) - 0.5) < 0.1
+	# El ángulo del suelo deshace el achatado de la vista inclinada.
+	check(is_equal_approx(IsoCamera._ground_angle(Vector2(0, 1)), PI / 2.0), "ángulo en el suelo: hacia abajo son 90°")
+	check(IsoCamera._ground_angle(Vector2(1, 1)) > deg_to_rad(50.0), "ángulo en el suelo: la diagonal de pantalla va más al fondo")
+	cam.yaw = IsoCamera.YAW_DEG
+	cam.rotation_degrees = Vector3(IsoCamera.PITCH_DEG, cam.yaw, 0)
+	cam.size = 10.5
+	cam.focus(Vector3(5, 0, 5))
+	cam._settling = false
+	# Los dedos giran sobre el suelo (en pantalla, una elipse): tras el umbral, lo tocado
+	# vuelve a ir bajo el dedo, sin zoom y con el mismo ángulo que los dedos.
+	var sp := sin(deg_to_rad(-IsoCamera.PITCH_DEG))
+	for r: Vector2 in [Vector2(220, 0), Vector2(0, 200)]:
+		var ell := func(t: float) -> Vector2:
+			var g := Vector2(r.x, r.y / sp).rotated(t)
+			return Vector2(g.x, g.y * sp)
+		cam.focus(Vector3(5, 0, 5))
+		var c := Vector2(900, 500)
+		var yaw0 := cam.yaw
+		var size0 := cam.size
+		var grabbed := cam.screen_to_ground(c + r)
+		_touch(cam, 0, c - r, true)
+		_touch(cam, 1, c + r, true)
+		var step := 0.035
+		for k in range(1, 31):
+			_drag(cam, 0, c - ell.call((k - 1) * step), c - ell.call(k * step))
+			_drag(cam, 1, c + ell.call((k - 1) * step), c + ell.call(k * step))
+		var err := cam.unproject_position(grabbed).distance_to(c + ell.call(30 * step))
+		check(err < 5.0, "al girar, lo tocado sigue bajo el dedo (%.0f px)" % err)
+		var turned := absf(rad_to_deg(angle_difference(deg_to_rad(yaw0), deg_to_rad(cam.yaw))))
+		check(absf(turned - rad_to_deg(30 * step)) < 3.0, "se gira lo mismo que los dedos (%.0f°)" % turned)
+		check(is_equal_approx(cam.size, size0), "girar no hace zoom aunque en pantalla los dedos se acerquen")
+		# Al soltar despacio, se asienta en la vista de 45° más cercana.
+		cam._spin_samples.clear()
+		_touch(cam, 0, c, false)
+		_touch(cam, 1, c, false)
+		check(cam._settling, "al soltar el giro, se asienta")
+		settle.call()
+		check(on_step.call() and not cam._settling, "y queda en un múltiplo de 45° (%.1f°)" % cam.yaw)
+	# Soltar girando con fuerza: sigue girando, frena y se asienta hacia donde iba.
+	var before := cam.yaw
+	var now := Time.get_ticks_msec()
+	cam._spin_samples = [[now - 60, before], [now, before + 20.0]]
+	cam._release_spin()
+	check(cam._spin > 0.0, "soltar girando deprisa da inercia")
+	settle.call()
+	var spun := rad_to_deg(angle_difference(deg_to_rad(before), deg_to_rad(cam.yaw)))
+	check(spun >= 44.9 and on_step.call(), "la inercia sigue el giro y se asienta (%.0f°)" % spun)
+	cam._spin_samples = [[now - 300, before], [now - 240, before + 20.0]]
+	cam._release_spin()
+	check(cam._spin == 0.0, "si los dedos se pararon antes de soltar, no hay inercia")
+	settle.call()
+	# Q / E: giran 45° con animación, y dos pulsaciones seguidas suman.
+	before = cam.yaw
+	cam.turn_step(1)
+	check(is_equal_approx(cam.yaw, before), "Q no salta de golpe")
+	cam._process(0.02)
+	check(not is_equal_approx(cam.yaw, before), "Q empieza a girar")
+	cam.turn_step(1)
+	settle.call()
+	var stepped := rad_to_deg(angle_difference(deg_to_rad(before), deg_to_rad(cam.yaw)))
+	check(absf(stepped - 90.0) < 0.1, "dos Q seguidas giran 90° (%.1f°)" % stepped)
+	# Tocar la pantalla para el giro, y con un dedo apoyado no se asienta.
+	cam.turn_step(-1)
+	_touch(cam, 0, Vector2(500, 500), true)
+	check(not cam._settling and cam._spin == 0.0, "tocar la pantalla para el giro")
+	_touch(cam, 0, Vector2(500, 500), false)
 
 
 func test_manager_walks_and_uses_computer() -> void:

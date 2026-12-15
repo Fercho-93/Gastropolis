@@ -730,10 +730,10 @@ func _process(_delta: float) -> void:
 		return
 	var back := camera.global_transform.basis.z
 	var hide := {
-		"N": wall_mode == "bajadas" or (wall_mode == "cortadas" and back.z < -0.2),
-		"O": wall_mode == "bajadas" or (wall_mode == "cortadas" and back.x < -0.2 and not show_facade),
-		"E": wall_mode == "bajadas" or (wall_mode == "cortadas" and back.x > 0.2),
-		"S": wall_mode == "bajadas" or (wall_mode == "cortadas" and back.z > 0.2),
+		"N": wall_mode == "bajadas" or (wall_mode == "cortadas" and _facing("N", -back.z)),
+		"O": wall_mode == "bajadas" or (wall_mode == "cortadas" and _facing("O", -back.x) and not show_facade),
+		"E": wall_mode == "bajadas" or (wall_mode == "cortadas" and _facing("E", back.x)),
+		"S": wall_mode == "bajadas" or (wall_mode == "cortadas" and _facing("S", back.z)),
 		"I": wall_mode != "subidas",
 	}
 	for side in hide:
@@ -742,6 +742,16 @@ func _process(_delta: float) -> void:
 		_hidden_sides[side] = hide[side]
 		_side_full[side].visible = not hide[side]
 		_side_stub[side].visible = hide[side]
+
+
+## Con las paredes cortadas, ¿queda ese lado delante de la cámara? Con dos umbrales: al girar
+## despacio cerca del límite, la pared no se pone a subir y bajar sin parar.
+const CUT_HIDE := 0.25
+const CUT_SHOW := 0.12
+
+func _facing(side: String, toward: float) -> bool:
+	var was: bool = _hidden_sides.get(side, false) and wall_mode == "cortadas"
+	return toward > (CUT_SHOW if was else CUT_HIDE)
 
 
 ## ¿Está bajada la pared de ese grupo? ("N", "O" o "I")

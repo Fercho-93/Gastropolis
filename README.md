@@ -54,7 +54,9 @@ tocar una mesa sucia o una mancha para limpiarla; el ordenador del despacho para
 gestionar y la cafetera de la barra para recuperar energía. Cámara, como en un mapa: un dedo
 la arrastra (y al soltar sigue deslizando un poco); con dos dedos se mueve, se hace zoom
 (pellizcar) y se gira (girar los dos dedos, o uno quieto y el otro alrededor), todo a la vez si
-se quiere. En el ordenador: rueda para el zoom, botón derecho o Q / E para girar. Barra
+se quiere. Al soltar un giro, la vista se asienta sola en la vista recta o diagonal más
+cercana (si se suelta con fuerza, sigue girando un poco antes). En el ordenador: rueda para el
+zoom, botón derecho o Q / E para girar (Q / E giran 45° de una vez). Barra
 espaciadora para pausar.
 
 ![Servicio de comidas](docs/captura_3d_servicio.png)
