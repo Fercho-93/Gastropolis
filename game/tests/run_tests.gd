@@ -467,7 +467,133 @@ func test_camera_follows_fingers() -> void:
 	_touch(cam, 0, pivot, false)
 	check(absf(angle_difference(deg_to_rad(cam.yaw), deg_to_rad(yaw_before))) > 0.5, "un dedo quieto y otro girando giran la cámara")
 	check(cam.screen_to_ground(pivot).distance_to(pivot_ground) < 0.05, "se gira alrededor del dedo quieto")
+	_camera_two_finger_gestures(cam)
 	cam.free()
+
+
+## Gestos de dos dedos como en un mapa: girar con los dos, mover con los dos, pellizcar sin
+## girar, y que nada se quede bloqueado con tres dedos o al levantar uno.
+func _camera_two_finger_gestures(cam: IsoCamera) -> void:
+	cam.yaw = IsoCamera.YAW_DEG
+	cam.rotation_degrees = Vector3(IsoCamera.PITCH_DEG, cam.yaw, 0)
+	cam.size = 10.5
+	cam.focus(Vector3(5, 0, 5))
+	# Girar los dos dedos a la vez alrededor de su centro (el gesto natural).
+	var c := Vector2(900, 500)
+	var r := Vector2(220, 0)
+	var mid_ground := cam.screen_to_ground(c)
+	var yaw0 := cam.yaw
+	var grabbed := cam.screen_to_ground(c + r)
+	_touch(cam, 0, c - r, true)
+	_touch(cam, 1, c + r, true)
+	var step := 0.05
+	for k in range(1, 17):
+		_drag(cam, 0, c - r.rotated((k - 1) * step), c - r.rotated(k * step))
+		_drag(cam, 1, c + r.rotated((k - 1) * step), c + r.rotated(k * step))
+	var turned := absf(rad_to_deg(angle_difference(deg_to_rad(yaw0), deg_to_rad(cam.yaw))))
+	check(turned > 25.0, "girar los dos dedos gira la cámara (%.0f°)" % turned)
+	check(cam.screen_to_ground(c).distance_to(mid_ground) < 0.05, "se gira alrededor del centro de los dedos")
+	# Hacia donde van los dedos: lo que se tocó va con el dedo, no al revés.
+	var finger := c + r.rotated(16 * step)
+	var mirrored := c + r.rotated(-16 * step)
+	var seen := cam.unproject_position(grabbed)
+	check(seen.distance_to(finger) < seen.distance_to(mirrored), "el escenario gira hacia donde van los dedos")
+	_touch(cam, 0, c, false)
+	_touch(cam, 1, c, false)
+	# Un pellizco no gira (aunque los dedos no vayan perfectamente rectos).
+	var yaw1 := cam.yaw
+	var a := Vector2(700, 500)
+	var b := Vector2(1100, 500)
+	_touch(cam, 0, a, true)
+	_touch(cam, 1, b, true)
+	for k in 10:
+		var na := a + Vector2(14, 1)
+		var nb := b - Vector2(14, -1)
+		_drag(cam, 0, a, na)
+		_drag(cam, 1, b, nb)
+		a = na
+		b = nb
+	check(is_equal_approx(cam.yaw, yaw1), "pellizcar no gira")
+	_touch(cam, 0, a, false)
+	_touch(cam, 1, b, false)
+	# Mover los dos dedos juntos desplaza, con el suelo pegado a los dedos.
+	a = Vector2(700, 500)
+	b = Vector2(900, 500)
+	_touch(cam, 0, a, true)
+	_touch(cam, 1, b, true)
+	var under := cam.screen_to_ground(a)
+	var size0 := cam.size
+	for k in 10:
+		_drag(cam, 0, a, a + Vector2(0, 15))
+		_drag(cam, 1, b, b + Vector2(0, 15))
+		a += Vector2(0, 15)
+		b += Vector2(0, 15)
+	check(cam.screen_to_ground(a).distance_to(under) < 0.05 and is_equal_approx(cam.size, size0), "dos dedos juntos desplazan sin zoom")
+	_touch(cam, 0, a, false)
+	_touch(cam, 1, b, false)
+	# Con tres dedos, al levantar uno, los otros dos pellizcan.
+	_touch(cam, 0, Vector2(500, 500), true)
+	_touch(cam, 1, Vector2(800, 500), true)
+	_touch(cam, 2, Vector2(1100, 500), true)
+	_touch(cam, 0, Vector2(500, 500), false)
+	var p := Vector2(800, 500)
+	var q := Vector2(1100, 500)
+	size0 = cam.size
+	for k in 8:
+		_drag(cam, 1, p, p - Vector2(12, 0))
+		_drag(cam, 2, q, q + Vector2(12, 0))
+		p -= Vector2(12, 0)
+		q += Vector2(12, 0)
+	check(cam.size < size0, "tras levantar un dedo de tres, los otros dos hacen zoom")
+	_touch(cam, 1, p, false)
+	_touch(cam, 2, q, false)
+	check(cam._touches.is_empty() and cam._two.is_empty(), "sin dedos, no queda ningún gesto a medias")
+	# Un dedo que usaba otro (dibujar): al llegar el segundo, se parte de donde está de verdad.
+	var drawing := InputEventScreenTouch.new()
+	drawing.index = 0
+	drawing.position = Vector2(600, 500)
+	drawing.pressed = true
+	cam._input(drawing)
+	cam._unhandled_input(drawing)
+	var moved := InputEventScreenDrag.new()
+	moved.index = 0
+	moved.position = Vector2(700, 520)
+	moved.relative = Vector2(100, 20)
+	cam._input(moved)  # el arrastre lo usa el dibujo: a la cámara no le llega
+	var target_before := cam.target
+	_touch(cam, 1, Vector2(1000, 520), true)
+	check(cam._two["pa"] == Vector2(700, 520) and cam.target == target_before, "el pellizco parte de donde está de verdad el primer dedo")
+	_touch(cam, 0, Vector2(700, 520), false)
+	_touch(cam, 1, Vector2(1000, 520), false)
+	# Un dedo que llevaba un mueble pasa a la cámara al apoyar el segundo.
+	cam.adopt_touch(4, Vector2(600, 400))
+	_touch(cam, 5, Vector2(900, 400), true)
+	check(cam._two.get("a", -1) == 4 and cam._two.get("b", -1) == 5, "el dedo del mueble y el nuevo pellizcan juntos")
+	_touch(cam, 4, Vector2(600, 400), false)
+	_touch(cam, 5, Vector2(900, 400), false)
+	cam._seen.clear()
+	# Soltar el dedo en marcha: sigue deslizando y frena; tocar la pantalla lo para.
+	cam._samples = [[Time.get_ticks_msec() - 40, Vector3(5, 0, 5)], [Time.get_ticks_msec(), Vector3(5.4, 0, 5)]]
+	cam._release_glide()
+	check(cam._velocity.length() > 1.0, "al soltar en marcha, desliza")
+	var start := cam.target
+	cam._process(0.1)
+	check(cam.target.x > start.x, "y sigue en la misma dirección")
+	for k in 60:
+		cam._process(0.05)
+	check(cam._velocity == Vector3.ZERO, "y acaba parándose")
+	cam._samples = [[Time.get_ticks_msec() - 40, Vector3(5, 0, 5)], [Time.get_ticks_msec(), Vector3(5.4, 0, 5)]]
+	cam._release_glide()
+	_touch(cam, 0, Vector2(500, 500), true)
+	check(cam._velocity == Vector3.ZERO, "tocar la pantalla para el deslizamiento")
+	_touch(cam, 0, Vector2(500, 500), false)
+	cam._samples = [[Time.get_ticks_msec() - 300, Vector3(5, 0, 5)], [Time.get_ticks_msec() - 200, Vector3(5.4, 0, 5)]]
+	cam._release_glide()
+	check(cam._velocity == Vector3.ZERO, "si el dedo se paró antes de soltar, no desliza")
+	# El centro de la cámara nunca sale de su zona, tampoco al girar.
+	cam.focus(Vector3(cam.bounds.end.x, 0, cam.bounds.end.y))
+	cam.rotate_around(Vector2(100, 100), 90.0)
+	check(cam.bounds.grow(0.001).has_point(Vector2(cam.target.x, cam.target.z)), "girar no saca la cámara de su zona")
 
 
 func test_manager_walks_and_uses_computer() -> void:

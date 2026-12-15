@@ -51,8 +51,11 @@ venden mesas y decoración (verde = se puede, rojo = no, con el motivo).
 Controles: tocar el suelo para mover al gestor; tocar a una persona para ir a hablar
 con ella (el botón "Ficha" muestra sus necesidades, rasgos, gustos y recuerdos); tocarte a ti mismo para ponerte a atender mesas, limpiar o tomar un café;
 tocar una mesa sucia o una mancha para limpiarla; el ordenador del despacho para
-gestionar y la cafetera de la barra para recuperar energía; arrastrar para mover la cámara,
-pellizcar o rueda para el zoom; barra espaciadora para pausar.
+gestionar y la cafetera de la barra para recuperar energía. Cámara, como en un mapa: un dedo
+la arrastra (y al soltar sigue deslizando un poco); con dos dedos se mueve, se hace zoom
+(pellizcar) y se gira (girar los dos dedos, o uno quieto y el otro alrededor), todo a la vez si
+se quiere. En el ordenador: rueda para el zoom, botón derecho o Q / E para girar. Barra
+espaciadora para pausar.
 
 ![Servicio de comidas](docs/captura_3d_servicio.png)
 

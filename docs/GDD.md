@@ -539,8 +539,8 @@ también rellena el tema global al arrancar.
   verde). Al ampliar, flechas azules redondas en las paredes que se arrastran.
 - **Avisos**: píldoras blancas con una campana amarilla; tocarlas lleva la cámara al sitio.
 - **Cierre del día**: tarjeta blanca con las cifras del día, lo que salió mal y la caja.
-- Gestos: arrastrar para mover la cámara, pellizcar para zoom, tocar para
-  seleccionar.
+- Gestos: arrastrar para mover la cámara (con deslizamiento al soltar), dos dedos para
+  mover, pellizcar y girar a la vez, tocar para seleccionar.
 - Botones de al menos 48 dp; zonas seguras de *notch* respetadas.
 - El juego es apaisado (1920 × 1080); las maquetas de referencia son verticales, así que
   la disposición se adapta a horizontal.
@@ -665,8 +665,13 @@ Hito 1 en curso:
   paredes con rodapié, zócalo y moldura, barra de madera con encimera de mármol y luz
   cálida, fogones con ollas y campana, almacén con estanterías, y fuera césped, calzada,
   árboles, farolas, toldo a rayas y edificios del barrio al fondo.
-- ✅ Cámara giratoria: con un dedo quieto apoyado y otro dando vueltas a su alrededor (Q / E en
-  el ordenador) se gira la vista. La pared que quedaría delante se recorta a un murete bajo y
+- ✅ Cámara giratoria: girando los dos dedos (o con uno quieto y el otro alrededor; Q / E o el
+  botón derecho en el ordenador) se gira la vista. Con dos dedos se mueve, se acerca y se gira
+  a la vez, como en un mapa (`scenes/world3d/iso_camera.gd`): cada cosa se activa al pasar
+  su umbral (el giro, a los 12°, para que un pellizco no gire sin querer) y se calcula desde
+  donde empezó el gesto, así el suelo no se escapa de los dedos. Al soltar un arrastre,
+  la vista sigue deslizando y frena. Con tres dedos, al levantar uno, siguen los otros dos; al
+  coger un mueble, un segundo dedo lo suelta y pasa a mover la cámara con los dos. La pared que quedaría delante se recorta a un murete bajo y
   los edificios del fondo se esconden. Barra con caja registradora, vitrina con bollería,
   vasos, grifo de cerveza y plantas; tabiques que cierran cocina, almacén y despacho;
   azulejo y baldas con tarros en la pared de la cocina; y dos adornos nuevos de pared en
