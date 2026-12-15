@@ -20,6 +20,7 @@ extends CanvasLayer
 @onready var bottom_bar: Control = $BottomBar
 ## Modo construcción: botón de la barra de abajo y panel con el catálogo.
 var build_button: Button
+var wall_view: WallView
 var build_panel: BuildPanel
 @onready var speed_buttons := {
 	0: %PauseButton,
@@ -70,6 +71,16 @@ func _ready() -> void:
 	build_panel = BuildPanel.new()
 	build_panel.visible = false
 	add_child(build_panel)
+	# Paredes subidas, cortadas o bajadas, siempre a mano en el borde derecho (como en los Sims).
+	wall_view = WallView.new()
+	wall_view.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	wall_view.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	wall_view.offset_left = -96
+	wall_view.offset_right = -14
+	wall_view.offset_top = -110
+	wall_view.offset_bottom = -110
+	wall_view.grow_vertical = Control.GROW_DIRECTION_END
+	add_child(wall_view)
 	move_child(build_panel, top_bar.get_index())
 	game_menu = GameMenu.new()
 	add_child(game_menu)
@@ -81,22 +92,34 @@ func _ready() -> void:
 ## Fila de arriba: fecha, velocidades, dinero, reputación y energía en píldoras.
 func _build_top_row() -> void:
 	var row: HBoxContainer = %Row
-	_menu_button = UiStyle.button("", "blanco", func(): game_menu.open(), Vector2(76, 76), 30, "menu")
-	_menu_button.add_theme_constant_override("icon_max_width", 38)
+	_menu_button = UiStyle.button("", "blanco", func(): game_menu.open(), Vector2(62, 62), 26, "menu")
+	_menu_button.add_theme_constant_override("icon_max_width", 30)
 	_menu_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_menu_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_menu_button)
 	row.move_child(_menu_button, 0)
 	_pillify(time_label, "calendar", UiStyle.BLUE)
+	# Las cuatro velocidades, juntas en una sola píldora (como un selector).
 	var icons := { 0: "pause", 1: "play", 2: "ff", 4: "fff" }
+	var speed_pill := PanelContainer.new()
+	speed_pill.add_theme_stylebox_override("panel", UiStyle.box(Color(1, 1, 1, 0.94), 26, 4, true, UiStyle.LINE, 2))
+	speed_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var speed_row := HBoxContainer.new()
+	speed_row.add_theme_constant_override("separation", 2)
+	speed_pill.add_child(speed_row)
+	row.add_child(speed_pill)
+	row.move_child(speed_pill, speed_buttons[0].get_index())
 	for speed in speed_buttons:
 		var b: Button = speed_buttons[speed]
+		b.get_parent().remove_child(b)
+		speed_row.add_child(b)
 		b.text = ""
 		b.icon = UiStyle.icon(icons[speed])
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.expand_icon = false
-		b.add_theme_constant_override("icon_max_width", 34)
-		UiStyle.style_tab(b, UiStyle.BLUE, Color.WHITE, Color.WHITE, UiStyle.BLUE_DARK)
+		b.custom_minimum_size = Vector2(58, 50)
+		b.add_theme_constant_override("icon_max_width", 26)
+		UiStyle.style_tab(b, UiStyle.BLUE, Color.WHITE, Color(0, 0, 0, 0), UiStyle.BLUE_DARK)
 	# Lo que hace el gestor baja a la segunda fila.
 	row.remove_child(info_label)
 	var spacer := Control.new()
@@ -117,14 +140,17 @@ func _pillify(label: Label, icon_name: String, color: Color) -> void:
 	var index := label.get_index()
 	row.remove_child(label)
 	var pill := PanelContainer.new()
-	pill.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PAPER, 30, 22, true, UiStyle.LINE, 2))
+	var style := UiStyle.box(Color(1, 1, 1, 0.94), 26, 16, true, UiStyle.LINE, 2)
+	style.content_margin_top = 9
+	style.content_margin_bottom = 9
+	pill.add_theme_stylebox_override("panel", style)
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var inner := HBoxContainer.new()
-	inner.add_theme_constant_override("separation", 10)
+	inner.add_theme_constant_override("separation", 8)
 	pill.add_child(inner)
-	inner.add_child(UiStyle.icon_rect(icon_name, color, 36))
+	inner.add_child(UiStyle.icon_rect(icon_name, color, 28))
 	label.add_theme_font_override("font", UiStyle.font(800))
-	label.add_theme_font_size_override("font_size", 30)
+	label.add_theme_font_size_override("font_size", 24)
 	label.add_theme_color_override("font_color", UiStyle.NAVY)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	inner.add_child(label)
@@ -140,23 +166,26 @@ func _build_status_row() -> void:
 	_status_row.anchor_right = 1.0
 	_status_row.offset_left = 24.0
 	_status_row.offset_right = -24.0
-	_status_row.offset_top = 110.0
-	_status_row.offset_bottom = 186.0
+	_status_row.offset_top = 92.0
+	_status_row.offset_bottom = 152.0
 	_status_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_status_row)
 	move_child(_status_row, top_bar.get_index() + 1)
 	var service := PanelContainer.new()
-	service.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PAPER, 26, 22, true, UiStyle.LINE, 2))
+	var service_style := UiStyle.box(Color(1, 1, 1, 0.9), 22, 14, true, UiStyle.LINE, 2)
+	service_style.content_margin_top = 6
+	service_style.content_margin_bottom = 6
+	service.add_theme_stylebox_override("panel", service_style)
 	service.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var srow := HBoxContainer.new()
-	srow.add_theme_constant_override("separation", 14)
+	srow.add_theme_constant_override("separation", 10)
 	service.add_child(srow)
-	_service_chip = UiStyle.chip("Cerrado", UiStyle.MUTED, "", 22)
+	_service_chip = UiStyle.chip("Cerrado", UiStyle.MUTED, "", 18)
 	srow.add_child(_service_chip)
 	stats_label.get_parent().remove_child(stats_label)
 	stats_label.visible = true
 	stats_label.add_theme_font_override("font", UiStyle.font(700))
-	stats_label.add_theme_font_size_override("font_size", 24)
+	stats_label.add_theme_font_size_override("font_size", 20)
 	stats_label.add_theme_color_override("font_color", UiStyle.INK)
 	srow.add_child(stats_label)
 	_status_row.add_child(service)
@@ -165,9 +194,13 @@ func _build_status_row() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_status_row.add_child(spacer)
 	_manager_pill = PanelContainer.new()
-	_manager_pill.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PAPER, 34, 16, true, UiStyle.LINE, 2))
+	var manager_style := UiStyle.box(Color(1, 1, 1, 0.9), 28, 10, true, UiStyle.LINE, 2)
+	manager_style.content_margin_right = 16
+	manager_style.content_margin_top = 6
+	manager_style.content_margin_bottom = 6
+	_manager_pill.add_theme_stylebox_override("panel", manager_style)
 	_manager_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_manager_pill.custom_minimum_size = Vector2(520, 0)
+	_manager_pill.custom_minimum_size = Vector2(380, 0)
 	_manager_pill.tooltip_text = "Toca para decirle al gestor qué hacer"
 	_manager_pill.gui_input.connect(func(event: InputEvent):
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not computer.visible:
@@ -176,63 +209,110 @@ func _build_status_row() -> void:
 	mrow.add_theme_constant_override("separation", 12)
 	mrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_manager_pill.add_child(mrow)
-	mrow.add_child(UiStyle.icon_badge("chef", UiStyle.BLUE_SOFT, UiStyle.BLUE, 52))
+	mrow.add_child(UiStyle.icon_badge("chef", UiStyle.BLUE_SOFT, UiStyle.BLUE, 40))
 	var texts := VBoxContainer.new()
 	texts.add_theme_constant_override("separation", -4)
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mrow.add_child(texts)
-	texts.add_child(UiStyle.label("Gestor", 22, UiStyle.MUTED, 800))
+	texts.add_child(UiStyle.label("Gestor", 15, UiStyle.MUTED, 800))
 	info_label.add_theme_font_override("font", UiStyle.font(800))
-	info_label.add_theme_font_size_override("font_size", 24)
+	info_label.add_theme_font_size_override("font_size", 19)
 	info_label.add_theme_color_override("font_color", UiStyle.NAVY)
-	info_label.custom_minimum_size = Vector2(400, 0)
+	info_label.custom_minimum_size = Vector2(290, 0)
 	info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texts.add_child(info_label)
-	mrow.add_child(UiStyle.icon_rect("chevron_down", UiStyle.MUTED, 26))
+	mrow.add_child(UiStyle.icon_rect("chevron_down", UiStyle.MUTED, 20))
 	_status_row.add_child(_manager_pill)
 
 
-## Barra de navegación de abajo.
+## Barra de navegación de abajo: un dock flotante con iconos de app (baldosa de color con
+## el dibujo en blanco, ui/icons/app_*.svg) y su nombre debajo. Al tocar, el icono se
+## hunde y rebota.
 func _build_nav() -> void:
-	bottom_bar.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PAPER, 36, 14, true, UiStyle.LINE, 2))
+	var dock := UiStyle.box(Color(1, 1, 1, 0.9), 36, 0, true, Color(1, 1, 1, 1), 2)
+	dock.content_margin_left = 18
+	dock.content_margin_right = 18
+	dock.content_margin_top = 10
+	dock.content_margin_bottom = 8
+	dock.shadow_color = Color(0.1, 0.16, 0.3, 0.22)
+	dock.shadow_size = 18
+	dock.shadow_offset = Vector2(0, 6)
+	bottom_bar.add_theme_stylebox_override("panel", dock)
+	# Se ajusta a lo que mide: centrado abajo y separado del borde.
+	bottom_bar.offset_left = -DOCK_WIDTH / 2.0
+	bottom_bar.offset_right = DOCK_WIDTH / 2.0
+	bottom_bar.offset_top = -132.0
+	bottom_bar.offset_bottom = -12.0
 	var nav: HBoxContainer = %Nav
+	nav.add_theme_constant_override("separation", 6)
 	for entry in NAV:
 		var b := Button.new()
-		b.text = entry[1]
-		b.icon = UiStyle.icon(entry[2])
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		b.expand_icon = false
-		b.add_theme_constant_override("icon_max_width", 46)
-		b.add_theme_constant_override("h_separation", 4)
-		b.add_theme_font_size_override("font_size", 24)
+		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, 96)
-		UiStyle.style_tab(b, Color("dbe9fb"), UiStyle.BLUE_DARK, Color(1, 1, 1, 0), UiStyle.INK)
-		b.toggle_mode = false
+		b.custom_minimum_size = Vector2(124, 112)
+		b.tooltip_text = entry[1]
+		for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+			b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		var column := VBoxContainer.new()
+		column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		column.alignment = BoxContainer.ALIGNMENT_CENTER
+		column.add_theme_constant_override("separation", 4)
+		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(column)
+		var holder := Control.new()
+		holder.custom_minimum_size = Vector2(TILE, TILE)
+		holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.pivot_offset = Vector2(TILE, TILE) / 2.0
+		column.add_child(holder)
+		var tile := TextureRect.new()
+		tile.texture = load("res://ui/icons/app_%s.svg" % entry[0])
+		tile.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tile.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tile.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(tile)
+		var label := UiStyle.label(entry[1], 20, UiStyle.NAVY, 800)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(label)
+		b.button_down.connect(func(): _bounce(holder, 0.86, 0.08))
+		b.button_up.connect(func(): _bounce(holder, 1.0, 0.25))
 		nav.add_child(b)
 		_nav_buttons[entry[0]] = b
+		_nav_tiles[entry[0]] = holder
 		if entry[0] == "construir":
 			build_button = b
 		else:
 			b.pressed.connect(_open_office.bind(entry[3]))
+	# Aviso de cosas pendientes en la esquina del icono de la Oficina.
 	_office_badge = Label.new()
 	_office_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_office_badge.anchor_left = 0.5
-	_office_badge.anchor_right = 0.5
-	_office_badge.offset_left = 18.0
-	_office_badge.offset_right = 58.0
-	_office_badge.offset_top = 2.0
-	_office_badge.offset_bottom = 38.0
+	_office_badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_office_badge.offset_left = -18.0
+	_office_badge.offset_right = 14.0
+	_office_badge.offset_top = -10.0
+	_office_badge.offset_bottom = 22.0
 	_office_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_office_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_office_badge.add_theme_font_override("font", UiStyle.font(900))
-	_office_badge.add_theme_font_size_override("font_size", 20)
+	_office_badge.add_theme_font_size_override("font_size", 18)
 	_office_badge.add_theme_color_override("font_color", Color.WHITE)
-	_office_badge.add_theme_stylebox_override("normal", UiStyle.box(UiStyle.RED, 18, 0))
+	_office_badge.add_theme_stylebox_override("normal", UiStyle.box(UiStyle.RED, 16, 0, false, Color.WHITE, 3))
 	_office_badge.hide()
-	_nav_buttons["oficina"].add_child(_office_badge)
+	_nav_tiles["oficina"].add_child(_office_badge)
+
+
+## Tamaño de los iconos del dock y ancho del dock.
+const TILE := 64.0
+const DOCK_WIDTH := 720.0
+var _nav_tiles := {}
+
+
+func _bounce(node: Control, to: float, time: float) -> void:
+	var tween := node.create_tween()
+	tween.tween_property(node, "scale", Vector2(to, to), time).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## Abre una sección del ordenador: si ya está abierto, al momento; si no, el gestor va al
@@ -277,6 +357,7 @@ func _process(delta: float) -> void:
 	# En el navegador del móvil no se puede forzar la horizontal: avisamos.
 	var window := get_viewport().get_visible_rect().size
 	rotate_hint.visible = window.x < window.y
+	wall_view.visible = not (computer.visible or day_report.is_visible_in_tree() or game_menu.visible or dialogue.visible)
 	var sim := Game.sim
 	# Si la conversación se corta (la persona se va, o mandas al gestor a otro sitio).
 	if dialogue.visible and not dialogue.is_self() and sim.manager.state != Manager.State.HABLANDO:
@@ -298,7 +379,7 @@ func _process(delta: float) -> void:
 	if not sim.layout.objects.has("ordenador") and sim.layout.open_plan:
 		missing.append("Despacho")
 	if not missing.is_empty() and sim.customers_inside() == 0:
-		stats_label.text = "Para abrir construye: " + " · ".join(missing)
+		stats_label.text = "Para abrir: " + " · ".join(missing)
 	else:
 		stats_label.text = "En sala %d · Atendidos %d · Perdidos %d · En cocina %d" % [
 			sim.customers_inside(), sim.day_stats["clientes_servidos"], sim.day_stats["grupos_perdidos"],
@@ -339,6 +420,8 @@ func blocks_point(screen_pos: Vector2) -> bool:
 	if toasts.covers(screen_pos):
 		return true
 	if build_panel != null and build_panel.covers(screen_pos):
+		return true
+	if wall_view != null and wall_view.visible and wall_view.get_global_rect().has_point(screen_pos):
 		return true
 	if _status_row.visible:
 		for child in _status_row.get_children():

@@ -243,10 +243,16 @@ Plan por pasos:
      las usan de verdad: van al baño mientras esperan o comen (sin baños se quejan y baja la
      valoración), el que lidera el grupo deja los abrigos en el ropero, y los que esperan mesa
      se sientan en la barra a tomar algo (dinero extra y más paciencia).
-   - ✅ **Paredes interiores y puertas**: se dibujan por casillas en línea recta, se les
-     abre una puerta, se tiran (recuperando la mitad) o se rodea una habitación entera con
-     paredes y una puerta. Ocupan su casilla y no se atraviesan; el juego no deja cerrar el
-     paso a ninguna parte del local.
+   - ✅ **Paredes finas, como en los Sims**: las paredes van en el **borde entre dos
+     casillas**, no ocupan casilla. Se dibujan arrastrando por las líneas del suelo **de
+     esquina a esquina** (o tocando las dos esquinas), se les abre una puerta en cualquier
+     tramo, se tiran (recuperando la mitad) o se rodea una habitación entera con paredes y una
+     puerta. Nadie cruza una pared ni corta una esquina en diagonal; las puertas sí se
+     cruzan. La fachada también es una pared de verdad: se entra por el hueco de la puerta.
+     El juego no deja cerrar el paso a ninguna parte del local. En la cabecera de Construir,
+     **Paredes: subidas / cortadas / bajadas** (como en los Sims): con «cortadas» se bajan las
+     de dentro y la del local que queda delante de la cámara; con «subidas» se ven enteras,
+     con sus cuadros y ventanas también en las paredes interiores.
    - ✅ **Barra con servicio**: solo abre si hay alguien con el rol de barra tras el
      mostrador, bebidas en el almacén (se reponen con el pedido diario) y no está sucia.
      Cada copa ensucia la barra; la limpia el personal de limpieza (o el de la barra).
@@ -262,11 +268,48 @@ Plan por pasos:
      puerta (cada cosa se puede apagar). "Equipar habitación" completa lo que falte en una ya
      hecha y **Deshacer** devuelve el local y el dinero a como estaban antes de cada reforma
      (hasta 25 pasos).
+   - ✅ **Habitaciones de tamaño fijo**: junto a «Libre» (dibujarla) hay botones **2×2 a
+     6×6** (en la hoja de abajo, junto a las pestañas de Construir, para no tapar el local).
+     Con un tamaño elegido, un toque pone la habitación entera y se **encaja sola** en
+     el hueco libre más cercano al dedo (sin salirse del local ni pisar otra habitación);
+     arrastrando se mueve antes de aceptarla con el tic verde. Los tamaños que no llegan al
+     mínimo de la habitación o no caben en el local salen apagados
+     (`simulation/room_stamp.gd`).
+   - ✅ **Habitaciones abiertas y cerradas, como en un restaurante de verdad**: el
+     **comedor** (la sala), la **barra de bar** y el **ropero** (un rincón junto a la entrada)
+     son espacios abiertos: no se rodean de paredes ni llevan puerta. La **cocina**, la
+     **despensa**, los **baños** y el **despacho** salen cerrados, con paredes y puerta. Cada
+     habitación lo dice en `habitaciones.json` (`"paredes": false` = abierta); con
+     Muros → «Rodear habitación» se puede cerrar a mano cualquier zona.
+   - ✅ **Derribar habitaciones como en los Sims**: al tocar una habitación con «Derribar» se
+     marca en rojo con sus paredes y se dice qué pasará («¿Derribar baños? Se venden 3
+     muebles, se tiran sus paredes · +685 €»); con el tic verde se derriba. Se vende su
+     equipo (lo que es de esa habitación; mesas, plantas y decoración se quedan), se tiran sus
+     paredes y su puerta (no las que comparte con otra habitación) y se recupera la mitad
+     (todo, si se compró en esta misma sesión de obras). El suelo vuelve al de serie de esa
+     zona del local, salvo las casillas que el jugador haya pintado con otro. Se puede deshacer
+     (`simulation/room_demolition.gd`).
+   - ✅ **Un dedo mueve la vista también en Construir**, como en los juegos de móvil: un
+     arrastre solo coge la pieza que está elegida (el mueble levantado o el plano de una
+     habitación de tamaño fijo). Para mover otro mueble se toca primero y luego se arrastra.
+     En «Libre» un dedo dibuja la habitación y dos mueven la vista. La barra flotante de la
+     pieza (girar, quitar, aceptar) se pone debajo si no cabe encima, para no tapar la pieza.
+   - ✅ **Ilustraciones de las habitaciones**: cada tarjeta de Construir → Habitaciones lleva
+     un dibujo de la habitación (comedor con su mesa, cocina con fogones y campana, despensa
+     con estanterías, baños, ropero, barra de bar y despacho) en vez del recuadro con el
+     nombre. Están en `game/ui/art/habitaciones/<id>.svg`; una habitación nueva sin dibujo
+     sigue saliendo con el recuadro de su color.
+   - ✅ **Modo construir más cómodo en el móvil** (como los Sims y los juegos de ciudades):
+     al entrar, la cámara encuadra el local entero en el hueco que deja libre el panel; el
+     catálogo se **pliega** con un toque en el asa (quedan las pestañas y «Listo»); mientras
+     se arrastra un mueble o se dibuja, el panel se vuelve casi transparente; cabecera en una
+     sola línea («Construir y decorar», tiempo parado, Ambiente, Modo libre); y al cambiar de
+     pestaña se suelta lo que se tenía en la mano.
 
 4. ✅ **Decorar y Construir, dinámico y flexible** (estilo de los juegos de vida y
    construcción para móvil). La hoja de abajo se separa en **Decorar** (Mesas, Decoración,
    Luces, Cocina, Suelos, Paredes, Ventanas, Cuadros) y **Construir** (Habitaciones,
-   Tabiques, Ampliar local).
+   Muros, Fachada, Ampliar local).
    - **Decorar**: tocar un mueble lo **levanta** (desaparece de su sitio y queda el fantasma);
      se **arrastra con el dedo** por el local (o se toca el suelo para llevarlo allí). Junto
      al mueble flotan tres botones redondos: **girar**, **aspa roja** (el nuevo se descarta;
@@ -303,13 +346,18 @@ hace la sala. El módulo Personal del ordenador muestra la aptitud de cada uno p
 6. **Empezar de cero**: elegir un local vacío del barrio (tamaño, forma, precio) y montarlo.
    - ✅ Primer paso: tras elegir barrio se **compra un local** (5 tamaños, de 9×8 a 16×14
      casillas) con un presupuesto inicial de 66.000 € igual para todos; el precio del local
-     se multiplica por lo caro que es el suelo del barrio. El local es un **espacio diáfano**:
-     solo trae la puerta a la calle. El jugador decide dónde van la cocina, la despensa, el
+     se multiplica por lo caro que es el suelo del barrio. El local es un **espacio diáfano
+     y en bruto**, como un solar de los Sims: solera de hormigón, paredes de bloque sin
+     enlucir y sin ventanas; solo trae el hueco de la puerta a la calle. Suelos, pintura y
+     ventanas los pone el jugador (el ambiente parte por debajo del de un local acabado y
+     sube al arreglarlo). El jugador decide dónde van la cocina, la despensa, el
      despacho y el resto de habitaciones construyéndolas (con su equipo básico de un gesto);
      los puestos de espera de la sala y del gestor se buscan solos junto al pase y la entrada.
      Hasta tener cocina y despensa el local no abre, y arriba se indica lo que falta.
-   - Pendiente: contratar personal desde cero, terraza, doble planta y solares vacíos con
-     paredes propias.
+   - ✅ Sin nada de serie: ni toldo ni cartel (se eligen en Construir → Fachada) y la
+     puerta de la calle se puede llevar a cualquier punto de la fachada.
+   - Pendiente: contratar personal desde cero, terraza, doble planta y solares sin edificio
+     en los que también se levanten las paredes de fuera.
 
 Lo aprendido en el paso 1: los pasillos de una casilla provocaban atascos sin fin. Ahora,
 cuando dos personas se encuentran de frente en un pasillo estrecho, una cede el paso
@@ -491,8 +539,8 @@ también rellena el tema global al arrancar.
   verde). Al ampliar, flechas azules redondas en las paredes que se arrastran.
 - **Avisos**: píldoras blancas con una campana amarilla; tocarlas lleva la cámara al sitio.
 - **Cierre del día**: tarjeta blanca con las cifras del día, lo que salió mal y la caja.
-- Gestos: arrastrar para mover la cámara, pellizcar para zoom, tocar para
-  seleccionar.
+- Gestos: arrastrar para mover la cámara (con deslizamiento al soltar), dos dedos para
+  mover, pellizcar y girar a la vez, tocar para seleccionar.
 - Botones de al menos 48 dp; zonas seguras de *notch* respetadas.
 - El juego es apaisado (1920 × 1080); las maquetas de referencia son verticales, así que
   la disposición se adapta a horizontal.
@@ -617,8 +665,18 @@ Hito 1 en curso:
   paredes con rodapié, zócalo y moldura, barra de madera con encimera de mármol y luz
   cálida, fogones con ollas y campana, almacén con estanterías, y fuera césped, calzada,
   árboles, farolas, toldo a rayas y edificios del barrio al fondo.
-- ✅ Cámara giratoria: con un dedo quieto apoyado y otro dando vueltas a su alrededor (Q / E en
-  el ordenador) se gira la vista. La pared que quedaría delante se recorta a un murete bajo y
+- ✅ Cámara giratoria: girando los dos dedos (o con uno quieto y el otro alrededor; Q / E o el
+  botón derecho en el ordenador) se gira la vista. Con dos dedos se mueve, se acerca y se gira
+  a la vez, como en un mapa (`scenes/world3d/iso_camera.gd`): cada cosa se activa al pasar
+  su umbral (el giro, a los 10°, para que un pellizco no gire sin querer) y se calcula desde
+  donde empezó el gesto, así el suelo no se escapa de los dedos. El giro y el pellizco se miden
+  sobre el suelo, no sobre la pantalla (la vista inclinada achata el suelo en vertical), y los
+  grados del umbral se recuperan poco a poco: al rato lo tocado va justo bajo los dedos. Al
+  soltar un giro con fuerza sigue girando y frena; después se asienta con suavidad en el
+  múltiplo de 45° más cercano (Q / E giran 45° con la misma animación). Al soltar un arrastre,
+  la vista sigue deslizando y frena. Con las paredes cortadas, cada lado se baja y se sube con
+  dos umbrales distintos, así no parpadea al girar despacio. Con tres dedos, al levantar uno, siguen los otros dos; al
+  coger un mueble, un segundo dedo lo suelta y pasa a mover la cámara con los dos. La pared que quedaría delante se recorta a un murete bajo y
   los edificios del fondo se esconden. Barra con caja registradora, vitrina con bollería,
   vasos, grifo de cerveza y plantas; tabiques que cierran cocina, almacén y despacho;
   azulejo y baldas con tarros en la pared de la cocina; y dos adornos nuevos de pared en
@@ -636,6 +694,102 @@ Hito 1 en curso:
   paredes con puerta, pero **sin muebles**: el equipo se compra luego en Decorar (pestañas
   Cocina y Equipo). El mostrador de pase puesto contra la pared de la cocina abre en ella una
   ventanilla. En un comedor dibujado también van mesas.
+- ✅ **Solar vacío** (fase 2 del modo construcción de los Sims; `simulation/lot_plan.gd`,
+  `lot_builder.gd`): el local comprado es un **solar de césped sin paredes** (césped:
+  ambiente −8, limpieza −10). Se levanta en Construir → Muros:
+  - **«Edificio entero»**: paredes de bloque alrededor (con la puerta de la entrada) y solera
+    donde hay césped, de una vez; se enseña el plano con su precio y se confirma;
+  - **«Habitación»** (la herramienta de habitación de los Sims): se arrastra un rectángulo y
+    salen sus paredes (también las de fuera, si toca el borde del solar), una puerta y solera
+    debajo, sin tipo;
+  - las paredes de fuera se tiran y se levantan como las demás, salvo la de la entrada. Al
+    ampliar o mover la puerta con el edificio hecho, la obra lo deja cerrado.
+  - **Puertas al exterior**: la entrada de un solar es una **puerta de una casilla** (de
+    cristal, abierta hacia dentro; `LotPlan.ENTRANCE_WIDTH`), no un hueco de tres. Con la
+    herramienta **Puerta** se abre una **puerta trasera** en cualquier pared de fuera (80 €;
+    los clientes no la usan) y, si se toca la fachada, **la entrada se muda ahí** (la obra de
+    mover la puerta; no se deshace). En la puerta de la calle pueden coincidir dos personas,
+    para que nadie parado en ella cierre el local, y quien espera junto a su sitio porque está
+    ocupado sigue recordando adónde iba (`Mover.detour_to`).
+  - **Modelos de puerta**, como las ventanas (Decorar → **Puertas**; `simulation/door_styles.gd`,
+    `data/paredes.json` → `puertas`): paso con marco, arco, madera, blanca lacada, cristal,
+    doble de cristal, vaivén, rústica, metálica con ojo de buey, corredera de cristal y cortina
+    de tiras. Se elige el modelo y se toca una puerta: interior, trasera o **la de la calle**
+    (en un solar). Las que dan al comedor (y la entrada) suman su ambiente. De serie: paso con
+    marco dentro, madera en las traseras y cristal en la entrada.
+  - **Requisitos para abrir** (en la barra de arriba, «Para abrir: …», y en el ordenador):
+    edificio cerrado (paredes en los cuatro lados), sin césped dentro, cocina con fogón y pase
+    y despensa con estantería. Las paredes de la derecha y de abajo se bajan cuando tapan la
+    vista. Guardado versión 3: las partidas de antes cargan con su edificio cerrado.
+- ✅ **Vista de paredes siempre a mano** (`ui/wall_view.gd`): tres botones en el borde
+  derecho, jugando y construyendo, como en los Sims: paredes subidas, cortadas (se bajan las
+  que tapan la vista) y bajadas. Las tarjetas de construir se deslizan con el dedo y tienen
+  flechas cuando hay más (`ui/swipe_scroll.gd`); la cámara ya no se atasca tras dibujar.
+- ✅ **Habitaciones libres y habitaciones hechas** (fase 3; `simulation/room_usage.gd`,
+  `room_presets.gd`, `data/habitaciones_hechas.json`):
+  - Una habitación dibujada con la herramienta «Habitación» **no tiene tipo**: lo deciden
+    sus muebles. Un fogón o un pase la hacen cocina; una estantería de despensa, despensa;
+    un inodoro o un lavabo, baños; un ordenador, despacho; un perchero, ropero; un mostrador
+    de bar, barra. Sin nada de eso es una sala más del comedor (caben mesas). Al quitar su
+    equipo vuelve a ser una sala. No se mezclan usos: ni un fogón en unos baños ni una mesa
+    en la cocina (hay que vaciarla antes).
+  - **Habitaciones hechas** (Construir → Habitaciones, al final): baño pequeño 2×2, baños
+    4×3, cocina básica 3×3, cocina amplia 5×3, despensa 3×2, despacho 2×2, ropero 2×1 y
+    barra 4×3. Se toca el suelo, se arrastran para moverlas, «Girar» las gira y el tic las
+    pone de una vez con paredes y puerta (si su uso las lleva), suelo y equipo básico. El
+    precio del plano es el de verdad: se monta de prueba. Quedan como habitaciones libres.
+  - **Pestaña Habitaciones, como el catálogo de los Sims:** primero «Habitación» (vacía; se
+    dibuja a mano o por tamaños 2×2…6×6 y su uso lo deciden los muebles), luego las hechas
+    (con su tamaño en una etiqueta) y «Derribar». Ya no se eligen tipos de habitación: una
+    cosa menos que aprender. Una habitación libre sin equipo se rotula «SALA». También se
+    dibujan en el restaurante montado. La misma herramienta está en Muros, junto a «Edificio
+    entero».
+  - Las habitaciones de tipo fijo de partidas anteriores siguen funcionando igual (la marca
+    `libre` es nueva y opcional).
+- ✅ **Local en bruto** (debajo del solar): solera de hormigón (ambiente −6, limpieza −6),
+  paredes de bloque sin enlucir (ambiente −3) y ni una ventana. Ambiente de partida 25 en vez de 50.
+  El jugador elige suelos, pintura y ventanas en Decorar (la solera y el bloque no salen en
+  el catálogo: son como viene el local), y las habitaciones ponen su propio suelo. Al
+  derribar una habitación vuelve la solera. El restaurante montado del menú de pruebas sigue
+  acabado como siempre.
+- ✅ **Fachada a elegir** (Construir → Fachada, `simulation/facade.gd`, `data/fachada.json`,
+  dibujada en `scenes/world3d/facade_view.gd`): el local comprado no trae nada. Seis partes,
+  cada una con varios modelos con su forma y su dibujo en la tarjeta:
+  - **Toldo** (7): de brazos a rayas o liso con faldón de ondas, capota de bistró, toldo
+    corrido de lona a lo largo de la fachada y marquesina de cristal con tirantes.
+  - **Rótulo** (6), encima de la puerta y coronando la fachada (se lee desde la calle y desde
+    dentro): madera, lacado blanco, caja luminosa, letras corpóreas doradas con luz, neón y
+    azulejo con cenefa azul.
+  - **Banderola** (3), perpendicular a la fachada junto a la puerta: disco de forja con plato
+    y cubiertos, caja luminosa «COMIDAS» y chapa «CAFÉ».
+  - **Pizarra** (3): caballete en la acera «Menú del día», atril con la carta y pizarra
+    colgada.
+  - **Plantas** (3), a los lados de la puerta: geranios, jardineras de boj y olivos.
+  - **Luces** (3): faroles de forja, guirnalda de bombillas y focos sobre el rótulo; se
+    encienden de noche.
+  Lo de la acera va del lado contrario a la cola. Cada elemento suma **visibilidad** (cuánto se
+  fija la gente que pasa): sin nada, 0,85; con toldo y rótulo normales, 1,0; con todo de lo
+  mejor, hasta 1,21. Quitar algo devuelve la mitad. Mientras está abierta la pestaña Fachada,
+  la fachada no se baja aunque la cámara mire desde la calle. El restaurante montado trae el
+  toldo a rayas y el rótulo de madera (ya sobre la entrada, no en la pared del fondo), y las
+  partidas guardadas antes de esto conservan lo que tenían.
+- ✅ **Puerta de la calle donde quieras**, como en los Sims: en Construir → Fachada → «Puerta
+  de la calle» se toca un punto de la fachada y se ve dónde quedan la puerta, la recepción y
+  la cola de fuera (que sale por la acera). La obra cuesta 900 €, se hace con el local vacío
+  de clientes, tapia el hueco viejo y no deja mover la puerta si algo estorba (una habitación
+  o un mueble donde iría la recepción) o si una parte del local quedaría sin acceso.
+- ✅ **Paredes finas entre casillas, como en los Sims** (fase 1 del modo construcción de los
+  Sims; `simulation/edge_grid.gd`, `nav_grid.gd`, `wall_plan.gd`, `wall_migration.gd`):
+  cada pared va en el borde entre dos casillas y se guarda por su borde (coordenadas «finas»
+  al doble de resolución). Los caminos usan una rejilla al doble de resolución que no cruza
+  paredes ni corta esquinas. Construir → Muros: pared de esquina a esquina, rodear
+  habitación, puerta en cualquier tramo y tirar. Las paredes interiores se decoran como las
+  del local (estilo, ventanas, cuadros) y se ven subidas, cortadas o bajadas (botón en la
+  cabecera). Si dos personas se ceden el paso sin fin en un pasillo estrecho, una acaba
+  pasando (cruce forzado). Partidas: versión 2 del guardado; las antiguas pasan sus tabiques
+  de casilla al borde de sus habitaciones (los sueltos se quitan).
+  - Siguiente fase (acordada): **3** habitaciones sin tipo (su uso lo deciden los muebles de
+    dentro) y un catálogo de habitaciones prediseñadas.
 - ✅ Mobiliario a fondo ([MOBILIARIO.md](MOBILIARIO.md)):
   - el ambiente se calcula para cada mesa, con radio, menos valor al repetir piezas,
     bonificación de estilo y molestias (baños, pase);
@@ -644,7 +798,8 @@ Hito 1 en curso:
   - el catálogo pasa a 62 muebles con 30 modelos nuevos, gamas y variantes de color;
   - pestañas Plantas y Servicio (bancos de espera, estación de camareros, aparador,
     papelera);
-  - en Decorar: muestras de color, alcance visible y mapa de ambiente por mesa.
+  - en Decorar: muestras de color, alcance visible y mapa de ambiente por mesa (sale solo
+    al colocar o mover un mueble; el botón **Ambiente** de la cabecera lo deja encendido).
 - ✅ Menú principal y partidas guardadas ([#3](https://github.com/Fercho-93/Gastropolis/issues/3)):
   - al abrir, directamente el menú principal (sin pantalla de presentación): el logotipo de
     **Gastrópolis** animado (la campana respira, ondas y un brillo en el título), luces que

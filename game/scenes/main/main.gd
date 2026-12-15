@@ -17,6 +17,8 @@ var _draw_start := Vector2.ZERO
 var _grab := ""
 var _grab_finger := -1
 var _grab_start := Vector2.ZERO
+## Dónde está ahora el dedo que lleva el mueble (si llega un segundo dedo, pasa a la cámara).
+var _grab_last := Vector2.ZERO
 var _grab_moved := false
 
 
@@ -41,7 +43,7 @@ func _ready() -> void:
 	build.changed.connect(func(): world.hide_furniture(build.lifted_uid()))
 	# Tras ampliar el local se rehace la escena entera y se vuelve a Construir.
 	Game.sim.local_resized.connect(func():
-		Game.resume_build = { "tab": "ampliar", "message": build.message }
+		Game.resume_build = { "tab": hud.build_panel.current_tab(), "message": build.message }
 		get_tree().reload_current_scene.call_deferred())
 	if not Game.resume_build.is_empty():
 		var resume: Dictionary = Game.resume_build
@@ -99,7 +101,8 @@ func _grab_with_finger(event: InputEvent) -> bool:
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			if _grab != "":
-				# Un segundo dedo: se suelta y se deja la cámara.
+				# Un segundo dedo: se suelta y se deja la cámara (con los dos dedos).
+				camera.adopt_touch(_grab_finger, _grab_last)
 				_release_grab()
 				return false
 			if hud.blocks_point(event.position) and hud.build_panel.handle_at(event.position) == "":
@@ -113,6 +116,7 @@ func _grab_with_finger(event: InputEvent) -> bool:
 				return false
 			_grab_finger = event.index
 			_grab_start = event.position
+			_grab_last = event.position
 			_grab_moved = false
 			get_viewport().set_input_as_handled()
 			return true
@@ -126,6 +130,7 @@ func _grab_with_finger(event: InputEvent) -> bool:
 				build.tap(event.position)
 			return true
 	elif event is InputEventScreenDrag and event.index == _grab_finger and _grab != "":
+		_grab_last = event.position
 		if not _grab_moved and event.position.distance_to(_grab_start) < camera.tap_slop():
 			get_viewport().set_input_as_handled()
 			return true
@@ -179,6 +184,10 @@ func _drag_to_draw(event: InputEvent) -> void:
 				_draw_finger = -1
 	elif event is InputEventScreenDrag and event.index == _draw_finger and _fingers.size() == 1:
 		if not _drawing and event.position.distance_to(_draw_start) >= camera.tap_slop():
+			if not build.wants_drag(_draw_start):
+				# Este arrastre es de la cámara (por ejemplo, con tamaño fijo y fuera del plano).
+				_draw_finger = -1
+				return
 			_drawing = true
 			build.drag_begin(_draw_start)
 		if _drawing:

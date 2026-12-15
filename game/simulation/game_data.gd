@@ -29,6 +29,8 @@ var locales: Dictionary = {}
 ## Suelos y paredes (estilos, ventanas y adornos) del modo construcción.
 var suelos: Dictionary = {}
 var paredes: Dictionary = {}
+## Toldos, carteles y obra de la puerta (fachada.json, tal cual).
+var fachada: Dictionary = {}
 ## Tipos de habitación (baños, ropero, barra, despacho).
 var habitaciones: Dictionary = {}
 
@@ -51,7 +53,9 @@ func load_all() -> void:
 	habitaciones = _by_id(_load_json("habitaciones.json"))
 	colecciones = _by_id(_load_json("colecciones.json"))
 	var walls = _load_json("paredes.json")
-	paredes = { "estilos": _by_id(walls["estilos"]), "aberturas": _by_id(walls["aberturas"]), "adornos": _by_id(walls["adornos"]) }
+	paredes = { "estilos": _by_id(walls["estilos"]), "aberturas": _by_id(walls["aberturas"]), "adornos": _by_id(walls["adornos"]),
+			"puertas": _by_id(walls.get("puertas", [])), "puerta_de_serie": walls.get("puerta_de_serie", {}) }
+	fachada = _load_json("fachada.json")
 	for error in validate():
 		push_error(error)
 
@@ -61,7 +65,7 @@ func load_all() -> void:
 ## Con un local, se parte de ese local vacío comprado con el dinero inicial: queda lo que
 ## sobra y sin personal (el gestor se encarga de todo hasta que contrate).
 func sim_data(barrio_id: String = "", local_id: String = "") -> Dictionary:
-	var data := { "ingredients": ingredients, "recipes": recipes, "start": start, "demand": demand, "muebles": muebles,
+	var data := { "ingredients": ingredients, "recipes": recipes, "start": start, "demand": demand, "muebles": muebles, "fachada": fachada,
 			"acabados": { "suelos": suelos, "paredes": paredes, "habitaciones": habitaciones, "colecciones": colecciones } }
 	if barrios.has(barrio_id):
 		data["barrio"] = barrios[barrio_id]

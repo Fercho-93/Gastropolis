@@ -10,7 +10,10 @@ extends RefCounted
 ## sala vacía y cada uno en su puesto.
 
 ## Sube si cambia el formato, para poder adaptar (o rechazar) partidas antiguas.
-const VERSION := 1
+## 2: paredes finas (en el borde entre casillas); las de la versión 1 se convierten al cargar.
+## 3: el local comprado es un solar con paredes en sus cuatro lados; en las partidas de antes,
+## el edificio ya estaba hecho: se le ponen las paredes de la derecha y de abajo al cargar.
+const VERSION := 4
 
 
 ## La partida en un diccionario guardable (solo tipos básicos de Godot).
@@ -43,15 +46,17 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 		"azar": sim.rng.state,
 		"plano": {
 			"tamano": layout.size,
+			"puerta": layout.reception_cell.y,
 			"habitaciones": layout.rooms.duplicate(true),
-			"tabiques": layout.inner_walls.duplicate(),
 			"muebles": layout.furniture.duplicate(true),
 			"suelos": layout.floors.duplicate(),
 			"paredes": layout.walls.duplicate(true),
+			"puerta_entrada": layout.entrance_door,
 			"siguiente_mueble": layout._next_uid,
 			"siguiente_habitacion": layout._next_room_id,
 			"mesas_sucias": dirty_tables,
 		},
+		"fachada": sim.facade.serialize(),
 		"caja": { "dinero": sim.finances.money, "ingresos": sim.finances.income.duplicate(),
 				"gastos": sim.finances.expenses.duplicate() },
 		"historial": sim.history.duplicate(true),
@@ -90,22 +95,47 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	# El local: si se amplió, el plano base es más grande; luego, todo lo construido.
 	var plan: Dictionary = state["plano"]
 	var size: Vector2i = plan["tamano"]
-	if sim.layout.open_plan and size != sim.layout.size:
+	# La puerta de la calle puede estar en otra fila (partidas antiguas: la de siempre).
+	var door := int(plan.get("puerta", -1))
+	if sim.layout.open_plan and (size != sim.layout.size or (door >= 0 and door != sim.layout.reception_cell.y)):
 		var old := sim.layout
 		var finishes := { "suelos": old.floor_catalog, "paredes": old.wall_catalog,
 				"habitaciones": old.room_types, "colecciones": old.collections }
-		sim.layout = RestaurantLayout.new(LocalFactory.build(size.x - LocalFactory.BACK_WIDTH, size.y), old.catalog, finishes)
+		sim.layout = RestaurantLayout.new(LocalFactory.build(size.x - LocalFactory.BACK_WIDTH, size.y, door), old.catalog, finishes)
 	var layout := sim.layout
 	layout.rooms.assign(plan["habitaciones"].duplicate(true))
-	layout.inner_walls = plan["tabiques"].duplicate()
 	layout.furniture.assign(plan["muebles"].duplicate(true))
 	layout.floors = plan["suelos"].duplicate()
-	layout.walls = plan["paredes"].duplicate(true)
+	if int(state.get("version", 1)) < 2:
+		# Partida de antes de las paredes finas: se pasan al borde entre casillas.
+		WallMigration.from_v1(layout, plan["paredes"], plan.get("tabiques", {}))
+	else:
+		layout.walls = plan["paredes"].duplicate(true)
+	if int(state.get("version", 1)) < 3 and LotPlan.is_lot(layout):
+		for e in LotPlan.missing_walls(layout):
+			layout.walls[e] = WallPlan.segment("pared", RestaurantLayout.RAW_WALL)
+	if int(state.get("version", 1)) < 4 and LotPlan.is_lot(layout):
+		# Antes la entrada de un solar era un hueco de tres casillas; ahora es una puerta de una:
+		# si el edificio ya estaba cerrado, se tapian los dos tramos de al lado.
+		var row := layout.reception_cell.y
+		var sides: Array[Vector2i] = [WallPlan.front_edge(row - 1), WallPlan.front_edge(row + 1)]
+		var missing := LotPlan.missing_walls(layout)
+		if missing.all(func(e: Vector2i) -> bool: return sides.has(e) or LotPlan.is_entrance(layout, e)):
+			for e in missing:
+				if sides.has(e):
+					layout.walls[e] = WallPlan.segment("pared", RestaurantLayout.RAW_WALL)
+	layout.entrance_door = plan.get("puerta_entrada", "")
 	layout._next_uid = int(plan["siguiente_mueble"])
 	layout._next_room_id = int(plan["siguiente_habitacion"])
 	layout._rebuild()
 	for t in layout.tables:
 		t.dirty = t.uid in plan["mesas_sucias"]
+
+	# Partidas de antes de poder elegir la fachada: traían el toldo y el cartel de serie.
+	if state.has("fachada"):
+		sim.facade.restore(state["fachada"])
+	else:
+		sim.facade.set_ready_made()
 
 	var cash: Dictionary = state["caja"]
 	sim.finances.money = float(cash["dinero"])

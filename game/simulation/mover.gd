@@ -18,6 +18,11 @@ var jitter := Vector2.ZERO
 var last_cell: Vector2i
 ## Adonde quiere llegar.
 var goal: Vector2i
+## Adonde iba de verdad cuando, por estar ocupado su destino, se conformó con la casilla de
+## al lado (ver RestaurantSim._unblock); NO_DETOUR si va derecho a su destino. Mientras
+## tanto no cuenta como llegado: en cuanto se libra su sitio, sigue hasta él.
+var detour_to := NO_DETOUR
+const NO_DETOUR := Vector2i(-999, -999)
 ## En el último paso no pudo avanzar porque alguien ocupaba la casilla siguiente.
 var blocked := false
 ## Minutos que lleva sin poder avanzar hacia su destino.
@@ -25,6 +30,31 @@ var wait_time := 0.0
 ## Último recurso tras una espera muy larga: puede entrar en la siguiente casilla aunque
 ## la ocupe alguien que también va andando (atasco cara a cara), nunca alguien parado.
 var ghost := false
+## Cuántas veces ha pasado por cada casilla de camino a su destino actual: quien vuelve una y
+## otra vez a la misma está dando vueltas (dos que se ceden el paso el uno al otro sin fin en
+## un pasillo estrecho).
+var _visits := {}
+var _visits_goal := Vector2i(-999, -999)
+var _last_seen := Vector2i(-999, -999)
+
+
+## Apunta la casilla en la que está y devuelve cuántas veces ha pasado ya por ella de camino a
+## este destino.
+func count_visit() -> int:
+	if goal != _visits_goal:
+		_visits.clear()
+		_visits_goal = goal
+		_last_seen = Vector2i(-999, -999)
+	if last_cell != _last_seen:
+		_last_seen = last_cell
+		_visits[last_cell] = int(_visits.get(last_cell, 0)) + 1
+	return int(_visits.get(last_cell, 0))
+
+
+## Al llegar se empieza de cero (si luego le apartan, eso no es dar vueltas).
+func reset_visits() -> void:
+	_visits.clear()
+	_visits_goal = Vector2i(-999, -999)
 
 
 func _init(start: Vector2i, walk_speed: float = BASE_SPEED) -> void:
@@ -55,6 +85,7 @@ func occupied_cells() -> Array[Vector2i]:
 ## seguirá intentando quien lo mueva). Devuelve si ha encontrado camino.
 func go_to(layout: RestaurantLayout, target: Vector2i, occupied: Array[Vector2i] = []) -> bool:
 	goal = target
+	detour_to = NO_DETOUR
 	if try_go_to(layout, target, occupied):
 		return true
 	_keep_only_current_step()
@@ -100,7 +131,7 @@ func is_moving() -> bool:
 
 ## Ha llegado a su destino y está parado en él.
 func arrived() -> bool:
-	return path.is_empty() and last_cell == goal
+	return path.is_empty() and last_cell == goal and detour_to == NO_DETOUR
 
 
 ## Avanza `minutes`. `can_enter(cell) -> bool` dice si puede entrar en una casilla.

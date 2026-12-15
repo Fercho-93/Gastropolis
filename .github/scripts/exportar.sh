@@ -44,4 +44,8 @@ if [ -f "$OUT/$NAME.manifest.json" ]; then
   sed -i -E 's|"start_url"[[:space:]]*:[[:space:]]*"[^"]*"|"start_url":"./"|' "$OUT/$NAME.manifest.json"
   grep -q '"start_url":"./"' "$OUT/$NAME.manifest.json"
 fi
+# La app instalada debe enseñar siempre la última publicación (ver service_worker.py).
+if [ -f "$OUT/$NAME.service.worker.js" ]; then
+  python3 "$(dirname "$0")/service_worker.py" "$OUT/$NAME.service.worker.js"
+fi
 printf '%s\n%s\n%s\n' "$SAFE_BRANCH" "$SHORT" "$DATE" > "$OUT/version.txt"

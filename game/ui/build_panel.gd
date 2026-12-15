@@ -10,9 +10,9 @@ signal done
 
 const DECOR_TABS := [["mesas", "Mesas", "table"], ["plantas", "Plantas", "leaf"], ["decoracion", "Decoración", "gem"],
 		["luces", "Luces", "lamp"], ["servicio", "Servicio", "bell"], ["cocina", "Cocina", "chef"], ["equipo", "Equipo", "rooms"], ["suelos", "Suelos", "floor"], ["paredes", "Paredes", "roller"],
-		["ventanas", "Ventanas", "window"], ["cuadros", "Cuadros", "frame"]]
-const BUILD_TABS := [["habitaciones", "Habitaciones", "rooms"], ["tabiques", "Tabiques", "grid"],
-		["ampliar", "Ampliar local", "building"]]
+		["ventanas", "Ventanas", "window"], ["puertas", "Puertas", "door"], ["cuadros", "Cuadros", "frame"]]
+const BUILD_TABS := [["habitaciones", "Habitaciones", "rooms"], ["tabiques", "Muros", "grid"],
+		["fachada", "Fachada", "home"], ["ampliar", "Ampliar local", "building"]]
 const TABS := DECOR_TABS + BUILD_TABS
 const PAPER := UiStyle.PAPER
 const INK := UiStyle.NAVY
@@ -20,6 +20,10 @@ const GREEN := UiStyle.GREEN
 const GOLD := UiStyle.YELLOW
 const RED := UiStyle.RED
 const BLUE := UiStyle.BLUE
+## Fondo de la hoja (crema muy claro: las tarjetas blancas resaltan encima).
+const SHEET := Color("f7f5f0")
+## Fondo de la miniatura de cada tarjeta.
+const THUMB_BG := Color("f3eee5")
 
 var build: BuildMode
 var _tab := "mesas"
@@ -38,6 +42,26 @@ const GAMA_COLORS := { "B": Color("8e9aab"), "E": Color("2f7fd6"), "P": Color("c
 ## Botones que flotan junto al mueble o al plano, y las flechas para ampliar el local.
 var _float: HBoxContainer
 var _handles := {}
+## Catálogo plegado: solo quedan las pestañas, para ver más local.
+var _collapsed := false
+var _scroll: ScrollContainer
+var _strip: Control
+var _swipe: SwipeScroll
+## Flechas de la tira de tarjetas: -1 izquierda, 1 derecha.
+var _arrows := {}
+var _handle_icon: TextureRect
+var _ambience_toggle: Button
+## Tamaños de habitación (Libre, 2×2... 6×6): en la hoja de abajo, junto a las pestañas de
+## Construir, y no flotando sobre el local, donde tapaban la habitación que se pone.
+var _size_row: HBoxContainer
+## Para encuadrar el local al entrar en el modo (y no cada vez que cambia algo).
+var _was_visible := false
+## Barra flotante de la pieza elegida: distancia a la pieza y altura mínima (bajo la cabecera).
+const FLOAT_GAP := 70.0
+const FLOAT_TOP := 200.0
+## Alto del catálogo desplegado y plegado (lo que tapa de la pantalla).
+const SHEET_OPEN := 356.0
+const SHEET_FOLDED := 160.0
 
 
 func setup(build_mode: BuildMode) -> void:
@@ -57,8 +81,8 @@ func _build_ui() -> void:
 	# Hoja blanca de abajo: asa, pestañas con icono y el catálogo.
 	_bottom = PanelContainer.new()
 	_bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_bottom.offset_top = -356
-	var sheet := UiStyle.box(PAPER, 0, 26, true, UiStyle.LINE, 2)
+	_bottom.offset_top = -SHEET_OPEN
+	var sheet := UiStyle.box(SHEET, 0, 26, true, UiStyle.LINE, 2)
 	sheet.corner_radius_top_left = 40
 	sheet.corner_radius_top_right = 40
 	sheet.border_width_bottom = 0
@@ -71,31 +95,60 @@ func _build_ui() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 12)
 	_bottom.add_child(column)
-	var handle_row := CenterContainer.new()
+	# El asa pliega y despliega el catálogo (un toque), como la hoja de abajo de los
+	# juegos de móvil: así se ve el local entero mientras se coloca.
+	var handle_row := Button.new()
+	handle_row.flat = true
+	handle_row.focus_mode = Control.FOCUS_NONE
+	handle_row.custom_minimum_size = Vector2(0, 22)
+	handle_row.pressed.connect(_toggle_catalog)
+	column.add_child(handle_row)
+	var handle_box := HBoxContainer.new()
+	handle_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	handle_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	handle_box.add_theme_constant_override("separation", 10)
+	handle_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	handle_row.add_child(handle_box)
 	var handle := Panel.new()
 	handle.custom_minimum_size = Vector2(90, 8)
+	handle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	handle.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.LINE, 4, 0))
-	handle_row.add_child(handle)
-	column.add_child(handle_row)
+	handle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	handle_box.add_child(handle)
+	_handle_icon = UiStyle.icon_rect("chevron_down", UiStyle.FAINT, 22)
+	handle_box.add_child(_handle_icon)
 
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
 	column.add_child(header)
+	# Decorar / Construir: un selector de dos posiciones dentro de una pista gris.
+	var track := PanelContainer.new()
+	track.add_theme_stylebox_override("panel", UiStyle.box(Color("e9e6df"), 32, 5))
+	track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var sections := HBoxContainer.new()
-	sections.add_theme_constant_override("separation", 0)
-	sections.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sections.add_theme_constant_override("separation", 4)
+	track.add_child(sections)
 	for sec in [["decorar", "Decorar", "palette"], ["construir", "Construir", "hammer"]]:
 		var sb := Button.new()
 		sb.text = sec[1]
 		sb.icon = UiStyle.icon(sec[2])
-		sb.add_theme_constant_override("icon_max_width", 30)
-		sb.custom_minimum_size = Vector2(176, 76)
-		sb.add_theme_font_size_override("font_size", 23)
-		UiStyle.style_tab(sb, UiStyle.NAVY, Color.WHITE, UiStyle.BLUE_SOFT, UiStyle.BLUE_DARK)
+		sb.add_theme_constant_override("icon_max_width", 26)
+		sb.add_theme_constant_override("h_separation", 8)
+		sb.custom_minimum_size = Vector2(158, 62)
+		sb.add_theme_font_size_override("font_size", 21)
+		UiStyle.style_tab(sb, UiStyle.NAVY, Color.WHITE, Color(0, 0, 0, 0), UiStyle.INK)
+		var on := UiStyle.box(UiStyle.NAVY, 27, 16, true)
+		on.shadow_color = Color(UiStyle.NAVY, 0.3)
+		on.shadow_size = 6
+		on.shadow_offset = Vector2(0, 2)
+		sb.add_theme_stylebox_override("pressed", on)
+		sb.add_theme_stylebox_override("hover_pressed", on)
+		sb.add_theme_stylebox_override("hover", UiStyle.box(Color(1, 1, 1, 0.6), 27, 16))
+		sb.add_theme_stylebox_override("normal", UiStyle.box(Color(0, 0, 0, 0), 27, 16))
 		sb.pressed.connect(_show_section.bind(sec[0]))
 		sections.add_child(sb)
 		_section_buttons[sec[0]] = sb
-	header.add_child(sections)
+	header.add_child(track)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(8, 0)
 	header.add_child(gap)
@@ -105,27 +158,77 @@ func _build_ui() -> void:
 		b.icon = UiStyle.icon(t[2])
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		b.add_theme_constant_override("icon_max_width", 34)
-		b.custom_minimum_size = Vector2(106, 92)
-		b.add_theme_font_size_override("font_size", 17)
-		UiStyle.style_tab(b, BLUE, Color.WHITE, UiStyle.SOFT, INK)
+		b.add_theme_constant_override("icon_max_width", 30)
+		b.add_theme_constant_override("h_separation", 2)
+		b.custom_minimum_size = Vector2(100, 84)
+		b.add_theme_font_size_override("font_size", 16)
+		UiStyle.style_tab(b, BLUE, Color.WHITE, Color(0, 0, 0, 0), INK)
+		var tab_on := UiStyle.box(BLUE, 22, 8, true)
+		tab_on.shadow_color = Color(BLUE, 0.35)
+		tab_on.shadow_size = 8
+		tab_on.shadow_offset = Vector2(0, 3)
+		b.add_theme_stylebox_override("pressed", tab_on)
+		b.add_theme_stylebox_override("hover_pressed", tab_on)
+		b.add_theme_stylebox_override("normal", UiStyle.box(Color(0, 0, 0, 0), 22, 8))
+		b.add_theme_stylebox_override("hover", UiStyle.box(Color("ebe7df"), 22, 8))
 		b.pressed.connect(_show_tab.bind(t[0]))
 		header.add_child(b)
 		_tab_buttons[t[0]] = b
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
+	_size_row = HBoxContainer.new()
+	_size_row.add_theme_constant_override("separation", 8)
+	_size_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_size_row.visible = false
+	header.add_child(_size_row)
+	var gap2 := Control.new()
+	gap2.custom_minimum_size = Vector2(12, 0)
+	header.add_child(gap2)
 	var finish := UiStyle.button("Listo", "verde", func(): done.emit(), Vector2(190, 76), 28, "check")
 	finish.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(finish)
 
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 184)
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	column.add_child(scroll)
+	# Las tarjetas: una tira que se desliza con el dedo, con flechas a los lados cuando hay
+	# más tarjetas que no se ven.
+	_strip = Control.new()
+	_strip.custom_minimum_size = Vector2(0, 184)
+	column.add_child(_strip)
+	_scroll = ScrollContainer.new()
+	_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# Sin barra de desplazamiento (tapaba el pie de las tarjetas): se desliza con el dedo y
+	# hay flechas a los lados.
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_strip.add_child(_scroll)
 	_cards = HBoxContainer.new()
 	_cards.add_theme_constant_override("separation", 14)
-	scroll.add_child(_cards)
+	_scroll.add_child(_cards)
+	_swipe = SwipeScroll.new(_scroll)
+	add_child(_swipe)
+	for dir in [-1, 1]:
+		var arrow := Button.new()
+		arrow.icon = UiStyle.icon("chevron_left" if dir < 0 else "chevron_right")
+		arrow.expand_icon = true
+		arrow.focus_mode = Control.FOCUS_NONE
+		arrow.custom_minimum_size = Vector2(64, 64)
+		arrow.add_theme_color_override("icon_normal_color", INK)
+		arrow.add_theme_color_override("icon_pressed_color", INK)
+		arrow.add_theme_color_override("icon_hover_color", INK)
+		arrow.add_theme_constant_override("icon_max_width", 34)
+		for state in ["normal", "hover", "pressed"]:
+			arrow.add_theme_stylebox_override(state, UiStyle.box(Color(1, 1, 1, 0.94), 32, 0, true))
+		arrow.set_anchors_preset(Control.PRESET_CENTER_LEFT if dir < 0 else Control.PRESET_CENTER_RIGHT)
+		arrow.offset_top = -40
+		arrow.offset_bottom = 24
+		arrow.offset_left = 4 if dir < 0 else -68
+		arrow.offset_right = 68 if dir < 0 else -4
+		arrow.pressed.connect(_page_cards.bind(dir))
+		arrow.visible = false
+		_strip.add_child(arrow)
+		_arrows[dir] = arrow
+	_scroll.get_h_scroll_bar().value_changed.connect(func(_v: float): _update_arrows())
+	_scroll.get_h_scroll_bar().changed.connect(_update_arrows)
 
 	_actions = PanelContainer.new()
 	_actions.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -187,18 +290,35 @@ func _round(icon_name: String, bg: Color, fg: Color, action: Callable, size: flo
 
 
 ## Pone los botones flotantes y las flechas de las paredes en su sitio de la pantalla.
-func _process(_delta: float) -> void:
+func _exit_tree() -> void:
+	RoomFinishes.show_facade = false
+
+
+func _process(delta: float) -> void:
+	RoomFinishes.show_facade = build != null and build.active and is_visible_in_tree() and _tab == "fachada"
 	if build == null or not build.active:
 		return
+	# Mientras se arrastra un mueble o se dibuja, el catálogo se vuelve casi transparente
+	# para ver qué hay debajo del dedo (como en los Sims al llevar un objeto).
+	var busy := build.carrying or build.dragging
+	var alpha := 0.3 if busy else 1.0
+	_bottom.modulate.a = move_toward(_bottom.modulate.a, alpha, delta * 5.0)
+	_header.modulate.a = _bottom.modulate.a
+	_actions.modulate.a = _bottom.modulate.a
 	var view := get_viewport().get_visible_rect().size
 	if _float.visible:
 		var p := build.camera.unproject_position(build.focus_point())
 		_float.reset_size()
 		var size := _float.get_combined_minimum_size()
-		var pos := p - Vector2(size.x / 2.0, size.y + 70.0)
+		var pos := p - Vector2(size.x / 2.0, size.y + FLOAT_GAP)
 		var bottom_limit := view.y - _bottom.size.y - (_actions.size.y + 30.0 if _actions.visible else 16.0) - size.y
 		pos.x = clampf(pos.x, 16.0, view.x - size.x - 16.0)
-		pos.y = clampf(pos.y, 200.0, maxf(200.0, bottom_limit))
+		# Si no cabe encima (bajo la cabecera), va debajo de la pieza: antes se quedaba pegada
+		# a la cabecera, justo encima de la pieza, y tapaba el sitio donde se apoya el dedo
+		# para arrastrarla.
+		if pos.y < FLOAT_TOP and p.y + FLOAT_GAP <= bottom_limit:
+			pos.y = p.y + FLOAT_GAP
+		pos.y = clampf(pos.y, FLOAT_TOP, maxf(FLOAT_TOP, bottom_limit))
 		_float.position = pos
 	for axis in _handles:
 		var h: WallHandle = _handles[axis]
@@ -247,32 +367,52 @@ class WallHandle extends Control:
 func _build_header() -> void:
 	_header = PanelContainer.new()
 	_header.add_theme_stylebox_override("panel", UiStyle.box(Color(1, 1, 1, 0.96), 30, 22, true, UiStyle.LINE, 2))
-	_header.position = Vector2(24, 112)
+	_header.position = Vector2(24, 104)
 	add_child(_header)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	_header.add_child(row)
-	row.add_child(UiStyle.icon_badge("hammer", Color("e6f0fd"), BLUE, 60))
-	var texts := VBoxContainer.new()
-	texts.add_theme_constant_override("separation", -4)
-	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	texts.add_child(UiStyle.label("Modo Construir y Decorar", 28, INK, 900))
-	texts.add_child(UiStyle.label("Diseña, amuebla y personaliza tu restaurante · el tiempo está parado", 19, UiStyle.MUTED, 700))
-	row.add_child(texts)
+	# Una sola línea: qué modo es, que el tiempo está parado y los interruptores. Ocupa poco
+	# para dejar ver el local.
+	var badge := TextureRect.new()
+	badge.texture = load("res://ui/icons/app_construir.svg")
+	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	badge.custom_minimum_size = Vector2(46, 46)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(badge)
+	var title := UiStyle.label("Construir y decorar", 23, INK, 900)
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(title)
+	row.add_child(UiStyle.chip("Tiempo parado", UiStyle.MUTED, "pause", 17, UiStyle.SOFT))
 	var divider := ColorRect.new()
 	divider.color = UiStyle.LINE
-	divider.custom_minimum_size = Vector2(2, 50)
+	divider.custom_minimum_size = Vector2(2, 40)
 	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(divider)
+	_ambience_toggle = Button.new()
+	_ambience_toggle.toggle_mode = true
+	_ambience_toggle.text = "Ambiente"
+	_ambience_toggle.icon = UiStyle.icon("heart")
+	_ambience_toggle.focus_mode = Control.FOCUS_NONE
+	_ambience_toggle.add_theme_constant_override("icon_max_width", 24)
+	_ambience_toggle.add_theme_font_override("font", UiStyle.font(800))
+	_ambience_toggle.add_theme_font_size_override("font_size", 20)
+	_ambience_toggle.custom_minimum_size = Vector2(0, 50)
+	_ambience_toggle.tooltip_text = "Ver el ambiente de cada mesa"
+	UiStyle.style_tab(_ambience_toggle, UiStyle.PINK, Color.WHITE, UiStyle.SOFT, INK)
+	_ambience_toggle.toggled.connect(func(on: bool): build.set_show_ambience(on))
+	row.add_child(_ambience_toggle)
 	_free_toggle = CheckButton.new()
 	_free_toggle.text = "Modo libre (gratis)"
 	_free_toggle.focus_mode = Control.FOCUS_NONE
 	_free_toggle.add_theme_font_override("font", UiStyle.font(800))
-	_free_toggle.add_theme_font_size_override("font_size", 22)
+	_free_toggle.add_theme_font_size_override("font_size", 20)
 	for key in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
 		_free_toggle.add_theme_color_override(key, INK)
 	_free_toggle.toggled.connect(_on_free_toggled)
 	row.add_child(_free_toggle)
+	# Las paredes (subidas, cortadas o bajadas) se cambian con WallView, en el borde derecho.
 
 
 func _on_free_toggled(on: bool) -> void:
@@ -308,7 +448,10 @@ func _show_section(section: String) -> void:
 
 func _show_tab(tab: String) -> void:
 	var leaving_expand := _tab == "ampliar" and tab != "ampliar"
+	var changing := tab != _tab
 	_tab = tab
+	if _collapsed:
+		_set_collapsed(false)
 	var section := _section_of(tab)
 	for sec in _section_buttons:
 		_section_buttons[sec].set_pressed_no_signal(sec == section)
@@ -318,22 +461,30 @@ func _show_tab(tab: String) -> void:
 	if tab == "ampliar":
 		build.choose_expand()
 		_frame_expansion.call_deferred()
-	elif leaving_expand or (build.mode != BuildMode.Mode.NADA and _section_of(_tab) != _mode_section()):
+	elif leaving_expand or (build.mode != BuildMode.Mode.NADA and (changing or _section_of(_tab) != _mode_section())):
+		# Al cambiar de pestaña se suelta lo que se tenía en la mano: si no, se quedaba el
+		# mueble flotando con su mensaje mientras se miraban, por ejemplo, los suelos.
 		build.cancel()
 	for child in _cards.get_children():
 		_cards.remove_child(child)
 		child.queue_free()
 	_card_buttons.clear()
+	if changing:
+		_scroll.scroll_horizontal = 0
 	var layout := build.sim.layout
 	match tab:
 		"suelos":
 			for id in layout.floor_catalog:
 				var def: Dictionary = layout.floor_catalog[id]
+				if def.get("en_bruto", false):
+					continue  # La solera es como viene el local: no se compra.
 				var info := "%d € · amb %+d · limp %+d" % [int(def["precio"]), int(def["ambiente"]), int(def["limpieza"])]
 				_add_card("f:" + id, def["nombre"], info, _swatch(FinishTextures.floor_texture(id)), build.choose_floor.bind(id))
 		"paredes":
 			for id in layout.wall_catalog.get("estilos", {}):
 				var def: Dictionary = layout.wall_catalog["estilos"][id]
+				if def.get("en_bruto", false):
+					continue
 				var texture := FinishTextures.wall_texture(id)
 				var thumb := _swatch(texture) if texture != null else _color_swatch(Color(def["color"]))
 				_add_card("p:estilo:" + id, def["nombre"], "%d € por tramo · amb. %+d" % [int(def["precio"]), int(def["ambiente"])], thumb, build.choose_wall.bind("estilo", id))
@@ -342,16 +493,46 @@ func _show_tab(tab: String) -> void:
 				var def: Dictionary = layout.wall_catalog["aberturas"][id]
 				_add_card("p:abertura:" + id, def["nombre"], "%d € · amb. +%s" % [int(def["precio"]), _num(def["ambiente"])], Icon.new("abertura", id), build.choose_wall.bind("abertura", id))
 			_add_card("p:abertura:", "Tapiar ventana", "Cierra el hueco", Icon.new("quitar", ""), build.choose_wall.bind("abertura", ""))
+		"puertas":
+			# Como las ventanas: se elige el modelo y se toca una puerta (o la entrada de la calle).
+			for id in DoorStyles.catalog(layout):
+				var def: Dictionary = DoorStyles.catalog(layout)[id]
+				var icon := Icon.new("puerta", id)
+				icon.door = def
+				_add_card("p:puerta:" + id, def["nombre"], "%d € · amb. +%s" % [int(def["precio"]), _num(def["ambiente"])], icon, build.choose_wall.bind("puerta", id))
 		"habitaciones":
-			for id in layout.room_types:
-				var def: Dictionary = layout.room_types[id]
-				_add_card("h:" + id, def["nombre"], "%d € por casilla" % int(def["precio_casilla"]), Icon.new("habitacion", id, Color(def["color"])), build.choose_room.bind(id))
-			_add_card("h:", "Derribar", "Si está vacía", Icon.new("quitar", ""), build.choose_room.bind(""))
+			# Como en los Sims: la habitación vacía (sus muebles deciden qué es), las ya hechas
+			# con todo dentro y el derribo.
+			_add_card("h:" + RoomStamp.FREE, "Habitación", "Vacía: tú la llenas", Icon.new("pared", "sala"), build.choose_room.bind(RoomStamp.FREE))
+			for preset in RoomPresets.catalog():
+				var use: Dictionary = layout.room_types.get(preset["uso"], {})
+				var size := RoomPresets.size_of(preset)
+				var icon := Icon.new("habitacion", preset["uso"], Color(use.get("color", "ffffff")))
+				icon.badge = "%d×%d" % [size.x, size.y]
+				_add_card("hh:" + preset["id"], preset["nombre"], "Con su equipo", icon, build.choose_preset.bind(preset["id"]))
+			_add_card("h:", "Derribar", "Vende su equipo y paredes", Icon.new("quitar", ""), build.choose_room.bind(""))
 		"tabiques":
-			_add_card("t:rodear", "Rodear con paredes", "%d €/casilla + puerta" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "rodear"), build.choose_inner.bind("rodear"))
-			_add_card("t:pared", "Pared interior", "%d € por casilla" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "pared"), build.choose_inner.bind("pared"))
+			if LotPlan.is_lot(layout):
+				var raise := LotBuilder.building_plan(build.sim)
+				var raise_note := "Hecho" if (raise["paredes"] as Array).is_empty() and (raise["suelo"] as Array).is_empty() else "Paredes alrededor y solera · %d €" % int(raise["coste"])
+				_add_card("t:edificio", "Edificio entero", raise_note, Icon.new("pared", "edificio"), build.choose_inner.bind("edificio"))
+				_add_card("h:" + RoomStamp.FREE, "Habitación", "Paredes, puerta y suelo · arrastra", Icon.new("pared", "sala"), build.choose_room.bind(RoomStamp.FREE))
+			_add_card("t:pared", "Pared", "%d € por tramo · de esquina a esquina" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "pared"), build.choose_inner.bind("pared"))
+			_add_card("t:rodear", "Rodear habitación", "%d €/tramo + puerta" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "rodear"), build.choose_inner.bind("rodear"))
 			_add_card("t:puerta", "Puerta", "%d € · en una pared" % int(RestaurantSim.DOOR_PRICE), Icon.new("pared", "puerta"), build.choose_inner.bind("puerta"))
 			_add_card("t:quitar", "Tirar pared o puerta", "Recuperas la mitad", Icon.new("pared", "quitar"), build.choose_inner.bind("quitar"))
+		"fachada":
+			var facade: Facade = build.sim.facade
+			if layout.open_plan:
+				_add_card("fa:puerta", "Puerta de la calle", "Muévela · %d €" % int(build.sim.door_cost()), Icon.new("pared", "puerta"), build.choose_door)
+			for part in Facade.PARTS:
+				for def in facade.options(part):
+					var icon := Icon.new("fachada", part)
+					icon.data = def
+					_add_card("fa:%s:%s" % [part, def["id"]], def["nombre"], "%d € · visibilidad +%d %%" % [int(def["precio"]), roundi(float(def["visibilidad"]) * 100.0)],
+							icon, build.set_facade.bind(part, def["id"]))
+				if facade.parts.get(part, "") != "":
+					_add_card("fa:%s:" % part, Facade.PART_NAMES[part][1], "Recuperas la mitad", Icon.new("quitar", ""), build.set_facade.bind(part, ""))
 		"ampliar":
 			_cards.add_child(_license_card())
 		"cuadros", "luces", "decoracion", "plantas", "servicio", "mesas":
@@ -391,10 +572,39 @@ func _frame_expansion() -> void:
 	build.camera.frame_area(ground, Rect2(40.0, top, view.x - 80.0, view.y - _bottom.size.y - 130.0 - top))
 
 
+## Encuadra el local entero en el hueco que dejan libre la cabecera y el catálogo.
+func _frame_local() -> void:
+	if not build.active or build.mode == BuildMode.Mode.AMPLIAR:
+		return
+	var size := build.sim.layout.size
+	var view := get_viewport().get_visible_rect().size
+	var top := _header.get_global_rect().end.y
+	var bottom := view.y - _bottom.size.y - 10.0
+	build.camera.frame_area(Rect2(-0.5, -0.5, size.x, size.y), Rect2(40.0, top, view.x - 80.0, bottom - top))
+
+
+func _toggle_catalog() -> void:
+	_set_collapsed(not _collapsed)
+
+
+## Pliega o despliega el catálogo. Plegado quedan las pestañas y el botón Listo.
+func _set_collapsed(on: bool) -> void:
+	_collapsed = on
+	_strip.visible = not on
+	_bottom.offset_top = -(SHEET_FOLDED if on else SHEET_OPEN)
+	_handle_icon.texture = UiStyle.icon("chevron_up" if on else "chevron_down")
+	_place_actions.call_deferred()
+
+
+## La pestaña abierta (para volver a ella cuando se rehace la escena tras una obra).
+func current_tab() -> String:
+	return _tab
+
+
 ## Sección de la herramienta que está en uso.
 func _mode_section() -> String:
 	match build.mode:
-		BuildMode.Mode.HABITACION, BuildMode.Mode.TABIQUE, BuildMode.Mode.AMPLIAR:
+		BuildMode.Mode.HABITACION, BuildMode.Mode.TABIQUE, BuildMode.Mode.AMPLIAR, BuildMode.Mode.PUERTA:
 			return "construir"
 	return "decorar"
 
@@ -476,30 +686,70 @@ static func _num(value: Variant) -> String:
 ## Tarjeta del catálogo: miniatura, nombre, precio y lo que aporta.
 func _add_card(key: String, name: String, info: String, thumb: Control, action: Callable) -> void:
 	var card := Button.new()
-	card.custom_minimum_size = Vector2(240, 184)
+	card.custom_minimum_size = Vector2(236, 182)
 	card.focus_mode = Control.FOCUS_NONE
-	card.pressed.connect(action)
+	# Si el dedo ha deslizado la tira, no se pulsa la tarjeta en la que se soltó.
+	card.pressed.connect(func():
+		if not _swipe.just_swiped():
+			action.call())
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 12
-	box.offset_right = -12
-	box.offset_top = 10
+	box.offset_left = 8
+	box.offset_right = -8
+	box.offset_top = 8
 	box.offset_bottom = -8
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 2)
+	box.add_theme_constant_override("separation", 3)
 	card.add_child(box)
-	box.add_child(thumb)
-	for text in [name, info]:
-		var is_title: bool = text == name
-		var label := UiStyle.label(text, 21 if is_title else 17, INK if is_title else UiStyle.MUTED, 800 if is_title else 700)
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.clip_text = true
-		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		box.add_child(label)
-	for child in box.get_children():
+	# La miniatura, sobre un fondo crema redondeado.
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", UiStyle.box(THUMB_BG, 16, 0))
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(thumb)
+	box.add_child(frame)
+	var title := UiStyle.label(name, 19, INK, 800)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	box.add_child(title)
+	# Debajo, el precio en verde (si lo hay) y lo demás en gris.
+	var parts := info.split(" · ", true, 1)
+	var line := HBoxContainer.new()
+	line.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.add_theme_constant_override("separation", 6)
+	box.add_child(line)
+	var rest := info
+	if parts.size() >= 1 and parts[0].ends_with("€"):
+		line.add_child(UiStyle.label(parts[0], 15, UiStyle.GREEN.darkened(0.25), 900))
+		rest = parts[1] if parts.size() > 1 else ""
+	if rest != "":
+		var more := UiStyle.label(rest, 15, UiStyle.MUTED, 700)
+		more.clip_text = true
+		more.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		more.size_flags_horizontal = Control.SIZE_EXPAND_FILL if line.get_child_count() > 0 else Control.SIZE_FILL
+		if line.get_child_count() == 0:
+			more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			more.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(more)
+	for child in [frame, title, line] + line.get_children():
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cards.add_child(card)
 	_card_buttons[key] = card
+
+
+## Las flechas se ven solo si hay tarjetas escondidas hacia ese lado.
+func _update_arrows() -> void:
+	var bar := _scroll.get_h_scroll_bar()
+	var hidden_right := bar.max_value - bar.page - _scroll.scroll_horizontal
+	_arrows[-1].visible = _scroll.scroll_horizontal > 4
+	_arrows[1].visible = hidden_right > 4
+
+
+## Flecha: pasa casi una pantalla de tarjetas hacia ese lado.
+func _page_cards(dir: int) -> void:
+	var step := maxf(_scroll.size.x * 0.8, 240.0)
+	var tween := create_tween()
+	tween.tween_property(_scroll, "scroll_horizontal", int(_scroll.scroll_horizontal + dir * step), 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 ## Muestra de un material: la textura repetida.
@@ -522,15 +772,26 @@ func _color_swatch(color: Color) -> Control:
 
 ## Dibujo de una ventana, un adorno de pared o el borrador, para las tarjetas.
 class Icon extends Control:
+	const ROOM_ART := "res://ui/art/habitaciones/%s.svg"
 	const OPENINGS := { "ventana_pequena": [0.5, 0.95, 1.35], "ventana": [0.7, 0.7, 1.35], "ventanal": [0.9, 0.1, 1.45] }
 	var kind := ""
 	var id := ""
 	var tint := Color.WHITE
+	## Ilustración de la habitación; se carga al crear la tarjeta, no al dibujarla.
+	var art: Texture2D
+	## Etiqueta en la esquina (el tamaño de una habitación hecha), o "".
+	var badge := ""
+	## Datos del modelo de puerta que se dibuja (kind "puerta").
+	var door := {}
+	## Datos del elemento de fachada que se dibuja (kind "fachada").
+	var data := {}
 
 	func _init(k: String, i: String, c: Color = Color.WHITE) -> void:
 		kind = k
 		id = i
 		tint = c
+		if kind == "habitacion":
+			art = _room_art(id)
 		custom_minimum_size = Vector2(220, 116)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -551,6 +812,10 @@ class Icon extends Control:
 				draw_rect(glass, Color("a9d3f0"))
 				draw_line(Vector2(c.x, glass.position.y), Vector2(c.x, glass.end.y), Color.WHITE, 2.0)
 			"habitacion":
+				if art != null:
+					_draw_cover(art)
+					_draw_badge()
+					return
 				draw_rect(Rect2(Vector2.ZERO, size), Color("e9dfcb"))
 				draw_rect(Rect2(c - Vector2(70, 40), Vector2(140, 80)), Color(tint, 0.55))
 				draw_rect(Rect2(c - Vector2(70, 40), Vector2(140, 80)), tint.darkened(0.3), false, 3.0)
@@ -578,6 +843,17 @@ class Icon extends Control:
 						draw_circle(c + Vector2(-18, -4), 9.0, Color("8ec1ec"))
 						draw_rect(Rect2(c + Vector2(4, -12), Vector2(28, 16)), brown)
 						draw_rect(Rect2(c + Vector2(-34, 8), Vector2(26, 8)), Color("c98a96"))
+					"edificio":
+						# Solar de césped con el edificio levantado encima.
+						draw_rect(Rect2(c + Vector2(-66, -38), Vector2(132, 76)), Color("8cc063"))
+						draw_rect(Rect2(c + Vector2(-50, -28), Vector2(100, 56)), Color("bdbdb5"))
+						draw_rect(Rect2(c + Vector2(-50, -28), Vector2(100, 56)), wall, false, 8.0)
+						draw_rect(Rect2(c + Vector2(-54, -4), Vector2(8, 18)), Color("bdbdb5"))
+					"sala":
+						draw_rect(Rect2(c + Vector2(-50, -32), Vector2(100, 64)), Color("d8c7a6"))
+						draw_rect(Rect2(c + Vector2(-50, -32), Vector2(100, 64)), wall.darkened(0.15), false, 8.0)
+						draw_rect(Rect2(c + Vector2(-12, 24), Vector2(24, 12)), Color("d8c7a6"))
+						draw_line(c + Vector2(-40, -22), c + Vector2(40, 22), Color(1, 1, 1, 0.6), 3.0)
 					"rodear":
 						draw_rect(Rect2(c + Vector2(-50, -32), Vector2(100, 64)), wall, false, 8.0)
 						draw_rect(Rect2(c + Vector2(-10, 24), Vector2(20, 12)), Color("f3e6d3"))
@@ -589,6 +865,236 @@ class Icon extends Control:
 				draw_line(c + Vector2(-34, 24), c + Vector2(34, -24), Color("e57373"), 5.0)
 			"adorno":
 				_draw_ornament(c)
+			"puerta":
+				_draw_door(c)
+			"fachada":
+				_draw_facade(c)
+
+	## Un trozo de fachada con su puerta y el elemento puesto, visto de frente.
+	func _draw_facade(c: Vector2) -> void:
+		var c1 := Color(data.get("color", "8a5a35"))
+		var c2 := Color(data.get("color2", data.get("color", "6d4428")))
+		var ink := Color(data.get("texto", "f3e6d3"))
+		var form: String = data.get("forma", "")
+		draw_rect(Rect2(Vector2.ZERO, size), Color("dfe9f0"))
+		var ground := size.y - 12.0
+		draw_rect(Rect2(Vector2(0, ground), Vector2(size.x, 12)), Color("cfd3d1"))
+		var wall := Rect2(Vector2(c.x - 70, 30), Vector2(140, ground - 30))
+		draw_rect(wall, Color("efe4d2"))
+		var door := Rect2(Vector2(c.x - 16, ground - 52), Vector2(32, 52))
+		draw_rect(door, Color("a9c4d6"))
+		draw_rect(door, Color("3b4048"), false, 3.0)
+		var font := UiStyle.font(800)
+		match id:
+			"toldo":
+				match form:
+					"capota":
+						draw_circle(Vector2(c.x, door.position.y - 2), 30.0, c1)
+						draw_rect(Rect2(Vector2(c.x - 34, door.position.y - 2), Vector2(68, 12)), Color("efe4d2"))
+						draw_rect(Rect2(Vector2(c.x - 31, door.position.y - 4), Vector2(62, 4)), Color("c9a15a"))
+					"marquesina":
+						draw_rect(Rect2(Vector2(c.x - 38, door.position.y - 10), Vector2(76, 6)), Color(c2, 0.8))
+						draw_rect(Rect2(Vector2(c.x - 38, door.position.y - 10), Vector2(76, 6)), c1, false, 2.0)
+						draw_line(Vector2(c.x - 30, wall.position.y + 4), Vector2(c.x - 36, door.position.y - 8), c1, 2.0)
+						draw_line(Vector2(c.x + 30, wall.position.y + 4), Vector2(c.x + 36, door.position.y - 8), c1, 2.0)
+					_:
+						var half := 62.0 if form == "corrido" else 34.0
+						var top := door.position.y - 22
+						var n := 1 if form == "corrido" else 7
+						var w := half * 2.0 / n
+						for k in n:
+							var x := c.x - half + k * w
+							var col := c1 if k % 2 == 0 or c1 == c2 else c2
+							draw_colored_polygon(PackedVector2Array([Vector2(x + 4, top), Vector2(x + w + 4, top), Vector2(x + w, top + 18), Vector2(x, top + 18)]), col)
+						for k in int(half * 2.0 / 10.0):
+							var x := c.x - half + k * 10.0
+							draw_circle(Vector2(x + 5, top + 19), 5.0, c1 if c1 == c2 or k % 2 == 0 else c2)
+			"cartel":
+				var board := Rect2(Vector2(c.x - 60, 10), Vector2(120, 28))
+				match form:
+					"letras":
+						draw_line(Vector2(c.x - 54, 36), Vector2(c.x + 54, 36), Color("8d7a55"), 2.0)
+					"azulejo":
+						draw_rect(board.grow(3), Color("2a4f9b"))
+						draw_rect(board, c1)
+					_:
+						draw_rect(board.grow(2), c1.darkened(0.35))
+						draw_rect(board, c1)
+				var text := "MI RESTAURANTE"
+				var fs := 13
+				while fs > 8 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > board.size.x - 10.0:
+					fs -= 1
+				var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				if form == "neon" or data.get("luz", false):
+					draw_string(font, Vector2(c.x - tw / 2.0, 30), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(ink, 0.35))
+				draw_string(font, Vector2(c.x - tw / 2.0, 29), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+			"banderola":
+				var arm := Vector2(c.x + 30, 50)
+				draw_line(arm, arm + Vector2(44, 0), Color("2b2b2b"), 3.0)
+				var center := arm + Vector2(30, 22)
+				match form:
+					"disco":
+						draw_circle(center, 18.0, c1)
+						draw_circle(center, 9.0, Color("f7f4ec"))
+						draw_line(center + Vector2(-13, -8), center + Vector2(-13, 8), ink, 2.0)
+						draw_line(center + Vector2(13, -8), center + Vector2(13, 8), ink, 2.0)
+					_:
+						var r := Rect2(center - Vector2(22, 14), Vector2(44, 28))
+						draw_rect(r.grow(2), Color("8d959b") if form == "caja" else Color("fbf6ee"))
+						draw_rect(r, c1)
+						var t := "COMIDAS" if form == "caja" else "CAFÉ"
+						var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+						draw_string(font, center + Vector2(-w / 2.0, 4), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ink)
+			"pizarra":
+				var x := c.x + 34.0
+				match form:
+					"atril":
+						draw_line(Vector2(x + 12, ground), Vector2(x + 12, ground - 34), c1, 3.0)
+						draw_rect(Rect2(Vector2(x, ground - 46), Vector2(26, 16)), c2)
+						draw_rect(Rect2(Vector2(x, ground - 46), Vector2(26, 16)), c1, false, 2.0)
+					"mural":
+						draw_rect(Rect2(Vector2(x, ground - 52), Vector2(28, 32)), c2)
+						draw_rect(Rect2(Vector2(x + 3, ground - 49), Vector2(22, 26)), c1)
+						for k in 3:
+							draw_line(Vector2(x + 6, ground - 44 + k * 7), Vector2(x + 22, ground - 44 + k * 7), ink, 1.5)
+					_:
+						draw_colored_polygon(PackedVector2Array([Vector2(x, ground), Vector2(x + 6, ground - 38), Vector2(x + 26, ground - 38), Vector2(x + 32, ground)]), c2)
+						draw_rect(Rect2(Vector2(x + 7, ground - 34), Vector2(18, 26)), c1)
+						for k in 3:
+							draw_line(Vector2(x + 9, ground - 29 + k * 7), Vector2(x + 23, ground - 29 + k * 7), ink, 1.5)
+			"plantas":
+				for side in [-1.0, 1.0]:
+					var x: float = c.x + side * 30.0
+					match form:
+						"boj":
+							draw_rect(Rect2(Vector2(x - 9, ground - 18), Vector2(18, 18)), c1)
+							draw_circle(Vector2(x, ground - 27), 11.0, c2)
+						"olivo":
+							draw_rect(Rect2(Vector2(x - 8, ground - 20), Vector2(16, 20)), c1)
+							draw_line(Vector2(x, ground - 20), Vector2(x, ground - 44), Color("6b5340"), 2.0)
+							for k in 4:
+								draw_circle(Vector2(x + cos(k * 1.6) * 8.0, ground - 50 + sin(k * 1.6) * 5.0), 7.0, c2.lerp(Color("a9b98f"), (k % 2) * 0.4))
+						_:
+							draw_colored_polygon(PackedVector2Array([Vector2(x - 8, ground - 16), Vector2(x + 8, ground - 16), Vector2(x + 6, ground), Vector2(x - 6, ground)]), c1)
+							draw_circle(Vector2(x, ground - 22), 8.0, Color("5d9e4f"))
+							for k in 3:
+								draw_circle(Vector2(x - 5 + k * 5, ground - 26 + (k % 2) * 4), 3.5, c2)
+			"luces":
+				match form:
+					"guirnalda":
+						for k in 13:
+							var x := wall.position.x + 6 + k * 10.5
+							var y := wall.position.y + 8 + 8.0 * sin(PI * fmod(k, 6.0) / 6.0)
+							draw_circle(Vector2(x, y), 3.5, ink)
+					"focos":
+						for side in [-1.0, 1.0]:
+							var base: Vector2 = Vector2(c.x + side * 34, wall.position.y + 4)
+							draw_line(base, base + Vector2(side * -10, -12), c1, 2.0)
+							draw_circle(base + Vector2(side * -10, -12), 4.0, c1)
+							draw_colored_polygon(PackedVector2Array([base + Vector2(side * -10, -10), base + Vector2(side * -40, 30), base + Vector2(side * -4, 30)]), Color(ink, 0.35))
+					_:
+						for side in [-1.0, 1.0]:
+							var at: Vector2 = Vector2(c.x + side * 28, door.position.y + 10)
+							draw_rect(Rect2(at - Vector2(6, 8), Vector2(12, 16)), c1)
+							draw_rect(Rect2(at - Vector2(4, 5), Vector2(8, 10)), ink)
+
+	## Una puerta vista de frente, en su pared, según su forma (ver DoorStyles).
+	func _draw_door(c: Vector2) -> void:
+		var c1 := Color(door.get("color", "8a5a35"))
+		var c2 := Color(door.get("color2", door.get("color", "6d4428")))
+		var glass := Color("a9d3f0")
+		draw_rect(Rect2(Vector2(c.x - 70, 6), Vector2(140, 104)), Color("e6d7bf"))
+		draw_rect(Rect2(Vector2(c.x - 80, 108), Vector2(160, 4)), Color("b9a988"))
+		var hole := Rect2(Vector2(c.x - 30, 22), Vector2(60, 86))
+		var form: String = door.get("forma", "paso")
+		var arched := form in ["arco", "rustica"]
+		if arched:
+			draw_circle(Vector2(c.x, hole.position.y + 30), 30.0, Color("7a6a55"))
+			hole = Rect2(hole.position + Vector2(0, 30), hole.size - Vector2(0, 30))
+		draw_rect(hole, Color("7a6a55"))
+		match form:
+			"paso":
+				draw_rect(hole.grow(4), c1, false, 6.0)
+			"arco":
+				draw_arc(Vector2(c.x, hole.position.y), 33.0, PI, TAU, 24, c1, 5.0)
+			"hoja":
+				draw_rect(hole.grow(4), c2, false, 6.0)
+				draw_rect(hole, c1)
+				draw_rect(Rect2(hole.position + Vector2(10, 8), Vector2(40, 30)), c2, false, 3.0)
+				draw_rect(Rect2(hole.position + Vector2(10, 46), Vector2(40, 30)), c2, false, 3.0)
+				draw_circle(hole.position + Vector2(50, 46), 3.5, Color("d9b45a"))
+			"cristal":
+				draw_rect(hole, glass)
+				draw_rect(hole, c1, false, 6.0)
+				draw_line(hole.position + Vector2(48, 30), hole.position + Vector2(48, 56), Color("c9ccd1"), 3.0)
+			"doble":
+				draw_rect(hole, glass)
+				draw_rect(hole, c1, false, 5.0)
+				draw_line(Vector2(c.x, hole.position.y), Vector2(c.x, hole.end.y), c1, 4.0)
+				for x in [-6.0, 6.0]:
+					draw_line(Vector2(c.x + x, hole.position.y + 32), Vector2(c.x + x, hole.position.y + 54), Color("f5e6b8"), 2.0)
+			"vaiven":
+				for x in [hole.position.x, c.x + 1]:
+					var half := Rect2(Vector2(x, hole.position.y + 26), Vector2(29, 40))
+					draw_rect(half, c1)
+					for k in 4:
+						draw_line(Vector2(x + 2, half.position.y + 6 + k * 9), Vector2(x + 27, half.position.y + 6 + k * 9), c1.darkened(0.25), 2.0)
+			"rustica":
+				draw_circle(Vector2(c.x, hole.position.y), 30.0, c1)
+				draw_rect(hole, c1)
+				for k in 3:
+					var x := hole.position.x + 15.0 * (k + 1)
+					draw_line(Vector2(x, hole.position.y - 26), Vector2(x, hole.end.y), c1.darkened(0.3), 2.0)
+				for y in [hole.position.y + 4, hole.end.y - 16]:
+					draw_rect(Rect2(Vector2(hole.position.x, y), Vector2(60, 5)), c2)
+				draw_circle(hole.position + Vector2(48, 26), 4.0, c2)
+			"metal":
+				draw_rect(hole.grow(4), c2, false, 6.0)
+				draw_rect(hole, c1)
+				draw_circle(hole.position + Vector2(30, 26), 12.0, c2)
+				draw_circle(hole.position + Vector2(30, 26), 8.0, glass)
+				draw_rect(Rect2(hole.position + Vector2(0, 70), Vector2(60, 16)), c2)
+			"corredera":
+				draw_rect(Rect2(hole.position + Vector2(-4, -8), Vector2(110, 5)), c1)
+				var leaf := Rect2(hole.position + Vector2(34, -2), Vector2(60, 88))
+				draw_rect(leaf, glass)
+				draw_rect(leaf, c1, false, 5.0)
+				draw_line(Vector2(leaf.position.x + 40, leaf.position.y + 30), Vector2(leaf.position.x + 50, leaf.position.y + 30), c1, 4.0)
+			"cortina":
+				for k in 8:
+					var x := hole.position.x + 2 + k * 7.3
+					draw_rect(Rect2(Vector2(x, hole.position.y + 3), Vector2(5, 82)), c1 if k % 2 == 0 else c2)
+				draw_rect(Rect2(hole.position + Vector2(-2, 0), Vector2(64, 4)), Color("5a5f66"))
+
+	## Pastilla oscura arriba a la izquierda con el tamaño: distingue las habitaciones hechas.
+	func _draw_badge() -> void:
+		if badge == "":
+			return
+		var font := UiStyle.font(800)
+		var w := font.get_string_size(badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 20.0
+		var box := Rect2(Vector2(8, 8), Vector2(w, 30))
+		draw_style_box(_pill(), box)
+		draw_string(font, box.position + Vector2(10, 22), badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
+
+	static func _pill() -> StyleBoxFlat:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(UiStyle.NAVY, 0.85)
+		sb.set_corner_radius_all(15)
+		return sb
+
+	## Ilustración de la habitación (ui/art/habitaciones/<id>.svg), o null si no la tiene:
+	## entonces se dibuja el recuadro de color con el nombre.
+	static func _room_art(room_id: String) -> Texture2D:
+		var path := ROOM_ART % room_id
+		return load(path) if ResourceLoader.exists(path) else null
+
+	## Dibuja la textura cubriendo toda la miniatura (recortando lo que sobre, sin deformarla).
+	func _draw_cover(tex: Texture2D) -> void:
+		var tex_size := tex.get_size()
+		var k := maxf(size.x / tex_size.x, size.y / tex_size.y)
+		var shown := size / k
+		var src := Rect2((tex_size - shown) / 2.0, shown)
+		draw_texture_rect_region(tex, Rect2(Vector2.ZERO, size), src)
 
 	func _draw_ornament(c: Vector2) -> void:
 		match id:
@@ -756,7 +1262,11 @@ func _refresh() -> void:
 	if build == null or _buttons == null:
 		return
 	visible = build.active
+	if visible and not _was_visible:
+		_frame_local.call_deferred()
+	_was_visible = visible
 	_free_toggle.set_pressed_no_signal(build.sim.free_build)
+	_ambience_toggle.set_pressed_no_signal(build.show_ambience)
 	for key in _card_buttons:
 		var chosen := _is_chosen(key)
 		_style_card(_card_buttons[key], chosen)
@@ -800,14 +1310,25 @@ func _refresh() -> void:
 				_choice(brush[1], build.brush == brush[0], build.set_brush.bind(brush[0]))
 			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.PARED:
-			if text == "":
-				text = "Toca una pared para cambiarla."
-			for scope in [["tramo", "Un tramo"], ["pared", "Pared entera"]]:
-				_choice(scope[1], build.wall_scope == scope[0], build.set_wall_scope.bind(scope[0]))
+			if build.wall_part == "puerta":
+				if text == "":
+					var def: Dictionary = DoorStyles.catalog(build.sim.layout).get(build.wall_id, {})
+					text = "%s: toca una puerta, o la de la calle, para cambiarla." % def.get("nombre", "Puerta")
+			else:
+				if text == "":
+					text = "Toca una pared para cambiarla."
+				for scope in [["tramo", "Un tramo"], ["pared", "Pared entera"]]:
+					_choice(scope[1], build.wall_scope == scope[0], build.set_wall_scope.bind(scope[0]))
 			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.TABIQUE:
 			if text == "":
-				text = "Arrastra por el suelo para dibujar la pared (o toca sus dos extremos)." if build.inner_tool == "pared" else "Toca el suelo para construir."
+				match build.inner_tool:
+					"pared":
+						text = "Arrastra por las líneas del suelo, de esquina a esquina (o toca las dos esquinas)."
+					"sala":
+						text = "Arrastra para dibujar la habitación (o toca dos esquinas): paredes, puerta y solera."
+					_:
+						text = "Toca el suelo para construir."
 			if build.pending:
 				_plan_buttons()
 				color = INK if build.plan_ok() else UiStyle.RED
@@ -820,6 +1341,15 @@ func _refresh() -> void:
 					text = "Arrastra para dibujar la habitación (o toca dos esquinas)."
 				else:
 					text = "Toca la habitación que quieras derribar."
+			if build.preset_id != "":
+				_button("Girar", Color(0, 0, 0, 0), INK, build.turn_preset, "rotate")
+			if build.pending:
+				_plan_buttons()
+				color = INK if build.plan_ok() else UiStyle.RED
+			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
+		BuildMode.Mode.PUERTA:
+			if text == "":
+				text = "Toca en la fachada dónde quieres la puerta."
 			if build.pending:
 				_plan_buttons()
 				color = INK if build.plan_ok() else UiStyle.RED
@@ -846,6 +1376,7 @@ func _refresh() -> void:
 					text = "Arrastra una flecha azul hacia fuera para agrandar el local."
 			elif text == "":
 				text = "Para ampliar el local necesitas una licencia de obras."
+	_room_sizes()
 	if build.can_undo():
 		_button("Deshacer", UiStyle.SOFT, INK, build.undo, "chevron_left")
 	_float.visible = _float.get_child_count() > 0
@@ -898,6 +1429,28 @@ static func _notes_text(table: RestaurantLayout.Table) -> String:
 	return "" if parts.is_empty() else " (" + ", ".join(parts) + ")"
 
 
+## Tamaño de la habitación: libre (dibujarla) o un cuadrado fijo que se encaja con un toque.
+## Van en la hoja de abajo, junto a las pestañas. Los tamaños que no llegan al mínimo de la
+## habitación o no caben en el local, apagados.
+func _room_sizes() -> void:
+	for child in _size_row.get_children():
+		_size_row.remove_child(child)
+		child.queue_free()
+	var shown := build.mode == BuildMode.Mode.HABITACION and build.room_type != "" and build.room_type != "__equipar" and build.preset_id == ""
+	_size_row.visible = shown
+	if not shown:
+		return
+	var caption := UiStyle.label("Tamaño", 20, UiStyle.MUTED, 800)
+	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_size_row.add_child(caption)
+	for n in [0] + RoomStamp.SIZES:
+		var on: bool = build.room_size == n
+		var b := UiStyle.button("Libre" if n == 0 else "%d×%d" % [n, n], "azul" if on else "claro",
+				build.set_room_size.bind(n), Vector2(84 if n == 0 else 76, 64), 21)
+		b.disabled = n > 0 and not RoomStamp.size_fits(build.sim.layout, build.room_type, n)
+		_size_row.add_child(b)
+
+
 ## Aspa roja y tic verde del plano dibujado.
 func _plan_buttons() -> void:
 	_round("close", RED, Color.WHITE, build.discard_plan)
@@ -913,8 +1466,15 @@ func _is_chosen(key: String) -> bool:
 		return build.mode == BuildMode.Mode.PINTANDO and build.floor_material == key.substr(2)
 	if key.begins_with("t:"):
 		return build.mode == BuildMode.Mode.TABIQUE and build.inner_tool == key.substr(2)
+	if key.begins_with("hh:"):
+		return build.mode == BuildMode.Mode.HABITACION and build.preset_id == key.substr(3)
 	if key.begins_with("h:"):
-		return build.mode == BuildMode.Mode.HABITACION and build.room_type == key.substr(2)
+		return build.mode == BuildMode.Mode.HABITACION and build.preset_id == "" and build.room_type == key.substr(2)
+	if key == "fa:puerta":
+		return build.mode == BuildMode.Mode.PUERTA
+	if key.begins_with("fa:"):
+		var bits := key.split(":")
+		return build.sim.facade.parts.get(bits[1], "-") == bits[2] and bits[2] != ""
 	if key.begins_with("p:"):
 		var parts := key.split(":")
 		return build.mode == BuildMode.Mode.PARED and build.wall_part == parts[1] and build.wall_id == parts[2]
@@ -960,13 +1520,19 @@ func _button(text: String, bg: Color, fg: Color, action: Callable, icon_name: St
 
 ## Tarjeta del catálogo: blanca; la elegida, con borde verde.
 func _style_card(b: Button, chosen: bool) -> void:
-	var normal := UiStyle.box(PAPER, 24, 0, false, UiStyle.LINE, 2)
+	var normal := UiStyle.box(PAPER, 22, 0, true, Color("ebe6dc"), 2)
+	normal.shadow_color = Color(0.25, 0.2, 0.1, 0.08)
+	normal.shadow_size = 6
+	normal.shadow_offset = Vector2(0, 3)
 	if chosen:
-		normal = UiStyle.box(Color("f2fbf3"), 24, 0, true, GREEN, 4)
-		normal.shadow_color = Color(GREEN, 0.3)
+		normal = UiStyle.box(Color("eef5ff"), 22, 0, true, BLUE, 4)
+		normal.shadow_color = Color(BLUE, 0.3)
+		normal.shadow_size = 10
+		normal.shadow_offset = Vector2(0, 3)
 	var hover := normal.duplicate() as StyleBoxFlat
 	if not chosen:
-		hover.bg_color = UiStyle.SOFT
+		hover.border_color = Color("d9d2c4")
+		hover.shadow_size = 9
 	for state in ["normal", "focus", "disabled"]:
 		b.add_theme_stylebox_override(state, normal)
 	for state in ["hover", "pressed", "hover_pressed"]:

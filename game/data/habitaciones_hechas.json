@@ -1,0 +1,58 @@
+[
+	{
+		"id": "bano_pequeno",
+		"nombre": "Baño pequeño",
+		"uso": "aseos",
+		"tamano": [2, 2],
+		"descripcion": "Un inodoro y un lavabo, con sus paredes, su puerta y suelo de gres."
+	},
+	{
+		"id": "banos",
+		"nombre": "Baños",
+		"uso": "aseos",
+		"tamano": [4, 3],
+		"descripcion": "Tres inodoros y un lavabo: para que no se haga cola en hora punta."
+	},
+	{
+		"id": "cocina_basica",
+		"nombre": "Cocina básica",
+		"uso": "cocina",
+		"tamano": [3, 3],
+		"descripcion": "Un fogón, el mostrador de pase hacia la sala y una cafetera. Lo justo para abrir."
+	},
+	{
+		"id": "cocina_amplia",
+		"nombre": "Cocina amplia",
+		"uso": "cocina",
+		"tamano": [5, 3],
+		"descripcion": "Igual que la básica, pero con sitio para más fogones, horno o nevera."
+	},
+	{
+		"id": "despensa",
+		"nombre": "Despensa",
+		"uso": "almacen",
+		"tamano": [3, 2],
+		"descripcion": "Dos estanterías para lo que traen los proveedores."
+	},
+	{
+		"id": "despacho",
+		"nombre": "Despacho",
+		"uso": "despacho",
+		"tamano": [2, 2],
+		"descripcion": "El rincón del gestor, con su ordenador."
+	},
+	{
+		"id": "ropero",
+		"nombre": "Ropero",
+		"uso": "ropero",
+		"tamano": [2, 1],
+		"descripcion": "Un perchero junto a la entrada, sin paredes."
+	},
+	{
+		"id": "barra",
+		"nombre": "Barra de bar",
+		"uso": "barra",
+		"tamano": [4, 3],
+		"descripcion": "Mostrador y taburetes, abierta a la sala."
+	}
+]

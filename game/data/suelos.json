@@ -61,5 +61,25 @@
 		"limpieza": -3,
 		"brillo": 0.95,
 		"descripcion": "Moqueta en losetas. Silenciosa, pero se ensucia con facilidad."
+	},
+	{
+		"id": "obra",
+		"nombre": "Solera en bruto",
+		"precio": 0,
+		"ambiente": -6,
+		"limpieza": -6,
+		"brillo": 0.15,
+		"en_bruto": true,
+		"descripcion": "Hormigón sin acabar: así viene el local. Hay que poner un suelo encima."
+	},
+	{
+		"id": "cesped",
+		"nombre": "Césped del solar",
+		"precio": 0,
+		"ambiente": -8,
+		"limpieza": -10,
+		"brillo": 0.05,
+		"en_bruto": true,
+		"descripcion": "El solar tal como lo compras: hierba. Encima va la solera del edificio."
 	}
 ]

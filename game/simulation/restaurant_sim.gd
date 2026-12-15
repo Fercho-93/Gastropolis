@@ -65,6 +65,9 @@ const COFFEE_ENERGY := 35.0
 const REPLAN_EVERY := 0.5
 const SIDESTEP_AFTER := 1.5
 const GHOST_AFTER := 4.0
+## Veces que alguien vuelve a la misma casilla de camino a su destino (cediendo el paso una y
+## otra vez) tras las que pasa como en un cruce forzado.
+const LOOP_GHOST_AT := 8
 ## Lo que se recupera al vender un mueble (lo comprado en la misma reforma se devuelve entero).
 const RESALE_FRACTION := 0.5
 ## Habitaciones: lo que se paga por una copa en la barra, minutos en el ropero y en el baño.
@@ -159,6 +162,8 @@ var price_level := 1.0
 var competition: Competition = null
 ## Lo que se ve el local desde la calle (1 = normal; calle principal o esquina, más).
 var visibility := 1.0
+## Toldo, cartel y puerta de la calle (ver Facade).
+var facade: Facade
 ## Normativa del barrio: licencia, hora de silencio, quejas, inspecciones y multas.
 var rules: Dictionary = {}
 ## Última hora de entrada que permite la licencia del barrio.
@@ -217,6 +222,9 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 		fixed_costs.erase("alquiler")
 		fixed_costs["tasas"] = float(property_local["tasas_dia"])
 		visibility = float(property_local.get("visibilidad", 1.0))
+	facade = Facade.new(data.get("fachada", {}))
+	if not data.has("local_comprado"):
+		facade.set_ready_made()  # El restaurante de siempre ya trae toldo y cartel.
 	stock_targets = start["stock_objetivo"].duplicate()
 	for item in start["carta"]:
 		menu[item["receta"]] = float(item["precio"])
@@ -457,7 +465,7 @@ func cells_taken_by_others(key: String) -> Array[Vector2i]:
 ## `swap_from`: si se indica, se permite cruzarse con quien quiere ir justo a esa casilla
 ## (dos personas que se encuentran de frente se intercambian el sitio).
 func cell_free_for(cell: Vector2i, key: String, swap_from: Variant = null) -> bool:
-	if cell == layout.spawn_cell:
+	if cell == layout.spawn_cell or _is_street_door(cell):
 		return true
 	for a in agents():
 		if a[1] == key:
@@ -489,15 +497,31 @@ func crosses_diagonal(from: Vector2i, to: Vector2i, key: String) -> bool:
 	return false
 
 
+## ¿Es la casilla de la puerta de la calle? Ahí se puede coincidir con otro: la puerta de
+## un solar es de una sola casilla y quien se quede parado en ella no debe cerrar el local.
+func _is_street_door(cell: Vector2i) -> bool:
+	return layout.open_plan and cell.x == layout.reception_cell.x and layout.door_rows.has(cell.y)
+
+
 ## Hace caminar a alguien respetando a los demás y resolviendo atascos.
 func _walk(m: Mover, key: String, dt: float) -> void:
+	# Ya está donde iba de verdad (tras esperar al lado de su sitio).
+	if m.detour_to == m.last_cell and m.path.is_empty():
+		m.detour_to = Mover.NO_DETOUR
+		m.goal = m.last_cell
 	if m.arrived():
 		m.wait_time = 0.0
+		m.reset_visits()
 		return
 	var before := m.pos
 	if m.is_moving():
 		m.step(dt, func(c: Vector2i) -> bool:
 			return cell_free_for(c, key, m.last_cell if m.ghost else null) and not crosses_diagonal(m.last_cell, c, key))
+	if m.count_visit() >= LOOP_GHOST_AT and not m.ghost:
+		m.go_to(layout, m.goal)
+		m.ghost = true
+		m.reset_visits()
+		forced_passes += 1
 	if m.pos != before:
 		m.wait_time = 0.0
 		return
@@ -515,17 +539,21 @@ func _unblock(m: Mover, key: String) -> void:
 	if _yield_until.get(key, -1.0) > minutes:
 		return
 	var others := cells_taken_by_others(key)
-	var goal := m.goal
-	# Si alguien está parado justo en su destino (y no es una silla), vale la de al lado.
+	# Su destino de verdad (aunque ahora espere al lado).
+	var real := m.detour_to if m.detour_to != Mover.NO_DETOUR else m.goal
+	var goal := real
+	# Si alguien está parado justo en su destino (y no es una silla), vale la de al lado,
+	# pero se acuerda de adónde iba para seguir en cuanto quede libre.
 	if others.has(goal) and goal != layout.spawn_cell and not layout.is_sittable(goal):
 		goal = layout.nearest_free_cell(goal, m.last_cell, others)
 	if m.wait_time >= GHOST_AFTER and not m.ghost:
 		if m.path.is_empty():
-			m.go_to(layout, goal)
+			m.go_to(layout, real)
 		m.ghost = true
 		forced_passes += 1
 		return
 	if m.try_go_to(layout, goal, others) and (m.path.is_empty() or cell_free_for(m.path[0], key)):
+		m.detour_to = real if goal != real else Mover.NO_DETOUR
 		return
 	# Cara a cara en un pasillo estrecho: uno cede el paso (si no, los dos retroceden y
 	# avanzan a la vez sin fin). Cede quien tiene menos prioridad: se mete en un hueco
@@ -606,7 +634,7 @@ func _step_aside_from(m: Mover, key: String, other: Mover) -> bool:
 			continue
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var n: Vector2i = c + d
-			if came_from.has(n) or not layout.can_stand(n) or n == layout.spawn_cell:
+			if came_from.has(n) or not layout.can_step(c, n) or n == layout.spawn_cell:
 				continue
 			if n != other.last_cell and cell_free_for(n, key):
 				came_from[n] = c
@@ -832,12 +860,12 @@ func paint_floor(cells: Array, material: String) -> Dictionary:
 func wall_part_price(part: String, id: String) -> float:
 	if id == "":
 		return 0.0
-	var group: String = { "estilo": "estilos", "abertura": "aberturas", "adorno": "adornos" }[part]
+	var group: String = { "estilo": "estilos", "abertura": "aberturas", "adorno": "adornos", "puerta": "puertas" }[part]
 	return float(layout.wall_catalog.get(group, {}).get(id, {}).get("precio", 0))
 
 
 ## Cambia el estilo, la ventana o el adorno de un segmento de pared. "" si se hizo, o el motivo.
-func change_wall(key: String, part: String, id: String) -> String:
+func change_wall(key: Vector2i, part: String, id: String) -> String:
 	var problem := layout.wall_problem(key, part, id)
 	if problem != "":
 		return problem
@@ -849,6 +877,12 @@ func change_wall(key: String, part: String, id: String) -> String:
 	layout.set_wall_part(key, part, id)
 	finishes_changed.emit()
 	return ""
+
+
+## Avisa de una obra hecha desde fuera (LotBuilder): rehace caminos y acabados.
+func notify_layout_changed() -> void:
+	_after_layout_change()
+	finishes_changed.emit()
 
 
 ## Tras una reforma, quien iba andando recalcula su camino con los muebles nuevos (y el
@@ -1033,6 +1067,12 @@ func room_cost(tipo: String, rect: Rect2i) -> float:
 
 ## Desglose de lo que costaría crear la habitación con estas opciones ({paredes, equipo,
 ## suelo}): la zona, el suelo a juego, el equipo básico y las paredes con su puerta.
+## ¿Se rodea esta habitación con paredes y puerta al construirla? Una barra de bar, por
+## ejemplo, es un espacio abierto (dato "paredes": false en habitaciones.json).
+func room_has_walls(tipo: String) -> bool:
+	return bool(layout.room_types.get(tipo, {}).get("paredes", true))
+
+
 func room_plan_cost(tipo: String, rect: Rect2i, options: Dictionary = {}) -> Dictionary:
 	var plan := { "zona": room_cost(tipo, rect), "suelo": 0.0, "equipo": 0.0, "paredes": 0.0 }
 	var def: Dictionary = layout.room_types.get(tipo, {})
@@ -1051,11 +1091,11 @@ func room_plan_cost(tipo: String, rect: Rect2i, options: Dictionary = {}) -> Dic
 					continue
 				seen[group] = true
 			plan["equipo"] += furniture_price(item["tipo"])
-	if options.get("paredes", false):
-		var ring := layout.ring_around(rect)
-		var count: int = ring["celdas"].size()
+	if options.get("paredes", false) and room_has_walls(tipo):
+		var border := WallPlan.room_border(layout, rect)
+		var count: int = border["bordes"].size()
 		if count > 0:
-			plan["paredes"] = (count - 1) * WALL_PRICE + DOOR_PRICE
+			plan["paredes"] = count * WALL_PRICE + (DOOR_PRICE - WALL_PRICE if border["puerta"] != RestaurantLayout.NONE else 0.0)
 	plan["total"] = plan["zona"] + plan["suelo"] + plan["equipo"] + plan["paredes"]
 	return plan
 
@@ -1090,7 +1130,7 @@ func create_room(tipo: String, a: Vector2i, b: Vector2i, options: Dictionary = {
 		var left := _equip_room(room)
 		if left > 0:
 			notes.append("no cabe todo el equipo")
-	if options.get("paredes", false):
+	if options.get("paredes", false) and room_has_walls(tipo):
 		var walled := surround_rect(rect)
 		if walled != "":
 			notes.append("sin paredes: " + walled.to_lower())
@@ -1132,59 +1172,52 @@ func equip_room_at(cell: Vector2i) -> String:
 
 
 ## Derriba la habitación que contiene esta casilla. "" si se hizo, o el motivo.
+## Derriba la habitación de esta casilla con su equipo y sus paredes (RoomDemolition).
 func remove_room_at(cell: Vector2i) -> String:
-	var room := layout.room_at(cell)
-	if room.is_empty():
-		return "Ahí no hay ninguna habitación"
-	var problem := layout.room_removal_problem(room)
-	if problem != "":
-		return problem
-	layout.remove_room(room["id"])
-	finishes_changed.emit()
-	_after_layout_change()
-	return ""
+	var result := RoomDemolition.apply(self, RoomDemolition.plan(self, cell))
+	if result == "":
+		_after_layout_change()
+	return result
 
 
-## Precio de cada casilla de pared y de puerta.
+## Precio de cada tramo de pared y de cada puerta.
 const WALL_PRICE := 18.0
 const DOOR_PRICE := 80.0
 
 
-func inner_cost(cells: Array, kind: String) -> float:
-	var n := 0
-	for c in cells:
-		if layout.inner_walls.get(c, "") != kind:
-			n += 1
-	return n * (WALL_PRICE if kind == "pared" else DOOR_PRICE)
+## Lo que cuesta poner paredes o puertas en estos bordes (solo los que cambian).
+func inner_cost(edges: Array, kind: String) -> float:
+	return WallPlan.changes(layout, edges, kind) * (WALL_PRICE if kind == "pared" else DOOR_PRICE)
 
 
-## Construye una línea de pared o una puerta. "" si se hizo, o el motivo.
-func build_inner(cells: Array, kind: String) -> String:
-	var problem := layout.inner_wall_problem(cells, kind, people_cells())
+## Construye paredes o una puerta en estos bordes (ver EdgeGrid). "" si se hizo, o el motivo.
+func build_inner(edges: Array, kind: String) -> String:
+	# Una puerta en la fachada de un solar es la entrada de los clientes: se lleva ahí.
+	if kind == "puerta" and edges.size() == 1 and LotPlan.is_lot(layout) and WallPlan.is_facade(edges[0]) \
+			and not LotPlan.is_entrance(layout, edges[0]) and layout.walls.has(edges[0]):
+		return move_door(int(edges[0].y) / 2)
+	var problem := WallPlan.build_problem(layout, edges, kind)
 	if problem != "":
 		return problem
-	var cost := 0.0 if free_build else inner_cost(cells, kind)
+	var cost := 0.0 if free_build else inner_cost(edges, kind)
 	if cost > finances.money:
 		return "No hay dinero suficiente (cuesta %d €)" % int(cost)
 	if cost > 0.0:
 		finances.spend("obras", cost)
-	layout.set_inner_walls(cells, kind)
+	WallPlan.build(layout, edges, kind)
 	_after_layout_change()
 	finishes_changed.emit()
 	return ""
 
 
-## Tira una pared o una puerta (se recupera la mitad de lo que costó).
-func demolish_inner(cells: Array) -> String:
+## Tira paredes o puertas (se recupera la mitad de lo que costaron).
+func demolish_inner(edges: Array) -> String:
+	var gone := WallPlan.demolish(layout, edges)
+	if gone.is_empty():
+		return "Ahí no hay ninguna pared que se pueda tirar"
 	var refund := 0.0
-	var any := false
-	for c in cells:
-		if layout.inner_walls.has(c):
-			any = true
-			refund += (WALL_PRICE if layout.inner_walls[c] == "pared" else DOOR_PRICE) * RESALE_FRACTION
-	if not any:
-		return "Ahí no hay ninguna pared"
-	layout.remove_inner_walls(cells)
+	for e in gone:
+		refund += (WALL_PRICE if gone[e] == "pared" else DOOR_PRICE) * RESALE_FRACTION
 	if refund > 0.0 and not free_build:
 		finances.earn("venta_muebles", refund)
 	_after_layout_change()
@@ -1200,26 +1233,22 @@ func surround_room(cell: Vector2i) -> String:
 	return surround_rect(room["rect"])
 
 
+## Levanta las paredes que le faltan al contorno de un rectángulo, con una puerta.
 func surround_rect(rect: Rect2i) -> String:
-	var ring := layout.ring_around(rect)
-	var cells: Array = ring["celdas"]
-	if cells.is_empty():
+	var border := WallPlan.room_border(layout, rect)
+	var edges: Array = border["bordes"]
+	if edges.is_empty():
 		return "Ya está rodeada"
-	var door: Vector2i = ring["puerta"]
-	var walls: Array = cells.filter(func(c: Vector2i): return c != door)
-	var cost := 0.0 if free_build else inner_cost(walls, "pared") + (DOOR_PRICE if door != Vector2i(-999, -999) else 0.0)
+	var door: Vector2i = border["puerta"]
+	var cost := 0.0 if free_build else edges.size() * WALL_PRICE + (DOOR_PRICE - WALL_PRICE if door != RestaurantLayout.NONE else 0.0)
 	if cost > finances.money:
 		return "No hay dinero suficiente (cuesta %d €)" % int(cost)
-	var people := people_cells()
-	for c in walls:
-		if people.has(c):
-			return "Hay alguien en medio: espera a que se aparte"
-	var saved := layout.inner_walls.duplicate()
-	for c in cells:
-		layout.inner_walls[c] = "puerta" if c == door else "pared"
-	layout._rebuild()
+	var saved := layout.walls.duplicate(true)
+	WallPlan.build(layout, edges, "pared")
+	if door != RestaurantLayout.NONE:
+		WallPlan.build(layout, [door], "puerta")
 	if layout.accessibility_problem() != "":
-		layout.inner_walls = saved
+		layout.walls = saved
 		layout._rebuild()
 		return "Cerraría el paso a otra parte del local"
 	if cost > 0.0:
@@ -1357,8 +1386,14 @@ func expand_local(dw: int, dh: int) -> String:
 		fixed_costs["tasas"] = roundf(float(fixed_costs["tasas"]) * new_area / old_area)
 		property_local["tasas_dia"] = fixed_costs["tasas"]
 	license = { "estado": "" }
+	_after_rebuilt_local()
+	return ""
+
+
+## Tras cambiar el plano entero (ampliar, mover la puerta): todos a su puesto nuevo y la
+## escena se rehace.
+func _after_rebuilt_local() -> void:
 	stains.clear()
-	# Todos a su puesto nuevo (la cocina puede haberse movido).
 	for s in staff:
 		s.task = {}
 		s.tickets.clear()
@@ -1371,6 +1406,66 @@ func expand_local(dw: int, dh: int) -> String:
 	rooms_changed.emit()
 	finishes_changed.emit()
 	local_resized.emit()
+
+
+# --- Fachada: toldo, cartel y puerta ------------------------------------------------------
+
+## Cuánto se fija la gente que pasa: la del local por lo que luce su fachada.
+func street_visibility() -> float:
+	return visibility * facade.visibility_factor()
+
+
+## Pone (o quita, con id "") el toldo o el cartel. Lo que había se vende a la mitad (o se
+## devuelve entero si se compró en esta sesión de obras). "" si se hizo, o el motivo.
+func set_facade(part: String, id: String) -> String:
+	var problem := facade.problem(part, id)
+	if problem != "":
+		return problem
+	var price := 0.0 if free_build or id == "" else float(facade.catalog[id]["precio"])
+	var old: String = facade.parts[part]
+	var refund := 0.0
+	if old != "" and not free_build:
+		var key := "fachada:" + old
+		refund = float(facade.catalog[old]["precio"]) * (1.0 if _bought_this_session.has(key) else RESALE_FRACTION)
+	if price - refund > finances.money:
+		return "No hay dinero suficiente (cuesta %d €)" % int(price)
+	if refund > 0.0:
+		finances.earn("venta_muebles", refund)
+	if price > 0.0:
+		finances.spend("obras", price)
+		_bought_this_session["fachada:" + id] = true
+	facade.parts[part] = id
+	finishes_changed.emit()
+	return ""
+
+
+## Lo que cuesta mover la puerta de la calle.
+func door_cost() -> float:
+	return 0.0 if free_build else facade.door_work
+
+
+## Por qué no se puede llevar la puerta a esa fila ("" si se puede).
+func door_problem(row: int) -> String:
+	if not groups.is_empty() or not kitchen_queue.is_empty():
+		return "Las obras se hacen con el local vacío: espera a que se vaya la clientela"
+	var reason := Facade.door_problem(layout, row)
+	if reason != "":
+		return reason
+	if door_cost() > finances.money:
+		return "No hay dinero suficiente (cuesta %d €)" % int(door_cost())
+	return ""
+
+
+## Lleva la puerta de la calle (con la recepción y la cola de fuera) a otra fila de la
+## fachada. "" si se hizo, o el motivo.
+func move_door(row: int) -> String:
+	var problem := door_problem(row)
+	if problem != "":
+		return problem
+	if door_cost() > 0.0:
+		finances.spend("obras", door_cost())
+	layout = Facade.layout_with_door(layout, row)
+	_after_rebuilt_local()
 	return ""
 
 
@@ -1380,10 +1475,12 @@ func expand_local(dw: int, dh: int) -> String:
 func snapshot() -> Dictionary:
 	return {
 		"money": finances.money, "income": finances.income.duplicate(), "expenses": finances.expenses.duplicate(),
-		"rooms": layout.rooms.duplicate(true), "inner": layout.inner_walls.duplicate(),
+		"rooms": layout.rooms.duplicate(true),
 		"furniture": layout.furniture.duplicate(true), "floors": layout.floors.duplicate(),
 		"walls": layout.walls.duplicate(true), "bought": _bought_this_session.duplicate(),
+		"entrance": layout.entrance_door,
 		"next_uid": layout._next_uid, "next_room": layout._next_room_id,
+		"facade": facade.serialize(),
 	}
 
 
@@ -1393,13 +1490,14 @@ func restore(snap: Dictionary) -> void:
 	finances.income = snap["income"].duplicate()
 	finances.expenses = snap["expenses"].duplicate()
 	layout.rooms.assign(snap["rooms"].duplicate(true))
-	layout.inner_walls = snap["inner"].duplicate()
 	layout.furniture.assign(snap["furniture"].duplicate(true))
 	layout.floors = snap["floors"].duplicate()
 	layout.walls = snap["walls"].duplicate(true)
+	layout.entrance_door = snap.get("entrance", layout.entrance_door)
 	_bought_this_session = snap["bought"].duplicate()
 	layout._next_uid = snap["next_uid"]
 	layout._next_room_id = snap["next_room"]
+	facade.restore(snap.get("facade", facade.serialize()))
 	layout._rebuild()
 	_after_layout_change()
 	finishes_changed.emit()
@@ -1724,7 +1822,7 @@ func _spawn_customers(dt: float) -> void:
 	_update_market()
 	var near: Dictionary = market["vecinos"]
 	# Quien vive cerca conoce el sitio aunque esté escondido; aun así, verlo ayuda.
-	var neighbor_rate := multiplier * (1.0 - visitor_base_share()) * lerpf(1.0, visibility, 0.3) * float(near["factor"])
+	var neighbor_rate := multiplier * (1.0 - visitor_base_share()) * lerpf(1.0, street_visibility(), 0.3) * float(near["factor"])
 	for i in demand.arrivals(hour(), dt, neighbor_rate, rng):
 		# Quien viene son vecinos de verdad (si a nadie le apetece venir, no viene nadie).
 		var neighbors := population.pick_group(demand.random_size(rng), day(), rng, near["accept"])
@@ -1745,7 +1843,7 @@ func visitor_base_share() -> float:
 ## Cuánta gente de fuera llega respecto a la afluencia normal: depende de lo bien comunicado
 ## que esté el barrio y de lo que se vea el local desde la calle.
 func visitor_rate() -> float:
-	return visitor_base_share() * float(barrio.get("transporte", {}).get("factor", 1.0)) * visibility
+	return visitor_base_share() * float(barrio.get("transporte", {}).get("factor", 1.0)) * street_visibility()
 
 
 ## Lo que cobras de media respecto a lo normal en el barrio (1 = precios normales).
@@ -1778,7 +1876,7 @@ func clientele_mix() -> Dictionary:
 	if population == null:
 		return {}
 	_update_market()
-	var near := (1.0 - visitor_base_share()) * lerpf(1.0, visibility, 0.3) * float(market["vecinos"]["factor"])
+	var near := (1.0 - visitor_base_share()) * lerpf(1.0, street_visibility(), 0.3) * float(market["vecinos"]["factor"])
 	var far := visitor_rate() * float(market["de_paso"]["factor"])
 	return { "vecinos": near, "de_paso": far, "parte_de_paso": far / maxf(near + far, 0.001) }
 

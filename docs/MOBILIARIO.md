@@ -40,7 +40,7 @@ Complementa al GDD (§5.3 Distribución y decoración).
 | Cocina | 11 | Fogón, cocina de 4 fuegos, horno, plancha, nevera, mesa de acero, fregadero, lavavajillas, campana, pase, cafetera. |
 | Pared (adornos) | 9 | 2 cuadros, fotos, espejo, reloj, aplique, neón, estante con plantas, plantas colgantes. |
 | Pared (acabados) | 6 + 3 | 6 estilos (pinturas, ladrillo, azulejo, madera) y 3 aberturas (ventanas). |
-| Suelos | 7 | Vinílico, madera natural, tarima, microcemento, gres, cocina, oficina. |
+| Suelos | 7 | Vinílico, madera natural, tarima, microcemento, gres, cocina, oficina (más la solera en bruto con la que viene el local comprado, que no se compra). |
 
 ### 1.2 Qué hace cada mueble en la simulación hoy
 
@@ -238,7 +238,7 @@ Reglas nuevas:
   superficie (barra, mesa de acero, aparador): cafetera, caja registradora, vitrina, botellero.
   No ocupan casilla; cada superficie tiene huecos (1 por casilla).
 - **Pegado a pared** (`contra_pared: true`): estanterías, aparadores, chimenea, piano. Solo se
-  pueden poner con la espalda contra una pared o tabique.
+  pueden poner con la espalda contra una pared (en el borde de su casilla, como en los Sims).
 - **Exterior** (`colocacion: "exterior"`): terraza, solo en la acera y con licencia de terraza.
 
 ---
@@ -761,7 +761,7 @@ y lámpara central, las aspas giran (animación barata: rotación del nodo).
 | 🆕 | `sombrilla` | Sombrilla | B | 140 | Verano +10 comodidad en R1 |
 | 🆕 | `estufa_terraza` | Estufa de terraza | E | 450 | Invierno: deja usar la terraza |
 | 🆕 | `jardinera_terraza` | Jardinera de terraza | E | 160 | Amb 3 R2 · delimita la terraza |
-| 🔁 | toldo, letrero | (ya existen como decorado) | — | — | Pasan a ser elegibles: color del toldo y del letrero, letrero luminoso (+visibilidad de noche) |
+| ✅ | toldo, cartel | 4 toldos y 3 carteles (`fachada.json`) | — | 380-950 | Elegibles en Construir → Fachada; suman visibilidad (el luminoso, más) |
 
 ---
 

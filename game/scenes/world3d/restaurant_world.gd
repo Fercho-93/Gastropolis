@@ -520,7 +520,7 @@ func _build_storage(rect: Rect2i) -> void:
 				_cyl(0.16, 0.18, 0.34, p + Vector3(-0.25, 0.17, 0.3), Color("efe6cf"))
 
 
-## Fuera del local: suelo, calzada, árboles, farolas, un toldo sobre la puerta y edificios al
+## Fuera del local: suelo, calzada, árboles, farolas y edificios al
 ## fondo, para que el restaurante no flote en el vacío.
 func _build_surroundings() -> void:
 	var layout := sim.layout
@@ -560,17 +560,7 @@ func _build_surroundings() -> void:
 				_box(Vector3(0.42, 0.5, 0.04), Vector3(x + 0.6 + col * 0.95, row * 1.0 - 0.1, -3.48), Color("9fc3e0"), _backdrop)
 		x += bw
 		i2 += 1
-	# Toldo a rayas sobre la puerta de la fachada.
-	var rows := layout.door_rows
-	if not rows.is_empty():
-		var first: int = rows.min()
-		var span := float(int(rows.max()) - first + 2)
-		var center: float = first + (int(rows.max()) - first) / 2.0
-		for k in 6:
-			var stripe := _box(Vector3(0.9, 0.04, span / 6.0), Vector3(-1.1, 1.55, center - span / 2.0 + span / 12.0 + k * span / 6.0),
-					Color("e5675f") if k % 2 == 0 else Color("fbf6ee"))
-			stripe.rotation.z = 0.35
-		_box(Vector3(0.06, 0.16, span), Vector3(-1.52, 1.34, center), Color("e5675f"))
+	# Lo de la fachada lo pone el jugador: lo dibuja FacadeView (ver Facade).
 
 
 func _tree(at: Vector3, size: float) -> void:
