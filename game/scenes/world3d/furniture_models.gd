@@ -681,6 +681,10 @@ static func _glow(m: MeshInstance3D, ghost: bool) -> void:
 	mat.emission_enabled = true
 	mat.emission = WARM_LIGHT
 	mat.emission_energy_multiplier = 1.2
+	# De día brillan poco; de noche, a pleno (ver DayLight).
+	m.set_meta("base", 1.6)
+	m.set_meta("dia", 0.45)
+	m.add_to_group("brillo")
 
 
 static func _light(root: Node3D, pos: Vector3, reach: float, energy: float) -> void:

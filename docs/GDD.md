@@ -820,6 +820,18 @@ Hito 1 en curso:
     horario, permisos, vecinos con su memoria); los clientes que estaban en la sala no: al
     cargar se sigue a la misma hora con la sala vacía. La partida única de la versión
     anterior pasa sola a la lista.
+- ✅ **Luz del día y de la noche** (`scenes/world3d/light_cycle.gd`, `day_light.gd`; datos en
+  `data/iluminacion.json`): el sol sale por el lado de la cocina, cruza el cielo y se pone
+  por el de la calle, con sombras que giran y se alargan. Por la tarde la luz se dora (hora
+  dorada hacia las 19:30, el sol entra por las cristaleras y dibuja franjas en el suelo), se
+  pone hacia las 21:00 con tonos naranjas y, tras un rato de luz azul, cae la noche con luz
+  de luna. Al anochecer se encienden **una a una** las lámparas del local, unos focos de
+  techo que alumbran la sala, las luces de la fachada, las farolas de la calle y las
+  ventanas de los edificios del barrio. Cada clave del JSON es una hora con el color y la
+  fuerza del sol, el cielo, la luz ambiente, el contraste y la saturación; entre claves se
+  mezcla con una curva suave. Tono general más cálido y con más contraste (mapeo de tonos
+  ACES, sombras más marcadas y teñidas de azul frente a un sol dorado). Menú de pruebas:
+  **Hora dorada**, **Anochecer** y **Noche** (con x16 se ve la transición entera).
 - Siguiente: fases 4-7 del mobiliario (cocina por niveles, luz/ruido/temperatura,
   mantenimiento, terraza) y la gestión.
 

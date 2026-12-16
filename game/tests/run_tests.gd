@@ -67,6 +67,7 @@ func _initialize() -> void:
 	test_door_styles()
 	test_furniture_design()
 	test_debug_tools()
+	test_light_cycle()
 	test_save_and_load()
 	test_save_library()
 	await test_camera_follows_fingers()
@@ -2722,6 +2723,46 @@ func test_local_expansion() -> void:
 
 
 ## Menú de pruebas: adelantar el reloj y los atajos de DebugActions.
+func test_light_cycle() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	check(LightCycle.validate(data.iluminacion).is_empty(), "la luz del día está bien definida: %s" % str(LightCycle.validate(data.iluminacion)))
+	var cycle := LightCycle.new(data.iluminacion)
+	data.free()
+	var noon := cycle.sample(13.5)
+	var golden := cycle.sample(19.75)
+	var night := cycle.sample(23.5)
+	# A mediodía el sol está alto y las lámparas apagadas; de noche, al revés.
+	check(noon["sol_altura"] > 45.0 and noon["lamparas"] == 0.0, "a mediodía, sol alto y lámparas apagadas")
+	check(night["lamparas"] == 1.0 and night["noche"] == 1.0, "de noche todo encendido")
+	check(night["sol_energia"] < noon["sol_energia"] * 0.4, "de noche hay mucha menos luz")
+	# En la hora dorada el sol está bajo (sombras largas) y la luz es más cálida (más rojo que azul).
+	var warm := func(c: Color) -> float: return c.r - c.b
+	check(golden["sol_altura"] < 25.0, "en la hora dorada el sol está bajo")
+	check(warm.call(golden["sol_color"]) > warm.call(noon["sol_color"]), "la hora dorada es más dorada que el mediodía")
+	# Las 0 y las 24 son lo mismo (el día da la vuelta sin saltos).
+	check(is_equal_approx(cycle.sample(0.0)["sol_energia"], cycle.sample(24.0)["sol_energia"]), "las 0 y las 24 coinciden")
+	# Transición sin saltos: de minuto en minuto nada cambia de golpe en todo el día.
+	var prev := cycle.sample(0.0)
+	var worst := 0.0
+	for m in range(1, 24 * 60 + 1):
+		var cur := cycle.sample(m / 60.0)
+		worst = maxf(worst, absf(cur["sol_energia"] - prev["sol_energia"]))
+		worst = maxf(worst, absf(cur["lamparas"] - prev["lamparas"]))
+		worst = maxf(worst, absf(angle_difference(deg_to_rad(cur["sol_rumbo"]), deg_to_rad(prev["sol_rumbo"]))))
+		prev = cur
+	check(worst < 0.05, "la luz cambia poco a poco (mayor salto en un minuto: %.3f)" % worst)
+	# Al anochecer las lámparas se encienden poco a poco: primero unas y luego otras.
+	var a := LightCycle.switch_at(0.4, Vector3(2, 0, 3))
+	var b := LightCycle.switch_at(1.0, Vector3(2, 0, 3))
+	check(LightCycle.switch_at(0.0, Vector3(2, 0, 3)) == 0.0 and b == 1.0, "una lámpara: apagada de día, encendida de noche")
+	var on := 0
+	for x in 20:
+		on += 1 if LightCycle.switch_at(0.4, Vector3(x, 0, x * 2)) > 0.5 else 0
+	check(on > 0 and on < 20, "a media tarde-noche hay lámparas encendidas y otras aún no (%d de 20)" % on)
+	check(a >= 0.0 and a <= 1.0, "el encendido va de 0 a 1")
+
+
 func test_debug_tools() -> void:
 	var clock := SimClock.new(1, 11, 30)
 	var hours := []

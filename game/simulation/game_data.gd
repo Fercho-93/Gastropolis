@@ -33,6 +33,8 @@ var paredes: Dictionary = {}
 var fachada: Dictionary = {}
 ## Tipos de habitación (baños, ropero, barra, despacho).
 var habitaciones: Dictionary = {}
+## Luz a lo largo del día (iluminacion.json, tal cual; lo interpreta LightCycle).
+var iluminacion: Dictionary = {}
 
 
 func _ready() -> void:
@@ -56,6 +58,7 @@ func load_all() -> void:
 	paredes = { "estilos": _by_id(walls["estilos"]), "aberturas": _by_id(walls["aberturas"]), "adornos": _by_id(walls["adornos"]),
 			"puertas": _by_id(walls.get("puertas", [])), "puerta_de_serie": walls.get("puerta_de_serie", {}) }
 	fachada = _load_json("fachada.json")
+	iluminacion = _load_json("iluminacion.json")
 	for error in validate():
 		push_error(error)
 
@@ -102,6 +105,8 @@ func local_price(local_id: String, barrio_id: String) -> int:
 ## Comprueba que el contenido es coherente. Devuelve la lista de errores.
 func validate() -> Array[String]:
 	var errors: Array[String] = []
+	for e in LightCycle.validate(iluminacion):
+		errors.append(e)
 	for recipe_id in recipes:
 		var recipe: Dictionary = recipes[recipe_id]
 		for ingredient_id in recipe["ingredientes"]:

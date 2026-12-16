@@ -119,6 +119,10 @@ func _build_panel() -> void:
 	_add(row, "Ir a la comida", func(): Game.fast_forward_to(14.5), "Son las 14:30")
 	_add(row, "Ir a la cena", func(): Game.fast_forward_to(21.5), "Son las 21:30")
 	_add(row, "Día siguiente", func(): Game.fast_forward_to(11.5), "Día siguiente, 11:30")
+	# Luz del día: justo antes de la hora dorada y del anochecer, para verlos cambiar (con x16).
+	_add(row, "Hora dorada", func(): Game.fast_forward_to(19.0), "Son las 19:00: el sol empieza a dorarse")
+	_add(row, "Anochecer", func(): Game.fast_forward_to(20.5), "Son las 20:30: se pone el sol y se encienden las luces")
+	_add(row, "Noche", func(): Game.fast_forward_to(22.5), "Son las 22:30: noche cerrada")
 
 	row = _section(body, "Dinero y estado")
 	_add(row, "+1.000 €", func(): DebugActions.add_money(Game.sim, 1000), "1.000 € más en caja")

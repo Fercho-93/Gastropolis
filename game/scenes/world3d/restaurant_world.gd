@@ -12,6 +12,8 @@ const THOUGHTS := {
 	CustomerGroup.State.ESPERANDO_CUENTA: "€",
 }
 const WOOD := Color("a0673a")
+## Lado de los trozos del césped y la calzada (ver _build_surroundings).
+const CHUNK := 6
 ## Hacia dónde se mira para "mirar a la cámara".
 const TOWARDS_CAMERA := Vector3(1, 0, 1)
 
@@ -32,6 +34,8 @@ var _furniture_root: Node3D
 var finishes: RoomFinishes
 ## Edificios del fondo (detrás de la pared del fondo).
 var _backdrop: Node3D
+## Ventanas de los edificios del fondo que se encienden de noche: [material, umbral].
+var _lit_windows: Array = []
 
 
 func setup(restaurant_sim: RestaurantSim) -> void:
@@ -41,6 +45,7 @@ func setup(restaurant_sim: RestaurantSim) -> void:
 	finishes.setup(sim)
 	_build_floor()
 	_build_furniture()
+	_build_ceiling_lights()
 	_furniture_root = Node3D.new()
 	add_child(_furniture_root)
 	_rebuild_placed_furniture()
@@ -382,7 +387,10 @@ func _build_furniture() -> void:
 		for side in [-1.0, 1.0]:
 			for i in 5:
 				_box(Vector3(0.03, 0.72, 0.06), p + Vector3(side * 0.46, 0.42, -0.4 + i * 0.2), Color("94633a"))
-			_emit(_box(Vector3(0.03, 0.04, 1.0), p + Vector3(side * 0.47, 0.05, 0), Color("ffd59a")), Color("ffc36b"), 1.6)
+			var strip := _emit(_box(Vector3(0.03, 0.04, 1.0), p + Vector3(side * 0.47, 0.05, 0), Color("ffd59a")), Color("ffc36b"), 1.6)
+			strip.set_meta("base", 2.2)
+			strip.set_meta("dia", 0.5)
+			strip.add_to_group("brillo")
 		_box(Vector3(1.1, 0.06, 1.0), p + Vector3(0, 0.85, 0), Color("f5f3ee"))
 	_bar_items()
 	_build_partitions()
@@ -527,10 +535,17 @@ func _build_surroundings() -> void:
 	var w := float(layout.size.x)
 	var h := float(layout.size.y)
 	var street_x := float(layout.region.position.x)
-	# Césped grande debajo de todo y la calzada a la izquierda.
-	var lawn := _box(Vector3(120, 0.1, 120), Vector3(w / 2.0, -0.2, h / 2.0), Color("93c47d"))
+	# Césped grande debajo de todo y la calzada a la izquierda. Cerca del local van en trozos:
+	# cada pieza recibe un número limitado de luces, y así cada farola ilumina su trozo.
+	var lawn := _box(Vector3(120, 0.1, 120), Vector3(w / 2.0, -0.22, h / 2.0), Color("93c47d"))
 	lawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_box(Vector3(4.0, 0.1, 120), Vector3(street_x - 2.5, -0.17, h / 2.0), Color("8d959b"))
+	for gx in range(int(street_x) - 12, int(w) + 14, CHUNK):
+		for gz in range(-14, int(h) + 14, CHUNK):
+			var piece := _box(Vector3(CHUNK, 0.1, CHUNK), Vector3(gx + CHUNK / 2.0, -0.2, gz + CHUNK / 2.0), Color("93c47d"))
+			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_box(Vector3(4.0, 0.1, 120), Vector3(street_x - 2.5, -0.19, h / 2.0), Color("8d959b"))
+	for gz in range(-14, int(h) + 14, CHUNK):
+		_box(Vector3(4.0, 0.1, CHUNK), Vector3(street_x - 2.5, -0.17, gz + CHUNK / 2.0), Color("8d959b"))
 	_box(Vector3(0.25, 0.14, 120), Vector3(street_x - 0.62, -0.12, h / 2.0), Color("d9dcdc"))
 	for z in range(-30, 40, 3):
 		_box(Vector3(0.12, 0.02, 1.4), Vector3(street_x - 2.5, -0.115, z), Color("f3f3ee"))
@@ -547,6 +562,14 @@ func _build_surroundings() -> void:
 	_backdrop = Node3D.new()
 	add_child(_backdrop)
 	var palette := [Color("f1d9c4"), Color("dfe7ef"), Color("f4e8c8"), Color("e8d0d6"), Color("d7e4d4")]
+	# Unas cuantas ventanas de cada tono de luz; cada grupo se enciende a su hora.
+	_lit_windows.clear()
+	for k in 4:
+		var wm := StandardMaterial3D.new()
+		wm.albedo_color = Color("9fc3e0")
+		wm.roughness = 0.25
+		wm.emission = [Color("ffcf8a"), Color("ffe2b0"), Color("ffb870"), Color("e8ecff")][k]
+		_lit_windows.append([wm, 0.15 + 0.2 * k])
 	var x := street_x - 6.0
 	var i2 := 0
 	while x < w + 12.0:
@@ -557,7 +580,10 @@ func _build_surroundings() -> void:
 		_box(Vector3(bw, 0.14, 3.2), Vector3(x + bw / 2.0, bh - 0.08, -5.0), color.darkened(0.15), _backdrop)
 		for row in range(1, int(bh / 1.0)):
 			for col in int(bw / 1.0):
-				_box(Vector3(0.42, 0.5, 0.04), Vector3(x + 0.6 + col * 0.95, row * 1.0 - 0.1, -3.48), Color("9fc3e0"), _backdrop)
+				var win := _box(Vector3(0.42, 0.5, 0.04), Vector3(x + 0.6 + col * 0.95, row * 1.0 - 0.1, -3.48), Color("9fc3e0"), _backdrop)
+				var pick := absi(hash(Vector3i(i2, row, col))) % 7
+				if pick < _lit_windows.size():
+					win.material_override = _lit_windows[pick][0]
 		x += bw
 		i2 += 1
 	# Lo de la fachada lo pone el jugador: lo dibuja FacadeView (ver Facade).
@@ -580,11 +606,56 @@ func _tree(at: Vector3, size: float) -> void:
 		add_child(leaf)
 
 
+## Farola: de día apagada; al anochecer se enciende y alumbra la acera y la calzada.
 func _street_lamp(at: Vector3) -> void:
 	_cyl(0.03, 0.04, 1.9, at + Vector3(0, 0.95, 0), Color("2f3236"))
 	_cyl(0.08, 0.1, 0.06, at + Vector3(0, 0.03, 0), Color("2f3236"))
-	_emit(_cyl(0.08, 0.06, 0.18, at + Vector3(0, 1.98, 0), Color("fff1cf")), Color("ffd59a"), 0.8)
+	var head := _emit(_cyl(0.08, 0.06, 0.18, at + Vector3(0, 1.98, 0), Color("fff1cf")), Color("ffc978"), 0.8)
+	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	head.set_meta("base", 3.0)
+	head.set_meta("dia", 0.0)
+	head.add_to_group("brillo")
 	_cyl(0.0, 0.12, 0.08, at + Vector3(0, 2.11, 0), Color("2f3236"))
+	var light := OmniLight3D.new()
+	light.light_color = Color("ffc47a")
+	light.omni_range = 5.0
+	light.omni_attenuation = 1.3
+	light.position = at + Vector3(0, 1.75, 0)
+	light.set_meta("base", 3.0)
+	light.set_meta("dia", 0.0)
+	light.add_to_group("luz_ambiente")
+	add_child(light)
+
+
+## Luces del techo del local (no se ven: el local no tiene techo). Focos que miran hacia
+## abajo, para que alumbren la sala y no se salgan al césped de fuera. De día dan un poco de
+## calidez; de noche son las que alumbran la sala, en una rejilla de uno cada 3 casillas.
+func _build_ceiling_lights() -> void:
+	var layout := sim.layout
+	for x in range(1, layout.size.x - 1, 3):
+		for y in range(1, layout.size.y - 1, 3):
+			var light := SpotLight3D.new()
+			light.light_color = Color("ffd29a")
+			light.spot_range = 4.0
+			light.spot_angle = 42.0
+			light.spot_angle_attenuation = 0.6
+			light.spot_attenuation = 0.8
+			light.position = Vector3(minf(x + 0.5, layout.size.x - 2.0), 2.4, minf(y + 0.5, layout.size.y - 2.0))
+			light.rotation_degrees = Vector3(-90, 0, 0)
+			light.set_meta("base", 2.2)
+			light.set_meta("dia", 0.12)
+			light.add_to_group("luz_ambiente")
+			add_child(light)
+
+
+## De noche (0-1) se encienden las ventanas de los edificios del fondo, cada grupo a su hora.
+func set_windows_lit(night: float) -> void:
+	for entry in _lit_windows:
+		var mat: StandardMaterial3D = entry[0]
+		var on := smoothstep(entry[1], entry[1] + 0.1, night)
+		mat.emission_enabled = on > 0.0
+		mat.emission_energy_multiplier = 1.4 * on
+		mat.albedo_color = Color("9fc3e0").lerp(Color("2a2f45"), night)
 
 
 ## Cafetera sobre la barra, con su lucecita y una taza.
