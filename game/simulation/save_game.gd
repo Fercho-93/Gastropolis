@@ -10,7 +10,9 @@ extends RefCounted
 ## sala vacía y cada uno en su puesto.
 
 ## Sube si cambia el formato, para poder adaptar (o rechazar) partidas antiguas.
-const VERSION := 1
+## 2: vínculos del barrio, recuerdos de oídas y día de la última salida de cada vecino
+## (las partidas de la versión 1 se cargan con vínculos nuevos y sin recuerdos de oídas).
+const VERSION := 2
 
 
 ## La partida en un diccionario guardable (solo tipos básicos de Godot).
@@ -33,7 +35,8 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 			neighbors.append({ "id": n.id, "nombre": n.nombre, "perfil": n.profile["id"], "rasgos": trait_ids,
 					"presupuesto": n.budget, "favoritos": n.favorites.duplicate(), "opinion": n.opinion,
 					"visitas": n.visits, "ultima_satisfaccion": n.last_satisfaction,
-					"ultima_visita": n.last_visit_day, "recuerdos": n.memories.duplicate() })
+					"ultima_visita": n.last_visit_day, "recuerdos": n.memories.duplicate(),
+					"de_oidas": n.hearsay.duplicate(), "salida": n.outing_day })
 	return {
 		"version": VERSION,
 		"barrio": sim.barrio.get("id", ""),
@@ -76,6 +79,7 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 		"gestor": { "energia": sim.manager.energy, "cubre": sim.manager.covering, "trato": sim.manager.trato,
 				"habilidad": sim.manager.habilidad, "velocidad": sim.manager.velocidad },
 		"vecinos": neighbors,
+		"vinculos": sim.population.ties.serialize() if sim.population != null else [],
 		"hoy": sim.day_stats.duplicate(true),
 		"siguiente_grupo": sim._next_group_id,
 	}
@@ -175,7 +179,13 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 			n.last_satisfaction = float(d["ultima_satisfaccion"])
 			n.last_visit_day = int(d["ultima_visita"])
 			n.memories.assign(d["recuerdos"])
+			n.hearsay.assign(d.get("de_oidas", []))
+			n.outing_day = int(d.get("salida", -100))
 			sim.population.neighbors.append(n)
+		if state.has("vinculos"):
+			sim.population.ties.restore(state["vinculos"], sim.population.neighbors)
+		else:
+			sim.population.regenerate_ties()
 
 	sim.day_stats = state["hoy"].duplicate(true)
 	sim._next_group_id = int(state["siguiente_grupo"])

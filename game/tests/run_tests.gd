@@ -2395,6 +2395,8 @@ func test_save_and_load() -> void:
 	check(not again.schedule.is_open(6), "el horario de la semana")
 	check(again.population.neighbors.filter(func(n: Neighbor): return n.visits > 0).size() == remembered, "los vecinos recuerdan sus visitas")
 	check(again.groups.is_empty(), "la sala se carga vacía")
+	check(again.population.ties.serialize() == sim.population.ties.serialize() and not again.population.ties.ties.is_empty(), "los vínculos del barrio se guardan")
+	check(again.population.neighbors.map(func(n: Neighbor): return n.hearsay) == sim.population.neighbors.map(func(n: Neighbor): return n.hearsay), "y lo que les han contado de oídas")
 	var summary := SaveGame.summary(loaded)
 	check(summary["dia"] == 3 and summary["hora"] == "14:00" and summary["barrio"] == "alternativo", "resumen para «Continuar»")
 

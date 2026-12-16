@@ -155,6 +155,8 @@ var _yield_until := {}
 ## Barrio donde está el local ({} si la partida no usa barrios) y sus vecinos.
 var barrio: Dictionary = {}
 var population: Population = null
+## Quién pasa por la acera y si entra (null si la partida no usa barrios).
+var street: StreetCrowd = null
 ## Cuánto se paga normalmente en el barrio respecto al precio de mercado (1 = normal).
 var price_level := 1.0
 ## Restaurantes rivales del barrio (null si la partida no usa barrios).
@@ -212,7 +214,8 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 		demand = Demand.new(barrio)
 		fixed_costs["alquiler"] = float(barrio["alquiler_dia"])
 		price_level = float(barrio["nivel_precios"])
-		population = Population.new(barrio, data["perfiles"], data["rasgos"], rng)
+		population = Population.new(barrio, data["perfiles"], data["rasgos"], rng, data.get("vida_barrio", {}))
+		street = StreetCrowd.new(hash([rng.seed, "calle"]))
 		competition = Competition.new(barrio.get("competencia", []), data["perfiles"])
 		rules = barrio.get("normativa", {})
 		legal_last_entry = int(rules.get("ultima_entrada_max", 24))
@@ -1765,13 +1768,14 @@ func _spawn_customers(dt: float) -> void:
 	# Quien vive cerca conoce el sitio aunque esté escondido; aun así, verlo ayuda.
 	var neighbor_rate := multiplier * (1.0 - visitor_base_share()) * lerpf(1.0, visibility, 0.3) * float(near["factor"])
 	for i in demand.arrivals(hour(), dt, neighbor_rate, rng):
-		# Quien viene son vecinos de verdad (si a nadie le apetece venir, no viene nadie).
-		var neighbors := population.pick_group(demand.random_size(rng), day(), rng, near["accept"])
-		if not neighbors.is_empty():
-			_add_group(neighbors.size(), neighbors)
+		# Quien viene son vecinos de verdad (si a nadie le apetece venir, no viene nadie): los
+		# que a esta hora suelen salir, casi siempre con su pareja, su familia o sus amigos.
+		var outing := population.form_group(demand.random_size(rng), day(), hour(), rng, near["accept"])
+		if not outing["personas"].is_empty():
+			_add_group(outing["personas"].size(), outing["personas"], outing)
 	var far: Dictionary = market["de_paso"]
 	for i in demand.arrivals(hour(), dt, multiplier * visitor_rate() * float(far["rate"]), rng):
-		var visitors := population.visitor_group(demand.random_size(rng), rng, far["accept"])
+		var visitors := population.visitor_group(demand.random_size(rng), rng, far["accept"], day(), hour())
 		if not visitors.is_empty():
 			_add_group(visitors.size(), visitors)
 
@@ -1822,11 +1826,21 @@ func clientele_mix() -> Dictionary:
 	return { "vecinos": near, "de_paso": far, "parte_de_paso": far / maxf(near + far, 0.001) }
 
 
-func _add_group(size: int, people: Array) -> void:
+## people: Neighbor de cada miembro (null para niños o anónimos). outing: lo que devuelve
+## Population.form_group ({vinculo, nino}) si vienen con un vínculo.
+func _add_group(size: int, people: Array, outing: Dictionary = {}) -> void:
 	var g := CustomerGroup.new()
 	g.id = _next_group_id
 	_next_group_id += 1
 	g.size = size
+	g.tie_id = int(outing.get("vinculo", -1))
+	if outing.get("nino", "") != "":
+		# El hijo de la familia: siempre el mismo, en el sitio que le guardan (el último).
+		g.child_member = people.rfind(null)
+		g.child_name = outing["nino"]
+	for p in people:
+		if p != null:
+			p.outing_day = day()
 	if not people.is_empty():
 		g.people.assign(people)
 		g.patience_factor = g.factor("paciencia") * rng.randf_range(0.85, 1.15)
@@ -1842,7 +1856,10 @@ func _add_group(size: int, people: Array) -> void:
 
 ## Algunos grupos son especiales: habituales, críticos, cumpleaños, familias con niños.
 func _give_personality(g: CustomerGroup) -> void:
-	if g.size >= 3 and rng.randf() < 0.45:
+	# Con barrio, los niños vienen con su familia (form_group); sin él, en cualquier grupo grande.
+	var head_profile: String = g.person(0).profile.get("id", "") if g.person(0) != null else ""
+	var may_bring_child := g.child_member < 0 and (population == null or head_profile == "familia")
+	if may_bring_child and g.size >= 3 and rng.randf() < 0.45:
 		g.child_member = g.size - 1
 		if g.child_member < g.people.size():
 			g.people[g.child_member] = null
@@ -1861,6 +1878,44 @@ func _give_personality(g: CustomerGroup) -> void:
 		g.regular_name = REGULAR_NAMES[rng.randi() % REGULAR_NAMES.size()]
 		g.mood_bonus += 0.1
 		announcement.emit("Ha llegado %s, cliente habitual" % g.regular_name, layout.spawn_cell)
+
+
+## Al cerrar el día, quien vino se lo cuenta a sus allegados (WordOfMouth). Va al informe.
+func _word_of_mouth() -> void:
+	if population != null:
+		day_stats["boca_a_boca"] = WordOfMouth.spread(population, day() - 1, rng)
+
+
+## Lo que ve desde la acera quien se para a mirar el local (para StreetCrowd).
+func street_view() -> Dictionary:
+	var queue := 0
+	for g in groups:
+		if g.table == null:
+			queue += 1
+	return { "abierto": is_open_for_new_customers(), "dia": day(), "hora": hour(), "cola": queue,
+			"precio": menu_price_ratio() if not menu.is_empty() else 1.0 }
+
+
+## Alguien de la calle se ha parado a mirar: ¿entra? Si entra, llega como cualquier grupo.
+## La escena de la calle lo pregunta; la decisión es de StreetCrowd (lógica pura).
+func consider_entering(people: Array) -> bool:
+	if street == null or population == null:
+		return false
+	if not street.decide(people, street_view(), population.social.get("calle", {})):
+		return false
+	return walk_in(people)
+
+
+## Entran en el local unos vecinos que pasaban por la calle (por la misma vía que el resto
+## de grupos). false si está cerrado o no hay nadie.
+func walk_in(people: Array) -> bool:
+	if people.is_empty() or not is_open_for_new_customers():
+		return false
+	_add_group(people.size(), people)
+	day_stats["de_la_calle"] = int(day_stats.get("de_la_calle", 0)) + 1
+	var head: Neighbor = people[0]
+	announcement.emit("%s pasaba por la calle y ha entrado" % head.nombre, layout.spawn_cell)
+	return true
 
 
 func _update_groups(dt: float) -> void:
@@ -2572,6 +2627,7 @@ func _close_day() -> void:
 	_apply_today_schedule()
 	_plan_inspection()
 	_resolve_license()
+	_word_of_mouth()
 	var report := finances.close_day()
 	var served: int = day_stats["grupos_servidos"]
 	report.merge(day_stats)

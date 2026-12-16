@@ -1,0 +1,65 @@
+{
+	"vinculos": {
+		"familia": {
+			"perfiles": ["familia"],
+			"con_pareja": 0.75
+		},
+		"pareja": {
+			"parte": 0.25
+		},
+		"amigos": {
+			"parte": 0.5,
+			"tamano": [3, 5]
+		},
+		"companeros": {
+			"trabajos": {
+				"oficina": ["oficinista", "ejecutivo"],
+				"colegio": ["docente"]
+			},
+			"parte": 0.85,
+			"tamano": [3, 6]
+		},
+		"afines": {
+			"estudiante": ["estudiante", "joven_trabajador"],
+			"joven_trabajador": ["joven_trabajador", "estudiante", "artista", "oficinista"],
+			"artista": ["artista", "joven_trabajador", "sibarita"],
+			"sibarita": ["sibarita", "artista", "ejecutivo"],
+			"ejecutivo": ["ejecutivo", "sibarita"],
+			"oficinista": ["oficinista", "joven_trabajador"],
+			"docente": ["docente", "joven_trabajador"],
+			"jubilado": ["jubilado"],
+			"familia": ["familia"],
+			"turista": ["turista"]
+		}
+	},
+	"formar_grupo": {
+		"con_vinculo": 0.8,
+		"familia_con_ninos": 0.85,
+		"momento": {
+			"pareja": {"comida_laborable": 0.6, "comida_finde": 1.0, "cena_laborable": 1.0, "cena_finde": 1.5},
+			"familia": {"comida_laborable": 0.3, "comida_finde": 1.8, "cena_laborable": 0.4, "cena_finde": 1.0},
+			"amigos": {"comida_laborable": 0.6, "comida_finde": 1.0, "cena_laborable": 1.2, "cena_finde": 1.6},
+			"companeros": {"comida_laborable": 2.5, "comida_finde": 0.05, "cena_laborable": 0.5, "cena_finde": 0.05}
+		}
+	},
+	"boca_a_boca": {
+		"oyentes": 2,
+		"fuerza": 0.12,
+		"extremo": 1.0,
+		"confianza": {"pareja": 1.5, "familia": 1.4, "amigos": 1.0, "companeros": 0.7},
+		"frases": {
+			"pareja": "Su pareja, {nombre}, dice: «{nota}»",
+			"familia": "{nombre}, de la familia, dice: «{nota}»",
+			"amigos": "{nombre}, de su pandilla, dice: «{nota}»",
+			"companeros": "{nombre}, del trabajo, dice: «{nota}»"
+		},
+		"recuerdos_de_oidas": 3
+	},
+	"calle": {
+		"vecinos": 0.5,
+		"se_para": 0.4,
+		"acompanado": 0.35,
+		"entrar": 0.35,
+		"cola": 0.4
+	}
+}

@@ -82,3 +82,60 @@ static func stats(sim: RestaurantSim) -> Array[String]:
 	lines.append("Limpieza: %.0f %% · manchas: %d · energía del gestor: %.0f %%" % [sim.cleanliness(), sim.stains.size(), sim.manager.energy])
 	lines.append("Hoy: %d grupos servidos, %d perdidos" % [int(sim.day_stats.get("grupos_servidos", 0)), int(sim.day_stats.get("grupos_perdidos", 0))])
 	return lines
+
+
+# --- Barrio vivo ------------------------------------------------------------------------
+
+## Llega ya un grupo de vecinos de los que salen a esta hora, con su vínculo si lo tienen
+## (pareja, familia con su niño, pandilla, compañeros). null si no sale nadie.
+static func spawn_tie_group(sim: RestaurantSim, size: int = 3) -> CustomerGroup:
+	if sim.population == null:
+		return null
+	sim._update_market(true)
+	var outing := sim.population.form_group(size, sim.day(), sim.hour(), sim.rng)
+	if outing["personas"].is_empty():
+		return null
+	sim._add_group(outing["personas"].size(), outing["personas"], outing)
+	return sim.groups.back()
+
+
+## Corre ya el boca a boca de las visitas de hoy (normalmente, al cerrar el día).
+static func word_of_mouth_now(sim: RestaurantSim) -> String:
+	if sim.population == null:
+		return "Esta partida no tiene barrio"
+	var s := WordOfMouth.spread(sim.population, sim.day(), sim.rng)
+	return "Boca a boca: %d visitas contadas a %d allegados (%d opinan mejor, %d peor)" % [s["contadas"], s["oyentes"], s["mejor"], s["peor"]]
+
+
+## Alguien que pasa por la calle entra ya (si está abierto).
+static func walk_in_now(sim: RestaurantSim) -> String:
+	if sim.street == null:
+		return "Esta partida no tiene barrio"
+	for i in 20:
+		var people := sim.street.passersby(sim.population, sim.day(), sim.hour())
+		if not people.is_empty():
+			return "Entra %s, que pasaba por la calle" % people[0].nombre if sim.walk_in(people) else "Está cerrado: no entra nadie"
+	return "No pasa ningún vecino ahora"
+
+
+## Resumen de los vínculos del barrio y del último grupo con vínculo que hay en la sala.
+static func ties_summary(sim: RestaurantSim) -> String:
+	if sim.population == null:
+		return "Esta partida no tiene barrio"
+	var kinds := sim.population.ties.count_by_type()
+	var parts: Array[String] = []
+	for k in kinds:
+		parts.append("%s %d" % [SocialTies.TYPE_NAMES.get(k, k), kinds[k]])
+	var text := "Vínculos: " + ", ".join(parts)
+	var shown := 0
+	for g in sim.groups:
+		if g.tie_id >= 0 and shown < 3:
+			shown += 1
+			var names: Array[String] = []
+			for p in g.people:
+				if p != null:
+					names.append(p.first_name())
+			if g.child_name != "":
+				names.append(g.child_name + " (niño/a)")
+			text += "\n%s en la sala: %s" % [SocialTies.TYPE_NAMES.get(sim.population.ties.get_tie(g.tie_id)["tipo"], ""), ", ".join(names)]
+	return text
