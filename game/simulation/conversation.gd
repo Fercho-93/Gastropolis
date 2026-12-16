@@ -17,6 +17,14 @@ const CHAT_MOOD := 0.05
 const PRAISE_MORAL := 10.0
 const RUSH_MORAL := 12.0
 const RUSH_MINUTES := 60.0
+## Lo que dice un empleado cuando una necesidad le aprieta.
+const NEED_COMPLAINTS := {
+	"energia": "Estoy reventado, necesito un descanso.",
+	"hambre": "No he comido nada en todo el turno.",
+	"sed": "Me muero de sed.",
+	"vejiga": "Tengo que ir al baño ya.",
+	"social": "Hoy no he hablado con nadie.",
+}
 
 
 static func speaker_name(target: Dictionary) -> String:
@@ -66,6 +74,11 @@ static func options(target: Dictionary, sim: RestaurantSim) -> Array:
 		list.append({ "id": "como_estas", "texto": "¿Cómo estás?" })
 		list.append({ "id": "felicitar", "texto": "¡Buen trabajo!" })
 		list.append({ "id": "prisa", "texto": "Hay que ir más rápido" })
+		if not e.is_resting() and (e.needs.value("energia") < 60.0 or e.moral < 50.0):
+			list.append({ "id": "descanso", "texto": "Tómate un descanso" })
+		var rival: StaffMember = sim.staff_life.conflict_with(e)
+		if rival != null:
+			list.append({ "id": "mediar", "texto": "¿Qué pasa con %s?" % rival.nombre })
 		list.append({ "id": "adios", "texto": "Sigue así" })
 		return list
 	var g: CustomerGroup = e
@@ -124,7 +137,7 @@ static func opening(target: Dictionary, sim: RestaurantSim) -> String:
 		var mood_hint := "" if e.moral >= 40.0 else " (Se le ve cansado.)"
 		if e.puesto == StaffMember.ROLE_COOK:
 			return ("¿Sí, jefe? Aquí, entre fogones." if e.tickets.is_empty() else "¡Dígame, jefe! Tengo %d plato(s) al fuego." % e.tickets.size()) + mood_hint
-		return ("¿Sí, jefe? Estoy libre." if e.task.is_empty() else "¡Dígame, jefe! Estaba %s." % e.describe_task().to_lower()) + mood_hint
+		return ("¿Sí, jefe? Estoy libre." if e.task.is_empty() and e.personal.is_empty() else "¡Dígame, jefe! Estaba %s." % e.describe_task().to_lower()) + mood_hint
 	var g: CustomerGroup = e
 	var mood := g.mood()
 	if g.regular_name != "" and g.state != CustomerGroup.State.SALIENDO and not g.talked.has("saludo"):
@@ -260,25 +273,43 @@ static func _staff_choice(s: StaffMember, option_id: String, sim: RestaurantSim)
 		"trabajo":
 			return _work_report(s, sim)
 		"como_estas":
-			var line := "Estoy %s, jefe." % s.moral_word()
-			if s.moral < 40.0:
-				line += " Llevamos un ritmo muy duro."
-			elif sim.minutes < s.rushed_until:
-				line += " Voy a tope, como me pidió."
-			return line
+			return _how_are_you(s, sim)
 		"felicitar":
 			# Felicitar seguido pierde efecto: cuenta entero si ha pasado al menos una hora.
-			var gain := PRAISE_MORAL if sim.minutes - s.last_praise >= 60.0 else PRAISE_MORAL * 0.2
-			s.moral = minf(100.0, s.moral + gain)
-			s.last_praise = sim.minutes
+			var gain := sim.staff_life.praise(s, PRAISE_MORAL)
 			return "¡Gracias, jefe! Así da gusto." if gain >= PRAISE_MORAL else "Gracias… ya me lo había dicho."
 		"prisa":
-			s.rushed_until = sim.minutes + RUSH_MINUTES
-			s.moral = maxf(0.0, s.moral - RUSH_MORAL)
+			sim.staff_life.rush(s, RUSH_MINUTES, RUSH_MORAL)
 			return "Vale, vale… voy más rápido." if s.moral >= 40.0 else "¡Más rápido no puedo, jefe!"
+		"descanso":
+			sim.staff_life.send_to_break(s)
+			return "¡Gracias, jefe! Me tomo un café y vuelvo como nuevo."
+		"mediar":
+			var other := sim.staff_life.mediate(s)
+			if other == "":
+				return "Nada, jefe, ya está todo bien."
+			return "Tiene razón, jefe. Hablaré con %s y lo arreglamos." % other
 		"adios":
 			return "¡A mandar!"
 	return ""
+
+
+## Cómo está, contado por él: su ánimo, lo que más le pesa (una necesidad o algo que le ha
+## pasado) y, si lo hay, lo bueno.
+static func _how_are_you(s: StaffMember, sim: RestaurantSim) -> String:
+	var line := "Estoy %s, jefe." % s.moral_word()
+	var need := s.needs.most_urgent()
+	var bad := s.moments.strongest(sim.minutes, -1)
+	var good := s.moments.strongest(sim.minutes, 1)
+	if need != "" and s.needs.value(need) < 35.0:
+		line += " " + NEED_COMPLAINTS.get(need, "Necesito un respiro.")
+	elif not bad.is_empty():
+		line += " %s…" % bad["texto"]
+	elif sim.minutes < s.rushed_until:
+		line += " Voy a tope, como me pidió."
+	if not good.is_empty() and s.moral >= 50.0:
+		line += " Eso sí: %s." % String(good["texto"]).to_lower()
+	return line
 
 
 ## Lo peor de la experiencia del cliente hasta ahora, dicho por él.

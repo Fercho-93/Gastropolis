@@ -24,7 +24,7 @@
 		"nombre": "Charlatán",
 		"descripcion": "Se para a hablar con los clientes y los compañeros: trata mejor, pero va más lento. Necesita compañía.",
 		"oculto": false,
-		"rapidez": 0.94,
+		"rapidez": 0.97,
 		"trato": 8,
 		"social": 1.6,
 		"gustos": { "pedido": 1.15, "acomodar": 1.15, "cobrar": 1.1, "charlar": 2.0 }

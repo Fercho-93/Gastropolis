@@ -1488,7 +1488,7 @@ func test_person_sheet() -> void:
 	var full: float = PersonSheet.build({ "entity": g, "member": 0 }, sim)["necesidades"][2][1]
 	check(full > hungry, "comiendo se sacia")
 	check(PersonSheet.build({ "entity": g, "member": 1 }, sim)["perfil"] == "Cliente", "acompañante anónimo")
-	check(PersonSheet.build({ "entity": sim.staff[0], "member": 0 }, sim)["necesidades"].size() == 4, "ficha de empleado")
+	check(PersonSheet.build({ "entity": sim.staff[0], "member": 0 }, sim)["necesidades"].size() == 6, "ficha de empleado (ánimo y sus cinco necesidades)")
 	check(PersonSheet.build({ "entity": sim.manager, "member": 0 }, sim)["necesidades"][0][0] == "Energía", "ficha del gestor")
 
 
@@ -2416,6 +2416,27 @@ func test_save_and_load() -> void:
 	var classic_again := SaveGame.restore(data.sim_data("universitario"), SaveGame.from_bytes(classic_text))
 	check(SaveGame.to_bytes(SaveGame.serialize(classic_again, classic_again.minutes)) == classic_text, "el restaurante de siempre también se guarda idéntico")
 	check(SaveGame.from_bytes("esto no es una partida".to_utf8_buffer()).is_empty(), "un archivo estropeado no se carga")
+	# Personal (fases 4 y 5 de la IA): rasgos, necesidades, momentos y relaciones.
+	var crew := RestaurantSim.new(data.sim_data(""), 11 * 60 + 30, 9)
+	crew.staff[0].set_traits(["perezoso", "conflictivo"], crew.staff_traits)
+	crew.staff[0].needs.set_value("energia", 23.0)
+	crew.staff_life.add_moment(crew.staff[0], "felicitado")
+	crew.staff_life.relations.set_value(crew.staff[0].id, crew.staff[1].id, -42.0)
+	var crew_again := SaveGame.restore(data.sim_data(""), SaveGame.from_bytes(SaveGame.to_bytes(SaveGame.serialize(crew, crew.minutes))))
+	check(crew_again.staff[0].trait_ids() == ["perezoso", "conflictivo"], "los rasgos del personal se guardan")
+	check(is_equal_approx(crew_again.staff[0].needs.value("energia"), 23.0) and crew_again.staff[0].moments.has("felicitado", crew_again.minutes), "y sus necesidades y momentos")
+	check(is_equal_approx(crew_again.staff_life.relations.value(crew_again.staff[0].id, crew_again.staff[1].id), -42.0), "y cómo se llevan entre ellos")
+	# Una partida de la versión 1 (sin nada de esto) se carga con rasgos fijos por persona.
+	var old_state := SaveGame.serialize(crew, crew.minutes)
+	old_state["version"] = 1
+	old_state.erase("relaciones_personal")
+	for d in old_state["personal"]:
+		for k in ["rasgos", "necesidades", "momentos"]:
+			d.erase(k)
+	var old_a := SaveGame.restore(data.sim_data(""), old_state.duplicate(true))
+	var old_b := SaveGame.restore(data.sim_data(""), old_state.duplicate(true))
+	check(old_a.staff.size() == crew.staff.size() and old_a.staff[0].trait_ids() == old_b.staff[0].trait_ids(), "una partida antigua carga el personal con rasgos fijos")
+	check(old_a.staff_life.relations.value(old_a.staff[0].id, old_a.staff[1].id) == 0.0, "y sin relaciones previas")
 	data.free()
 
 

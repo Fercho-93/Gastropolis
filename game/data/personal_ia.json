@@ -16,7 +16,7 @@
 	},
 	"moral": {
 		"_comentario": "La moral tiende a base + bienestar × (bienestar de las necesidades, 0-1) + momentos, en unos 'respuesta' minutos.",
-		"base": 20,
+		"base": 30,
 		"bienestar": 60,
 		"respuesta": 30
 	},
@@ -78,7 +78,7 @@
 		"roces": -35,
 		"discusion_por_minuto": 0.01,
 		"discusion_cada": 120,
-		"discusion_minutos": 1.5,
+		"discusion_minutos": 3,
 		"discusion_afinidad": -6,
 		"mediar": 30
 	},

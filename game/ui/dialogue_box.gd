@@ -307,6 +307,9 @@ func _refresh_sheet() -> void:
 		if not data["recuerdos"].is_empty():
 			opinion += " · Recuerda: «%s»" % data["recuerdos"][0]
 		lines.append(opinion)
+	# Personal: lo que le ha pasado hoy y cómo le pesa en la moral.
+	for m in data.get("momentos", []):
+		lines.append(m)
 	for line in lines:
 		var l := Label.new()
 		l.text = line

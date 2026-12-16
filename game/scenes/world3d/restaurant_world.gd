@@ -176,9 +176,26 @@ func _sync_staff(bot: Bot, s: StaffMember) -> void:
 	bot.position = to_world(s.mover.pos)
 	bot.carrying = s.is_carrying_food()
 	bot.eyes = Bot.Eyes.FELIZ if s.moral >= 40.0 else Bot.Eyes.NORMAL
+	# Vida propia (StaffLife): el gesto de lo que hace por su cuenta y, como mucho unos pocos
+	# a la vez, su bocadillo («Zzz», «café», «!», un corazón...).
+	var moving := s.mover.is_moving() and not s.mover.blocked
+	bot.activity = "" if moving else s.activity
+	bot.set_thought(s.bubble, Color("ffcdd2") if s.bubble == "!" else Color.WHITE)
+	if s.activity == "discutir":
+		bot.eyes = Bot.Eyes.ENFADADO
+	elif s.activity == "bostezar":
+		bot.eyes = Bot.Eyes.CERRADOS
 	if s.puesto == StaffMember.ROLE_COOK:
-		bot.pose = Bot.Pose.TRABAJANDO if not s.tickets.is_empty() else Bot.Pose.DE_PIE
-		bot.face_direction(Vector3(1, 0, 0))
+		if moving:
+			bot.pose = Bot.Pose.ANDANDO
+			bot.face_direction(to_world(s.mover.facing))
+			return
+		bot.pose = Bot.Pose.TRABAJANDO if not s.tickets.is_empty() and s.activity == "" else Bot.Pose.DE_PIE
+		# Mira al mueble que usa en este paso de la receta (en su fogón, a los fuegos).
+		var look: Vector2i = s.kitchen_step.get("mira", Vector2i(1, 0))
+		if s.mover.last_cell != s.kitchen_step.get("celda", s.home):
+			look = Vector2i(1, 0)
+		bot.face_direction(Vector3(look.x, 0, look.y))
 		return
 	_pose_for_task(bot, s.mover, s.task)
 

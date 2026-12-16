@@ -544,6 +544,9 @@ func _candidate_card(index: int) -> Control:
 	top.add_child(names)
 	top.add_child(UiStyle.chip(str(roundi(best[1])), UiStyle.BLUE_DARK, "star_outline", 22, UiStyle.BLUE_SOFT))
 	box.add_child(UiStyle.label("Velocidad %d · Trato %d · Habilidad %d" % [c["velocidad"], c["trato"], c["habilidad"]], 19, UiStyle.INK, 700))
+	var character := StaffLife.candidate_traits_text(c.get("rasgos", []), sim.staff_traits)
+	if character != "":
+		box.add_child(UiStyle.label(character, 18, UiStyle.MUTED, 700, true))
 	var bottom := HBoxContainer.new()
 	box.add_child(bottom)
 	var pay := UiStyle.label("%d €/día" % int(c["salario_dia"]), 26, UiStyle.NAVY, 900)
@@ -978,6 +981,9 @@ func _candidate_row(index: int) -> void:
 			best = rol
 	info.add_child(_label("%s · le iría bien en %s" % [c["nombre"], StaffMember.ROLES[best][0].to_lower()], 26, TEXT))
 	info.add_child(_label("Velocidad %d · Trato %d · Habilidad %d · Sueldo %d €/día" % [c["velocidad"], c["trato"], c["habilidad"], int(c["salario_dia"])], 20, DIM))
+	var character := StaffLife.candidate_traits_text(c.get("rasgos", []), sim.staff_traits)
+	if character != "":
+		info.add_child(_label("Carácter: " + character, 18, DIM))
 	var problem := sim.hire_problem(index)
 	if problem != "":
 		info.add_child(_label(problem, 18, WARN))

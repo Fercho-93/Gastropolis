@@ -51,6 +51,22 @@ func default_traits(staff_id: int, nombre: String) -> Array[String]:
 	return random_traits(r, sim.staff_traits)
 
 
+## Lo que se sabe del carácter de un candidato al contratarle: los rasgos a la vista por su
+## nombre y, de los ocultos (perezoso, torpe, conflictivo), solo la pista. "" si nada.
+static func candidate_traits_text(ids: Array, catalog: Dictionary) -> String:
+	var parts: Array[String] = []
+	for id in ids:
+		var t: Dictionary = catalog.get(id, {})
+		if t.is_empty():
+			continue
+		if t.get("oculto", false):
+			if t.has("pista"):
+				parts.append(String(t["pista"]))
+		else:
+			parts.append(String(t["nombre"]))
+	return " · ".join(parts)
+
+
 ## Hasta dos rasgos al azar (uno de cada tres, ninguno). Madrugador y trasnochador no van juntos.
 static func random_traits(r: RandomNumberGenerator, catalog: Dictionary) -> Array[String]:
 	var ids: Array[String] = []
@@ -488,7 +504,7 @@ func stop_personal(s: StaffMember) -> void:
 ## Los cocineros sin platos: cuidarse o algo en su rato libre (en la cocina).
 func think_cook(c: StaffMember) -> void:
 	c.next_think = sim.minutes + think_period(c)
-	if not in_shift():
+	if not in_shift() or c.personal.get("tipo", "") == "discutir":
 		return
 	var care := wanted_care(c)
 	if care != "":
@@ -520,6 +536,8 @@ func progress_personal(s: StaffMember, dt: float) -> void:
 				p["fase"] = "hacer"
 				p["tiempo"] = float(p["minutos"])
 		"hacer":
+			if p["tipo"] == "discutir" and _partner_on_the_way(s):
+				return  # La discusión empieza cuando llega el otro.
 			p["tiempo"] = float(p["tiempo"]) - dt
 			if p.get("cuidarse", false):
 				var factor := 1.0
@@ -545,6 +563,13 @@ func progress_personal(s: StaffMember, dt: float) -> void:
 					s.needs.change(need, float(a["cubre"][need]) * dt)
 			if float(p["tiempo"]) <= 0.0:
 				_finish_personal(s)
+
+
+func _partner_on_the_way(s: StaffMember) -> bool:
+	for o in sim.staff:
+		if o.id == s.personal.get("con", -1):
+			return o.personal.get("con", -1) == s.id and o.personal.get("fase", "") == "ir"
+	return false
 
 
 func _finish_personal(s: StaffMember) -> void:
@@ -640,10 +665,18 @@ func start_fight(a: StaffMember, b: StaffMember) -> void:
 	for pair in [[a, b], [b, a]]:
 		var s: StaffMember = pair[0]
 		var o: StaffMember = pair[1]
+		if not s.task.is_empty():
+			sim._end_waiter_task(s)
 		stop_personal(s)
 		s.personal = { "tipo": "discutir", "fase": "hacer", "celda": s.mover.last_cell, "tiempo": minutes, "minutos": minutes,
 				"texto": "Discutiendo con %s" % o.nombre, "actividad": "discutir", "con": o.id, "invitado": s == b }
 		add_moment(s, "discusion", o.nombre)
+	# El segundo se planta delante del primero (si está lejos, va hasta él).
+	var spot := sim.layout.nearest_free_cell(a.mover.last_cell, b.mover.last_cell, sim.cells_taken_by_others("s%d" % b.id))
+	if spot != b.mover.last_cell and StaffAI.distance(spot, a.mover.last_cell) <= 1:
+		b.personal["fase"] = "ir"
+		b.personal["celda"] = spot
+		b.mover.go_to(sim.layout, spot)
 	sim.announcement.emit("¡%s y %s están discutiendo!" % [a.nombre, b.nombre], a.mover.last_cell)
 
 

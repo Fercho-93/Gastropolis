@@ -275,6 +275,9 @@ func think(w: StaffMember) -> void:
 	var scheduled := sim.minutes >= w.next_think
 	if scheduled:
 		w.next_think = sim.minutes + sim.staff_life.think_period(w)
+	# Discutiendo no atiende a nada más, ni a los clientes: ese es el precio de los roces.
+	if w.personal.get("tipo", "") == "discutir":
+		return
 	var life := sim.staff_life
 	var options := work_options(w)
 	var care := ""

@@ -263,8 +263,80 @@ func _animate_customer_activity(_kind: String, _t: float) -> bool:
 
 
 ## Gestos del personal (bostezar, estirarse, doblar servilletas...). Devuelve si la conocía.
-func _animate_staff_activity(_kind: String, _t: float) -> bool:
-	return false
+## Solo toca lo que _animate rehace en cada fotograma (manos, balanceo, altura y respiración
+## del torso), así que al cambiar de actividad no queda ninguna pose a medias. Usa el tiempo
+## real (_idle_t): a x16 los gestos no se vuelven un temblor.
+func _animate_staff_activity(kind: String, _t: float) -> bool:
+	var it := _idle_t
+	match kind:
+		"bostezar":
+			# Cada pocos segundos, brazos arriba y se estira hacia atrás (un bostezo).
+			var phase := fposmod(it, 4.0)
+			var yawn := sin(clampf(phase / 1.6, 0.0, 1.0) * PI)
+			_hand_l.rotation = Vector3(yawn * 2.6, 0, 0)
+			_hand_r.rotation = Vector3(yawn * 2.6, 0, 0)
+			_torso.scale.y = 1.0 + yawn * 0.05
+		"estirarse":
+			var stretch := 0.5 + 0.5 * sin(it * 2.0)
+			_hand_l.rotation = Vector3(0, 0, -2.6 * stretch)
+			_hand_r.rotation = Vector3(0, 0, 2.6 * stretch)
+			_torso.position.y = stretch * 0.03
+		"servilletas", "cubiertos":
+			# Manos juntas delante, doblando o colocando: movimientos cortos y alternos.
+			var fold := sin(it * (5.0 if kind == "servilletas" else 7.0))
+			_hand_l.rotation = Vector3(1.1 + fold * 0.25, 0, 0)
+			_hand_r.rotation = Vector3(1.1 - fold * 0.25, 0, 0)
+			_torso.rotation.z = fold * 0.03
+		"sillas":
+			# Se agacha a colocar una silla y se vuelve a erguir.
+			var bend := 0.5 + 0.5 * sin(it * 2.5)
+			_hand_l.rotation = Vector3(0.6 + bend * 0.6, 0, 0)
+			_hand_r.rotation = Vector3(0.6 + bend * 0.6, 0, 0)
+			_torso.position.y = -bend * 0.05
+		"movil":
+			# El móvil delante de la cara con una mano; la otra, caída. De vez en cuando, desliza.
+			_hand_r.rotation = Vector3(1.9, 0, 0)
+			_hand_l.rotation = Vector3(0.2 + maxf(0.0, sin(it * 3.0)) * 0.3, 0, 0)
+			_torso.rotation.z = 0.06
+		"charlar":
+			# Gesticula con una mano y se balancea un poco.
+			_hand_r.rotation = Vector3(0.8 + sin(it * 4.0) * 0.4, 0, sin(it * 2.0) * 0.3)
+			_torso.rotation.z = sin(it * 1.5) * 0.04
+		"discutir":
+			# Los dos brazos arriba, bruscos.
+			var anger := sin(it * 9.0)
+			_hand_l.rotation = Vector3(1.4 + anger * 0.6, 0, -0.3)
+			_hand_r.rotation = Vector3(1.4 - anger * 0.6, 0, 0.3)
+			_torso.rotation.z = anger * 0.06
+			_torso.position.y = absf(anger) * 0.02
+		"cafe", "beber":
+			# Se lleva la taza a la boca de vez en cuando.
+			var sip := maxf(0.0, sin(it * (1.2 if kind == "cafe" else 2.0)))
+			_hand_r.rotation = Vector3(1.0 + sip * 1.1, 0, 0)
+			_hand_l.rotation = Vector3(0.3, 0, 0)
+		"comer":
+			_hand_r.rotation = Vector3(1.0 + maxf(0.0, sin(it * 4.0)) * 0.8, 0, 0)
+			_hand_l.rotation = Vector3(0.9, 0, 0)
+		"remover":
+			# Remueve la olla con una mano en círculos.
+			_hand_r.rotation = Vector3(1.1 + sin(it * 6.0) * 0.2, 0, cos(it * 6.0) * 0.25)
+			_hand_l.rotation = Vector3(0.7, 0, 0)
+		"cortar":
+			# Cuchillo arriba y abajo, rápido.
+			_hand_r.rotation = Vector3(1.0 + absf(sin(it * 12.0)) * 0.45, 0, 0)
+			_hand_l.rotation = Vector3(1.0, 0, 0)
+		"nevera":
+			# Abre la puerta y busca dentro.
+			_hand_r.rotation = Vector3(1.5, 0, 0.4 + sin(it * 2.0) * 0.2)
+			_hand_l.rotation = Vector3(0.6 + sin(it * 3.0) * 0.2, 0, 0)
+			_torso.position.y = -0.02
+		"pase":
+			# Emplata y deja el plato en el pase.
+			_hand_l.rotation = Vector3(1.2, 0, 0)
+			_hand_r.rotation = Vector3(1.2 + sin(it * 5.0) * 0.3, 0, 0)
+		_:
+			return false
+	return true
 
 
 func _update_eyes(delta: float) -> void:

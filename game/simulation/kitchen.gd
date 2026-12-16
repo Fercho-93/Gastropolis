@@ -19,6 +19,8 @@ var cfg: Dictionary
 var _spots: Dictionary = {}
 var _spots_layout: RestaurantLayout = null
 var _spots_furniture := -1
+## Hacia dónde mira el cocinero en cada sitio de la cocina (hacia el mueble que usa).
+var _look: Dictionary = {}
 ## Pasos de una receta y cuándo está desbordada (de personal_ia.json).
 var _steps: Array = []
 var _swamp_limit := 2.5
@@ -32,7 +34,7 @@ func _init(restaurant: RestaurantSim, config: Dictionary) -> void:
 	_steps = cfg.get("pasos", [])
 	_swamp_limit = float(cfg.get("desbordada", 2.5))
 	# Si se mueven muebles, los sitios de la cocina pueden cambiar.
-	sim.layout_changed.connect(func(): _spots.clear())
+	sim.layout_changed.connect(func(): _spots.clear(); _look.clear())
 
 
 # --- Cocineros ----------------------------------------------------------------------------
@@ -118,7 +120,8 @@ func _follow_recipe(c: StaffMember, swamped: bool) -> void:
 	if c.kitchen_step.get("celda", RestaurantLayout.NONE) != cell:
 		c.mover.go_to(sim.layout, cell)
 	c.kitchen_step = { "paso": index, "plato": ticket, "sitio": place, "celda": cell, "actividad": activity,
-			"receta": ticket["receta"], "prisa": swamped }
+			"receta": ticket["receta"], "prisa": swamped,
+			"mira": Vector2i(1, 0) if cell == c.home else _look.get(cell, Vector2i(1, 0)) }
 
 
 ## Casilla desde la que se usa un sitio de la cocina ("nevera", "encimera", "pase", "horno",
@@ -129,6 +132,7 @@ func spot(place: String, c: StaffMember) -> Vector2i:
 		_spots_layout = sim.layout
 		_spots_furniture = sim.layout.furniture.size()
 		_spots.clear()
+		_look.clear()
 	if not _spots.has(c.id):
 		_spots[c.id] = {}
 	var mine: Dictionary = _spots[c.id]
@@ -151,6 +155,12 @@ func _find_spot(place: String, home: Vector2i) -> Vector2i:
 		for c in layout.counter_cells:
 			if absi(c.x - layout.pass_cell.x) <= 1 and absi(c.y - layout.pass_cell.y) <= 1:
 				anchors.append(c)
+	# No vale un sitio al que solo se llega pasando por el puesto de otro cocinero: en una
+	# cocina estrecha se quedaría atascado detrás de él.
+	var others: Array[Vector2i] = []
+	for st in layout.cook_stations:
+		if st != home:
+			others.append(st)
 	var best := RestaurantLayout.NONE
 	var best_d := INF
 	for a in anchors:
@@ -161,9 +171,10 @@ func _find_spot(place: String, home: Vector2i) -> Vector2i:
 			if layout.cook_stations.has(cell) and cell != home:
 				continue  # El puesto de otro cocinero.
 			var dist := Vector2(cell - home).length()
-			if dist < best_d and (cell == home or not layout.find_path(home, cell).is_empty()):
+			if dist < best_d and (cell == home or not layout.find_path(home, cell, others).is_empty()):
 				best = cell
 				best_d = dist
+				_look[cell] = a - cell
 	return best
 
 
