@@ -78,11 +78,6 @@ const BAR_MAX_DIRT := 12
 const WC_CLEAN_AT := 4
 const WC_MAX_DIRT := 8
 const WC_CLEAN_TIME := 2.0
-## Minutos esperando un puesto libre en los baños antes de enfadarse.
-const WC_PATIENCE := 8.0
-const COAT_TIME := 0.5
-const WC_MIN_TIME := 1.2
-const WC_MAX_TIME := 2.4
 ## Horas de última entrada que puede elegir el gestor (24 = hasta medianoche).
 const CLOSING_OPTIONS: Array[int] = [21, 22, 23, 24]
 ## Lo que pesa el ruido (personas × minutos tras la hora de silencio) en las quejas.
@@ -100,6 +95,8 @@ var menu: Dictionary = {}
 var staff: Array[StaffMember] = []
 var manager: Manager
 var groups: Array[CustomerGroup] = []
+## La visita de los clientes y su IA (customers.gd, customer_ai.gd).
+var customers: Customers
 ## Platos pendientes de empezar: [{grupo, receta}]
 var kitchen_queue: Array[Dictionary] = []
 var inventory := Inventory.new()
@@ -190,6 +187,7 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 		rng.randomize()
 	ingredients = data["ingredients"]
 	recipes = data["recipes"]
+	customers = Customers.new(self, data.get("clientes_ia", {}), data.get("acciones_clientes", []))
 	var start: Dictionary = data["start"]
 	layout = RestaurantLayout.new(start["local"], data.get("muebles", {}), data.get("acabados", {}))
 	demand = Demand.new(data["demand"])
@@ -1405,54 +1403,19 @@ func restore(snap: Dictionary) -> void:
 	finishes_changed.emit()
 
 
-## Casillas donde hay alguien parado o yendo (para no mandar a dos al mismo sitio).
+## Envoltorio: ver Customers.reserved_use_cells.
 func _reserved_use_cells() -> Dictionary:
-	var taken := {}
-	for g in groups:
-		if g.wc_cell != Vector2i(-999, -999) and g.wc_state != "":
-			taken[g.wc_cell] = true
-		if g.coat_cell != Vector2i(-999, -999) and g.coat_state in ["yendo", "dejando"]:
-			taken[g.coat_cell] = true
-		for c in g.bar_cells:
-			taken[c] = true
-	return taken
+	return customers.reserved_use_cells()
 
 
-## Esperan mesa: si hay una barra con sitio para todos, se sientan a tomar algo.
+## Envoltorio: ver Customers.update_bar.
 func _update_bar(g: CustomerGroup, dt: float) -> void:
-	if not g.at_bar:
-		# Solo van a la barra si no hay mesa para ellos todavía.
-		if g.state_time < 0.5 or free_table_for(g) != null or not bar_open():
-			return
-		var free: Array[Vector2i] = []
-		var reserved := _reserved_use_cells()
-		for c in layout.bar_stools():
-			if not reserved.has(c) and not cells_taken_by_others("").has(c):
-				free.append(c)
-		if free.size() < g.size:
-			return
-		var picked: Array[Vector2i] = []
-		for i in g.size:
-			picked.append(free[i])
-		var moved := true
-		for i in g.size:
-			moved = g.members[i].go_to(layout, picked[i]) and moved
-		if not moved:
-			return
-		g.at_bar = true
-		g.bar_cells = picked
-		g.queue_cell = Vector2i(-999, -999)
-		return
+	customers.update_bar(g, dt)
 
 
-## ¿Están todos los del grupo ya sentados en sus taburetes?
+## Envoltorio: ver Customers.seated_at_bar.
 func _seated_at_bar(g: CustomerGroup) -> bool:
-	if g.bar_cells.size() < g.size:
-		return false
-	for i in g.size:
-		if not g.members[i].arrived() or g.members[i].last_cell != g.bar_cells[i]:
-			return false
-	return true
+	return customers.seated_at_bar(g)
 
 
 ## ¿Funciona la barra? Hace falta alguien que la sirva, bebidas y que no esté hecha un asco.
@@ -1462,40 +1425,14 @@ func bar_open() -> bool:
 	return inventory.amount("bebidas") >= 2.0 and bar_dirty < BAR_MAX_DIRT
 
 
-## El camarero de la barra sirve las copas: dinero en caja, menos bebidas, más suciedad
-## y más paciencia mientras esperan mesa.
+## Envoltorio: ver Customers.serve_bar.
 func _serve_bar(g: CustomerGroup) -> void:
-	g.bar_paid = true
-	if inventory.amount("bebidas") < float(g.size):
-		g.mood_bonus -= 0.03
-		if not _warned_no_drinks:
-			_warned_no_drinks = true
-			announcement.emit("¡Se han acabado las bebidas de la barra!", g.bar_cells[0])
-		return
-	inventory.stock["bebidas"] = inventory.amount("bebidas") - float(g.size)
-	finances.earn("barra", BAR_DRINK_PRICE * g.size * price_level)
-	bar_dirty += g.size
-	g.patience_bonus += CustomerGroup.PATIENCE[CustomerGroup.State.EN_COLA] * 0.8
-	g.mood_bonus += 0.03
+	customers.serve_bar(g)
 
 
-## Quien deja los abrigos: va al ropero, tarda un momento y se une al grupo en la mesa.
+## Envoltorio: ver Customers.update_coat.
 func _update_coat(g: CustomerGroup, dt: float) -> void:
-	var leader := g.members[0]
-	match g.coat_state:
-		"yendo":
-			if leader.arrived() and leader.last_cell == g.coat_cell:
-				g.coat_state = "dejando"
-				g.coat_timer = COAT_TIME
-		"dejando":
-			g.coat_timer -= dt
-			if g.coat_timer <= 0.0:
-				leader.go_to(layout, g.table.seats[0])
-				g.coat_state = "volviendo"
-		"volviendo":
-			if leader.arrived() and leader.last_cell == g.table.seats[0]:
-				g.coat_state = ""
-				g.mood_bonus += 0.05
+	customers.update_coat(g, dt)
 
 
 ## Baños que se pueden usar: funcionan (tienen inodoro y lavabo) y no están hechos un asco.
@@ -1534,71 +1471,9 @@ func _bathroom_cell(room_id: int, from: Vector2i) -> Vector2i:
 	return from
 
 
-## Uno del grupo necesita ir al baño mientras esperan o comen: va a un puesto libre, tarda
-## un rato y vuelve. Si los puestos están ocupados espera (y se impacienta); sin baños
-## utilizables se queja, y eso cuenta en la valoración. Cada uso ensucia los baños.
+## Envoltorio: ver Customers.update_wc.
 func _update_wc(g: CustomerGroup, dt: float) -> void:
-	if g.table == null or g.wc_member >= g.members.size():
-		return
-	var member := g.members[g.wc_member]
-	var seat: Vector2i = g.table.seats[g.wc_member]
-	match g.wc_state:
-		"":
-			if not g.wc_need or g.wc_done or g.coat_state != "":
-				return
-			if g.state != CustomerGroup.State.ESPERANDO_COMIDA and g.state != CustomerGroup.State.COMIENDO:
-				return
-			if g.state_time < 2.0 or not member.arrived() or member.last_cell != seat:
-				return
-			var rooms := usable_bathrooms()
-			if rooms.is_empty():
-				g.wc_done = true
-				g.wc_denied = true
-				g.mood_bonus -= 0.15
-				day_stats["sin_banos"] += 1
-				var broken := not layout.rooms_of("aseos").is_empty()
-				announcement.emit("Los baños están fuera de servicio" if broken else "Alguien pregunta por los baños… ¡y no hay!", seat)
-				return
-			var reserved := _reserved_use_cells()
-			var taken := cells_taken_by_others("")
-			var options: Array = []
-			for room in rooms:
-				for c in layout.stall_cells(room):
-					if not reserved.has(c) and not taken.has(c):
-						options.append([c, room["id"]])
-			if options.is_empty():
-				# Todos los puestos ocupados: esperan su turno, pero no eternamente.
-				g.wc_wait += dt
-				if g.wc_wait > WC_PATIENCE and not g.wc_denied:
-					g.wc_denied = true
-					g.mood_bonus -= 0.06
-					announcement.emit("Hay cola para el baño", seat)
-				return
-			var pick: Array = options[rng.randi() % options.size()]
-			if member.go_to(layout, pick[0]):
-				g.wc_state = "yendo"
-				g.wc_cell = pick[0]
-				g.wc_room = pick[1]
-		"yendo":
-			if member.arrived() and member.last_cell == g.wc_cell:
-				g.wc_state = "dentro"
-				g.wc_timer = rng.randf_range(WC_MIN_TIME, WC_MAX_TIME)
-		"dentro":
-			g.wc_timer -= dt
-			if g.wc_timer <= 0.0:
-				member.go_to(layout, seat)
-				g.wc_state = "volviendo"
-				var before: int = wc_dirt.get(g.wc_room, 0)
-				wc_dirt[g.wc_room] = before + 1
-				if before + 1 == WC_CLEAN_AT or before + 1 == WC_MAX_DIRT:
-					rooms_changed.emit()
-		"volviendo":
-			if member.arrived() and member.last_cell == seat:
-				g.wc_state = ""
-				g.wc_done = true
-				g.wc_cell = Vector2i(-999, -999)
-				if not g.wc_denied:
-					g.mood_bonus += 0.03
+	customers.update_wc(g, dt)
 
 
 # --- Horario y normativa del barrio -------------------------------------------------
@@ -1824,118 +1699,34 @@ func _give_personality(g: CustomerGroup) -> void:
 		announcement.emit("Ha llegado %s, cliente habitual" % g.regular_name, layout.spawn_cell)
 
 
+## Envoltorio: ver Customers.update.
 func _update_groups(dt: float) -> void:
-	_update_queue_positions()
-	for g in groups:
-		g.state_time += dt
-		for m in g.members:
-			_walk(m, "g%d" % g.id, dt)
-		match g.state:
-			CustomerGroup.State.LLEGANDO:
-				if g.all_arrived():
-					g.set_state(CustomerGroup.State.EN_COLA)
-			CustomerGroup.State.EN_COLA:
-				_update_bar(g, dt)  # Esperan mesa (en la calle o sentados en la barra).
-			CustomerGroup.State.YENDO_A_MESA:
-				_update_coat(g, dt)
-				if g.all_arrived() and g.coat_state == "":
-					g.set_state(CustomerGroup.State.ESPERANDO_PEDIR)
-					_bother_neighbors_if_noisy(g)
-			CustomerGroup.State.COMIENDO:
-				g.eat_time_left -= dt
-				if g.eat_time_left <= 0.0:
-					g.set_state(CustomerGroup.State.ESPERANDO_CUENTA)
-			CustomerGroup.State.SALIENDO:
-				if g.all_arrived():
-					g.set_state(CustomerGroup.State.FUERA)
-		_update_wc(g, dt)
-		if g.is_fed_up():
-			_leave_angry(g, _fed_up_reason(g))
+	customers.update(dt)
 
 
-## Un niño que se aburre esperando la comida se levanta a corretear y luego vuelve.
+## Envoltorio: ver Customers.update_child.
 func _update_child(g: CustomerGroup, dt: float) -> void:
-	if g.child_member < 0 or g.table == null:
-		return
-	var kid := g.members[g.child_member]
-	var seat := g.table.seats[g.child_member]
-	var waiting_food := g.state == CustomerGroup.State.ESPERANDO_COMIDA
-	match g.child_state:
-		"":
-			if waiting_food and kid.arrived() and kid.last_cell == seat:
-				g.child_timer += dt
-				if g.child_timer > 6.0 and rng.randf() < dt * 0.15:
-					var spot := _random_free_cell_near(g.table.cell, 3)
-					if spot != Vector2i(-999, -999):
-						kid.go_to(layout, spot)
-						g.child_state = "jugando"
-						g.child_timer = 0.0
-		"jugando":
-			g.child_timer += dt
-			if not waiting_food or (kid.arrived() and g.child_timer > 2.5):
-				kid.go_to(layout, seat)
-				g.child_state = "volviendo"
-		"volviendo":
-			if kid.arrived() and kid.last_cell == seat:
-				g.child_state = ""
-				g.child_timer = 0.0
+	customers.update_child(g, dt)
 
 
+## Envoltorio: ver Customers.random_free_cell_near.
 func _random_free_cell_near(center: Vector2i, radius: int) -> Vector2i:
-	var options: Array[Vector2i] = []
-	var taken := cells_taken_by_others("")
-	for dx in range(-radius, radius + 1):
-		for dy in range(-radius, radius + 1):
-			var c := center + Vector2i(dx, dy)
-			if c.x >= 0 and layout.can_stand(c) and not taken.has(c) and not stains.has(c):
-				options.append(c)
-	return options[rng.randi() % options.size()] if not options.is_empty() else Vector2i(-999, -999)
+	return customers.random_free_cell_near(center, radius)
 
 
-## Un grupo muy enfadado se queja en voz alta y molesta a las mesas de al lado.
+## Envoltorio: ver Customers.maybe_complain.
 func _maybe_complain(g: CustomerGroup) -> void:
-	if g.complained or g.table == null or not CustomerGroup.PATIENCE.has(g.state):
-		return
-	# Se quejan cuando la espera pasa de vez y media su paciencia (poco antes de irse).
-	if g.state_time < 1.5 * g.patience_limit() and g.mood() > 0.3:
-		return
-	g.complained = true
-	# La gente educada casi nunca monta un numerito.
-	if rng.randf() > g.factor("quejas"):
-		return
-	g.shout_until = minutes + 4.0
-	for other in groups:
-		if other != g and other.table != null and Vector2(other.table.cell).distance_to(Vector2(g.table.cell)) <= 3.5:
-			other.mood_bonus -= 0.04
+	customers.maybe_complain(g)
 
 
-## Un grupo ruidoso molesta un poco a las mesas de al lado mientras está sentado.
+## Envoltorio: ver Customers.bother_neighbors_if_noisy.
 func _bother_neighbors_if_noisy(g: CustomerGroup) -> void:
-	if not g.has_trait("ruidoso") or g.table == null:
-		return
-	for other in groups:
-		if other != g and other.table != null and Vector2(other.table.cell).distance_to(Vector2(g.table.cell)) <= 3.0:
-			other.mood_bonus -= 0.03
+	customers.bother_neighbors_if_noisy(g)
 
 
-## Los grupos que esperan mesa forman cola en la calle, en orden de llegada.
+## Envoltorio: ver Customers.update_queue_positions.
 func _update_queue_positions() -> void:
-	var index := 0
-	var seated_people := 0
-	for g in groups:
-		if g.state != CustomerGroup.State.LLEGANDO and g.state != CustomerGroup.State.EN_COLA:
-			continue
-		if g.at_bar:
-			continue
-		# Los primeros que caben en los bancos y sofás de espera esperan sentados (más a gusto).
-		seated_people += g.size
-		g.waiting_seated = seated_people <= layout.waiting_seats
-		var target := layout.queue_cells[mini(index, layout.queue_cells.size() - 1)]
-		index += 1
-		if g.queue_cell != target:
-			g.queue_cell = target
-			for m in g.members:
-				m.go_to(layout, target)
+	customers.update_queue_positions()
 
 
 ## Mesa libre, limpia y del tamaño justo para el grupo (o null si no hay).
@@ -1980,27 +1771,9 @@ func first_in_queue() -> CustomerGroup:
 	return null
 
 
-## Lleva al grupo a su mesa (ya reservada en g.table).
+## Envoltorio: ver Customers.seat.
 func _seat(g: CustomerGroup) -> void:
-	if g.birthday:
-		announcement.emit("¡Hay un cumpleaños en una mesa!", g.table.cell)
-	g.at_bar = false
-	g.waiting_seated = false
-	g.bar_cells.clear()
-	g.comfort = g.table.comfort
-	for i in g.members.size():
-		g.members[i].go_to(layout, g.table.seats[i])
-	# A veces hace falta ir al baño durante la comida (un miembro del grupo).
-	g.wc_need = rng.randf() < (0.3 if g.size == 1 else 0.5)
-	g.wc_member = rng.randi() % g.size
-	# Quien lidera el grupo pasa antes por el ropero a dejar los abrigos.
-	var coat_spots := layout.working_use_cells("ropero")
-	if not coat_spots.is_empty() and rng.randf() < 0.7:
-		var spot := coat_spots[rng.randi() % coat_spots.size()]
-		if g.members[0].go_to(layout, spot):
-			g.coat_state = "yendo"
-			g.coat_cell = spot
-	g.set_state(CustomerGroup.State.YENDO_A_MESA)
+	customers.seat(g)
 
 
 ## Limpieza que perciben los clientes: baja con las manchas y las mesas sin recoger.
@@ -2025,44 +1798,19 @@ func _add_stain_near(cell: Vector2i) -> void:
 		stains[options[rng.randi() % options.size()]] = null
 
 
+## Envoltorio: ver Customers.fed_up_reason.
 func _fed_up_reason(g: CustomerGroup) -> String:
-	match g.state:
-		CustomerGroup.State.EN_COLA: return "No había mesa"
-		CustomerGroup.State.ESPERANDO_PEDIR: return "Nadie les tomó nota"
-		CustomerGroup.State.ESPERANDO_COMIDA: return "La comida tardó demasiado"
-		CustomerGroup.State.ESPERANDO_CUENTA: return "Se fueron sin pagar"
-	return "Se cansaron de esperar"
+	return customers.fed_up_reason(g)
 
 
+## Envoltorio: ver Customers.leave_angry.
 func _leave_angry(g: CustomerGroup, reason: String) -> void:
-	g.left_angry = true
-	g.leave_reason = reason
-	g.satisfaction = rng.randf_range(5.0, 15.0)
-	day_stats["grupos_perdidos"] += 1
-	day_stats["motivos_perdida"][reason] = day_stats["motivos_perdida"].get(reason, 0) + 1
-	_update_reputation(g.satisfaction)
-	_remember_visit(g, "Se fue sin comer: %s" % reason.to_lower())
-	_leave(g)
+	customers.leave_angry(g, reason)
 
 
+## Envoltorio: ver Customers.leave.
 func _leave(g: CustomerGroup) -> void:
-	if g.table != null:
-		# Si han llegado a comer, dejan la mesa con platos sucios (y a veces alguna mancha).
-		if not g.dishes.is_empty():
-			g.table.dirty = true
-			if rng.randf() < 0.25:
-				_add_stain_near(g.table.cell)
-		g.table.group = null
-		g.table = null
-	kitchen_queue = kitchen_queue.filter(func(t: Dictionary): return t["grupo"] != g)
-	g.wc_state = ""
-	g.coat_state = ""
-	g.at_bar = false
-	g.bar_cells.clear()
-	g.set_state(CustomerGroup.State.SALIENDO)
-	for m in g.members:
-		m.go_to(layout, layout.spawn_cell)
-	group_left.emit(g)
+	customers.leave(g)
 
 
 func _update_reputation(satisfaction: float) -> void:
@@ -2360,54 +2108,14 @@ func _end_waiter_task(w) -> void:
 	w.task = {}
 
 
+## Envoltorio: ver Customers.take_order.
 func _take_order(g: CustomerGroup) -> void:
-	var longest_prep := 0.0
-	for i in g.size:
-		var recipe_id := _choose_dish(g.person(i))
-		if recipe_id == "":
-			_leave_angry(g, "No quedaba comida")
-			return
-		var recipe: Dictionary = recipes[recipe_id]
-		inventory.consume(recipe)
-		g.dishes.append(recipe_id)
-		g.bill += menu[recipe_id]
-		g.fair_bill += float(recipe["precio_sugerido"]) * price_level
-		longest_prep = maxf(longest_prep, float(recipe["tiempo_prep_min"]))
-		kitchen_queue.append({ "grupo": g, "receta": recipe_id })
-	g.food_patience_extra = longest_prep
-	g.set_state(CustomerGroup.State.ESPERANDO_COMIDA)
+	customers.take_order(g)
 
 
-## Elige un plato de la carta. Los platos caros respecto a su valor se piden menos; cada
-## vecino además prefiere sus platos favoritos y evita lo que se sale de su presupuesto.
+## Envoltorio: ver Customers.choose_dish.
 func _choose_dish(who: Neighbor = null) -> String:
-	var options: Array[String] = []
-	var weights: Array[float] = []
-	var total := 0.0
-	for recipe_id in menu:
-		if not can_cook(recipe_id) or not inventory.can_make(recipes[recipe_id]):
-			continue
-		var value: float = float(recipes[recipe_id]["precio_sugerido"]) * price_level / menu[recipe_id]
-		var sensitivity := 2.0
-		if who != null:
-			sensitivity *= who.factor("sensibilidad_precio")
-		var weight := pow(clampf(value, 0.3, 2.0), sensitivity)
-		if who != null:
-			if who.favorites.has(recipe_id):
-				weight *= 3.0
-			if menu[recipe_id] > who.budget:
-				weight *= pow(who.budget / menu[recipe_id], 3.0)
-		options.append(recipe_id)
-		weights.append(weight)
-		total += weight
-	if options.is_empty():
-		return ""
-	var roll := rng.randf() * total
-	for i in options.size():
-		roll -= weights[i]
-		if roll <= 0.0:
-			return options[i]
-	return options[-1]
+	return customers.choose_dish(who)
 
 
 ## ¿Se le cae el plato a quien sirve? Más probable con prisa o desanimado.
@@ -2421,114 +2129,39 @@ func _drops_plate(w) -> bool:
 	return rng.randf() < chance
 
 
+## Envoltorio: ver Customers.serve.
 func _serve(g: CustomerGroup) -> void:
-	g.eat_time_left = (rng.randf_range(20.0, 35.0) + 2.0 * g.size) * g.factor("estancia")
-	g.set_state(CustomerGroup.State.COMIENDO)
+	customers.serve(g)
 
 
+## Envoltorio: ver Customers.charge.
 func _charge(g: CustomerGroup) -> void:
-	g.set_state(CustomerGroup.State.SALIENDO)
-	var service := 50.0
-	if not g.service_scores.is_empty():
-		service = 0.0
-		for s in g.service_scores:
-			service += s
-		service /= g.service_scores.size()
-	g.satisfaction = Satisfaction.score(satisfaction_parts(g, service))
-	# Lo que haya hecho el gestor por ellos (disculpas, invitaciones...) cuenta.
-	g.satisfaction = clampf(g.satisfaction + g.mood_bonus * 40.0, 0.0, 100.0)
-	if g.is_critic:
-		# La reseña de un crítico pesa como la de muchos clientes.
-		reputation = clampf(reputation + (g.satisfaction / 100.0 - reputation) * 0.3, 0.0, 1.0)
-		announcement.emit("¡Era un crítico gastronómico! Su reseña: %.1f/5" % (1.0 + g.satisfaction / 25.0), g.members[0].last_cell)
-	# Las propinas son del personal, no entran en la caja del restaurante.
-	var tip := g.bill * maxf(0.0, (g.satisfaction - 70.0) / 300.0) * g.factor("propina")
-	finances.earn("ventas", g.bill)
-	day_stats["propinas_personal"] += tip
-	day_stats["grupos_servidos"] += 1
-	day_stats["clientes_servidos"] += g.size
-	day_stats["satisfaccion_total"] += g.satisfaction
-	_update_reputation(g.satisfaction)
-	var note := _visit_note(g, satisfaction_parts(g, service))
-	if g.wc_denied and g.satisfaction < 80.0:
-		note = "No había baños"
-	_remember_visit(g, note)
-	_leave(g)
+	customers.charge(g)
 
 
-## Cómo valora cada parte de la visita este grupo: lo exigente que es con la comida, lo
-## que le importa el ambiente o la limpieza y lo que mira el precio dependen de quiénes son.
+## Envoltorio: ver Customers.satisfaction_parts.
 func satisfaction_parts(g: CustomerGroup, service: float) -> Dictionary:
-	var food := g.food_quality_sum / maxi(1, g.dishes.size())
-	return {
-		"comida": food - (g.factor("exigencia") - 1.0) * 30.0,
-		"tiempo": clampf(100.0 - g.wait_penalty * 50.0, 0.0, 100.0),
-		"trato": service,
-		"ambiente": ambience_score(g),
-		"limpieza": 100.0 - (100.0 - cleanliness()) * g.factor("limpieza"),
-		"calidad_precio": Satisfaction.value_for_money(g.bill, g.fair_bill, g.factor("sensibilidad_precio")),
-	}
+	return customers.satisfaction_parts(g, service)
 
 
-## Cómo valora el grupo el sitio donde se ha sentado: el ambiente de su mesa (70 %) y lo
-## cómodas que son las sillas (30 %), más o menos según lo que le importe y si le gusta el
-## estilo que domina alrededor.
+## Envoltorio: ver Customers.ambience_score.
 func ambience_score(g: CustomerGroup) -> float:
-	var amb := layout.ambiente
-	var comfort := g.comfort
-	var style := ""
-	if g.table != null:
-		amb = g.table.ambience
-		comfort = g.table.comfort
-		style = g.table.style
-	var place := 0.7 * amb + 0.3 * comfort
-	var weight := g.factor("valor_ambiente") * style_affinity(g, style)
-	return clampf(50.0 + (place - 50.0) * weight, 0.0, 100.0)
+	return customers.ambience_score(g)
 
 
-## ×1,15 si al grupo le gusta la colección, ×0,9 si no (media de sus miembros).
+## Envoltorio: ver Customers.style_affinity.
 func style_affinity(g: CustomerGroup, style: String) -> float:
-	var col: Dictionary = layout.collections.get(style, {})
-	if col.is_empty():
-		return 1.0
-	var total := 0.0
-	var count := 0
-	for p in g.people:
-		if p == null:
-			continue
-		var id: String = p.profile.get("id", "")
-		total += 1.15 if col.get("gusta", []).has(id) else (0.9 if col.get("disgusta", []).has(id) else 1.0)
-		count += 1
-	return total / count if count > 0 else 1.0
+	return customers.style_affinity(g, style)
 
 
-## Lo que se lleva en la memoria: lo mejor o lo peor de la visita.
+## Envoltorio: ver Customers.visit_note.
 func _visit_note(g: CustomerGroup, parts: Dictionary) -> String:
-	const PHRASES := {
-		"comida": ["La comida estaba floja", "La comida, buenísima"],
-		"tiempo": ["Esperó demasiado", "Le atendieron rápido"],
-		"trato": ["El servicio fue frío", "Le trataron de maravilla"],
-		"ambiente": ["El local no tenía ambiente", "Le encantó el ambiente"],
-		"limpieza": ["El local estaba sucio", "Todo estaba muy limpio"],
-		"calidad_precio": ["Le pareció caro", "Muy buen precio"],
-	}
-	var worst := ""
-	var best := ""
-	for k in parts:
-		if worst == "" or parts[k] < parts[worst]:
-			worst = k
-		if best == "" or parts[k] > parts[best]:
-			best = k
-	if g.satisfaction < 55.0 or parts[worst] < 35.0:
-		return PHRASES[worst][0]
-	return PHRASES[best][1]
+	return customers.visit_note(g, parts)
 
 
-## Cada vecino del grupo recuerda cómo le fue (y eso decide si vuelve).
+## Envoltorio: ver Customers.remember_visit.
 func _remember_visit(g: CustomerGroup, note: String) -> void:
-	for p in g.people:
-		if p != null:
-			p.remember(day(), g.satisfaction, note)
+	customers.remember_visit(g, note)
 
 
 # --- Ánimo del personal ------------------------------------------------------------

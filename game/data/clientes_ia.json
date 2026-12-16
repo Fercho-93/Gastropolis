@@ -1,0 +1,99 @@
+{
+	"_comentario": "IA de los clientes (docs/IA_PERSONAJES.md, fases 1 y 2). Necesidades de 0 a 100 (100 = cubierta); ritmos en puntos por minuto de juego. Los momentos valen puntos de satisfacción (40 puntos = todo el ánimo).",
+	"pensar_cada": [0.5, 1.0],
+	"necesidades": {
+		"hambre": { "inicial": [20, 50], "ritmo": 0.2 },
+		"sed": { "inicial": [30, 70], "ritmo": 0.35 },
+		"vejiga": { "inicial": [60, 100], "ritmo": 0.12 },
+		"comodidad": { "inicial": [70, 95], "ritmo": 0.0 },
+		"social": { "inicial": [40, 80], "ritmo": 0.3 },
+		"diversion": { "inicial": [50, 85], "ritmo": 0.4, "solo_para": ["nino", "solo"] }
+	},
+	"modificadores": {
+		"perfil": {
+			"estudiante": { "sed": 1.25, "diversion": 1.2 },
+			"oficinista": { "hambre": 1.3, "social": 0.8 },
+			"ejecutivo": { "social": 0.8 },
+			"jubilado": { "vejiga": 1.4, "social": 1.3, "diversion": 0.7 },
+			"familia": { "hambre": 1.1 },
+			"turista": { "sed": 1.2, "diversion": 1.3 },
+			"artista": { "social": 1.2 }
+		},
+		"rasgo": {
+			"sociable": { "social": 1.6 },
+			"impaciente": { "diversion": 1.5 },
+			"tranquilo": { "diversion": 0.7 },
+			"goloso": { "hambre": 1.1 }
+		},
+		"nino": { "diversion": 2.2, "hambre": 1.2, "vejiga": 1.3 }
+	},
+	"comodidad": {
+		"de_pie": 0.8, "esperando_sentado": 0.1, "barra": 0.25,
+		"silla_neutra": 50, "silla_ritmo": 0.012, "abrigo_encima": 0.15
+	},
+	"beber": { "vaso_por_minuto": 0.07, "sed_por_vaso": 70, "vejiga_por_vaso": 22, "copa_barra": 0.6 },
+	"comer": {
+		"hambre": { "principal": 60, "entrante": 12, "postre": 15, "cafe": 0 },
+		"minutos_por_defecto": 18, "minutos_entrante": 4,
+		"variacion": [0.8, 1.2], "ritmo_charlando": 0.8, "recien_servido": 2.5
+	},
+	"animo": { "umbral": 20, "peso": 0.8, "maximo_castigo": 0.3 },
+	"bano": { "umbral": 25, "urgente": 8 },
+	"abrigos_por_mes": [0.95, 0.9, 0.75, 0.55, 0.3, 0.1, 0.05, 0.05, 0.4, 0.65, 0.85, 0.95],
+	"puerta": {
+		"minutos_por_grupo": 8, "peso_cola": 0.8, "max_cola": 0.9,
+		"limpieza_minima": 50, "peso_suciedad": 0.015, "max_suciedad": 0.6,
+		"precio_tolerado": 1.25, "peso_precio": 0.8, "max_precio": 0.6,
+		"prisa": 1.5, "con_ganas": 0.4
+	},
+	"visita": {
+		"pedir_al_traer_bebidas": 0.8,
+		"paciencia_otra_ronda": 0.6,
+		"pedir_todo_junto": 0.65,
+		"bebida_al_sentarse": 0.85,
+		"entrante_desde": 3, "entrante_prob": 0.55,
+		"postre_prob": 0.15, "postre_goloso": 0.35, "postre_cumple": 0.5, "postre_hambre": 0.08, "postre_nino": 0.3,
+		"cafe_prob": 0.08, "cafe_comida": 0.08,
+		"cafe_perfiles": { "jubilado": 0.2, "oficinista": 0.15, "docente": 0.1, "ejecutivo": 0.1 },
+		"presupuesto_holgura": 1.3, "presupuesto_anonimo": 18,
+		"otra_ronda_prob": 0.35, "otra_ronda_base": 0.08, "otra_ronda_desde_hora": 21,
+		"sobremesa_base": [0.0, 3.0], "sobremesa_sociable": 6.0, "sobremesa_jubilado": 5.0,
+		"sobremesa_finde": 5.0, "sobremesa_cumple": 6.0, "sobremesa_con_cola": 0.4,
+		"dividir_cuenta_prob": 0.5, "dividir_cuenta_min": [1.5, 3.0], "pagar_min": [0.3, 0.6],
+		"plato_frio_tras": 10, "plato_frio_calidad": 5,
+		"plato_bueno": 80, "plato_flojo": 45,
+		"enfadado_factor": 0.4, "enfadado_min": 3, "enfadado_max": 25,
+		"recuerdo_no_entrar": 40
+	},
+	"momentos": {
+		"plato_buenisimo": { "texto": "Plato buenísimo", "valor": 8, "duracion": 40, "recuerdo": "La comida, buenísima" },
+		"plato_flojo": { "texto": "Plato flojo", "valor": -6, "duracion": 40, "recuerdo": "La comida estaba floja" },
+		"plato_frio": { "texto": "El plato llegó frío", "valor": -3, "duracion": 40, "recuerdo": "El plato llegó frío" },
+		"espera_larga": { "texto": "La espera se hace eterna", "valor": -6, "duracion": 30, "recuerdo": "Esperó demasiado" },
+		"espera_de_pie": { "texto": "Esperó de pie un buen rato", "valor": -3, "en_satisfaccion": true, "recuerdo": "Esperó de pie un buen rato" },
+		"ruido_mesa": { "texto": "La mesa de al lado grita", "valor": -2, "duracion": 30, "en_satisfaccion": true, "recuerdo": "La mesa de al lado no paraba de gritar" },
+		"queja_otra_mesa": { "texto": "Una mesa se quejó a gritos", "valor": -1.6, "duracion": 20, "en_satisfaccion": true, "recuerdo": "Hubo follón en otra mesa" },
+		"nino_llora": { "texto": "Un niño llora al lado", "valor": -2, "duracion": 15, "en_satisfaccion": true, "recuerdo": "Un niño no paraba de llorar" },
+		"gestor_saluda": { "texto": "El jefe vino a saludar", "valor": 2, "en_satisfaccion": true, "recuerdo": "El jefe vino a saludar" },
+		"gestor_disculpa": { "texto": "El jefe se disculpó", "valor": 6, "en_satisfaccion": true, "recuerdo": "Se disculparon por la espera" },
+		"gestor_invita": { "texto": "Le invitaron al postre", "valor": 12, "en_satisfaccion": true, "recuerdo": "Le invitaron al postre" },
+		"gestor_atento": { "texto": "El jefe se preocupó por ellos", "valor": 2, "en_satisfaccion": true, "recuerdo": "El jefe estuvo muy atento" },
+		"tarta": { "texto": "Tarta de cumpleaños", "valor": 16, "en_satisfaccion": true, "recuerdo": "Le sorprendieron con una tarta" },
+		"silla_incomoda": { "texto": "Silla incómoda", "valor": -3, "en_satisfaccion": true, "recuerdo": "Las sillas eran incomodísimas" },
+		"silla_comoda": { "texto": "Silla comodísima", "valor": 2, "duracion": 30, "recuerdo": "Qué sillas tan cómodas" },
+		"sin_bano": { "texto": "No había baño", "valor": -6, "en_satisfaccion": true, "recuerdo": "No había baños" },
+		"cola_bano": { "texto": "Cola para el baño", "valor": -2.4, "en_satisfaccion": true, "recuerdo": "Había cola para el baño" },
+		"bano_ok": { "texto": "Baño limpio y libre", "valor": 1.2, "en_satisfaccion": true, "recuerdo": "Los baños, impecables" },
+		"bano_sucio": { "texto": "Baño sucio", "valor": -4, "en_satisfaccion": true, "recuerdo": "El baño estaba sucio" },
+		"abrigo": { "texto": "Dejó el abrigo en el ropero", "valor": 2, "en_satisfaccion": true, "recuerdo": "Muy cómodo dejar el abrigo" },
+		"copa_barra": { "texto": "Tomó algo en la barra", "valor": 1.2, "en_satisfaccion": true, "recuerdo": "La espera en la barra fue agradable" },
+		"barra_sin_bebida": { "texto": "La barra sin bebidas", "valor": -1.2, "en_satisfaccion": true, "recuerdo": "En la barra no quedaba nada" },
+		"sin_postre": { "texto": "Se quedó sin postre", "valor": -2, "en_satisfaccion": true, "recuerdo": "No quedaba lo que quería" },
+		"cumpleanos": { "texto": "Están de cumpleaños", "valor": 4, "recuerdo": "Celebró un cumpleaños" },
+		"buena_charla": { "texto": "Buena conversación", "valor": 3, "duracion": 20, "recuerdo": "Qué buen rato de charla" },
+		"aburrido": { "texto": "Se aburre", "valor": -3, "duracion": 10, "recuerdo": "Se aburrió" },
+		"hambre": { "texto": "Tiene mucha hambre", "valor": -4, "duracion": 10, "recuerdo": "Pasó hambre esperando" },
+		"sed": { "texto": "Tiene sed", "valor": -3, "duracion": 10, "recuerdo": "Pasó sed" },
+		"aguanta_bano": { "texto": "Necesita ir al baño", "valor": -3, "duracion": 10, "recuerdo": "Tuvo que aguantarse" }
+	}
+}

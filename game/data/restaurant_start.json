@@ -55,11 +55,18 @@
 		{ "receta": "pollo_asado", "precio": 13.5 },
 		{ "receta": "entrecot", "precio": 22.0 },
 		{ "receta": "macarrones_queso", "precio": 10.0 },
-		{ "receta": "flan", "precio": 4.5 }
+		{ "receta": "flan", "precio": 4.5 },
+		{ "receta": "patatas_bravas", "precio": 6.5 },
+		{ "receta": "agua_mineral", "precio": 1.8 },
+		{ "receta": "refresco", "precio": 2.5 },
+		{ "receta": "cana", "precio": 2.3 },
+		{ "receta": "copa_vino", "precio": 3.0 },
+		{ "receta": "cafe", "precio": 1.6 }
 	],
 	"stock_objetivo": {
-		"lechuga": 8, "tomate": 7, "cebolla": 3, "patata": 12, "huevo": 90,
+		"lechuga": 8, "tomate": 7, "cebolla": 3, "patata": 15, "huevo": 90,
 		"aceite_oliva": 5, "pasta": 3, "arroz": 3, "pollo": 5, "ternera": 4,
-		"gambas": 2, "queso": 1.5, "leche": 3, "bebidas": 40
+		"gambas": 2, "queso": 1.5, "leche": 4, "bebidas": 40,
+		"agua": 30, "refresco": 40, "cerveza": 8, "vino": 4, "cafe": 0.5
 	}
 }

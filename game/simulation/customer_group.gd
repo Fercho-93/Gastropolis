@@ -1,6 +1,9 @@
 class_name CustomerGroup
 extends RefCounted
 ## Un grupo de clientes que llega, espera, se sienta, pide, come, paga y se va.
+## Cada ronda (bebidas, comida, postre y café, otra ronda) repite ESPERANDO_PEDIR ->
+## ESPERANDO_COMIDA -> (COMIENDO): el camarero no necesita saber en qué ronda están.
+## SOBREMESA y PAGANDO no necesitan a nadie del personal.
 
 enum State {
 	LLEGANDO,
@@ -12,6 +15,10 @@ enum State {
 	ESPERANDO_CUENTA,
 	SALIENDO,
 	FUERA,
+	## Ya han comido: charlan un rato (y quizá piden otra ronda) antes de pedir la cuenta.
+	SOBREMESA,
+	## Ya han pagado: se reparten la cuenta, recogen y se levantan.
+	PAGANDO,
 }
 
 const STATE_NAMES := {
@@ -24,7 +31,17 @@ const STATE_NAMES := {
 	State.ESPERANDO_CUENTA: "Quiere pagar",
 	State.SALIENDO: "Se va",
 	State.FUERA: "Fuera",
+	State.SOBREMESA: "De sobremesa",
+	State.PAGANDO: "Pagando",
 }
+
+## Rondas de la visita y lo que se pide en cada una.
+const ROUND_NAMES := {
+	"bebidas": "Bebidas", "comida": "Comida", "postre": "Postre y café", "copas": "Otra ronda",
+}
+
+## Puntos de momento que equivalen al ánimo entero (y 1 punto = 1 punto de satisfacción).
+const MOMENT_SCALE := 40.0
 
 ## Minutos que un grupo tolera en cada espera antes de empezar a enfadarse.
 ## Si espera el doble, se marcha.
@@ -62,7 +79,7 @@ var service_scores: Array[float] = []
 var satisfaction := -1.0
 var left_angry := false
 var leave_reason := ""
-## Lo que ha hecho el gestor por ellos (disculpas, invitaciones...): sube el ánimo.
+## Ajuste de ánimo sin causa concreta (0-1); compatibilidad: lo que se explica va en `moments`.
 var mood_bonus := 0.0
 ## Minutos extra de paciencia en la espera actual (p. ej. tras disculparse el gestor).
 var patience_bonus := 0.0
@@ -112,6 +129,52 @@ var waiting_seated := false
 var at_bar := false
 var bar_cells: Array[Vector2i] = []
 var bar_paid := false
+## Alguien del grupo ha propuesto esperar en la barra (lo decide su IA).
+var bar_wish := false
+
+# --- IA de los clientes (CustomerAI) ------------------------------------------------------
+## Minuto de juego de la última actualización (para los momentos y el ánimo).
+var now := 0.0
+## Lo que piensa y necesita cada miembro (vacío hasta que la IA los conoce).
+var minds: Array[CustomerMind] = []
+## Momentos que viven todos a la vez (el gestor les saluda, la mesa de al lado grita...).
+var moments := Moodlets.new()
+## Momentos del grupo que cuentan en la valoración final: id -> valor.
+var marks := {}
+## Ronda que van a pedir o que esperan: "bebidas", "comida", "postre" o "copas".
+var round := "comida"
+## Lo pedido en la ronda actual: [{receta, quien}] (quien = miembro, o -1 si es para compartir).
+var items: Array[Dictionary] = []
+## Rondas ya servidas (ids) y si alguna vez se les ha servido algo.
+var rounds_done: Array[String] = []
+var served_any := false
+## Minuto en que la ronda quedó lista en el pase (-1 = aún no): si tarda en llegar, se enfría.
+var ready_since := -1.0
+## Calidad de lo que han comido (sin contar bebidas ni cafés) para la valoración.
+var meal_quality_sum := 0.0
+var meal_quality_count := 0
+## Bebidas y cafés de la ronda actual: los sirve el camarero sin pasar por los cocineros,
+## así que cuentan como listos desde que se piden (y no entran en la calidad de la comida).
+var poured := 0
+## Minutos de sobremesa que les quedan y si alguien pedirá otra ronda a mitad.
+var sobremesa_left := 0.0
+var wants_another_round := false
+## Minutos que tardan en pagar y repartirse la cuenta.
+var pay_left := 0.0
+## Han mirado desde la puerta si entrar; y si se fueron sin entrar.
+var door_checked := false
+var turned_away := false
+## Traen abrigos (según el tiempo) y si los han dejado en el ropero.
+var has_coats := false
+var coat_left := false
+## Salida de un miembro (a llamar por teléfono, a fumar): quién, "" / "yendo" / "fuera" /
+## "volviendo", a dónde y cuánto le queda fuera.
+var trip_member := -1
+var trip_state := ""
+var trip_cell := Vector2i(-999, -999)
+var trip_timer := 0.0
+## El niño ha pedido levantarse a jugar (lo decide su IA).
+var child_wants_play := false
 
 
 func set_state(new_state: State) -> void:
@@ -144,18 +207,44 @@ func is_fed_up() -> bool:
 	return state_time > 2.0 * patience_limit()
 
 
-## Ánimo del grupo de 0 (furioso) a 1 (contento).
+## Ánimo del grupo de 0 (furioso) a 1 (contento): la paciencia en las esperas (como
+## siempre), más los momentos que han vivido y lo bien o mal cubiertas que tienen las
+## necesidades (media de las personas).
 func mood() -> float:
 	var current := 0.0
 	if PATIENCE.has(state):
 		current = maxf(0.0, state_time - patience_limit()) / patience_limit()
-	return clampf(1.0 - 0.5 * (wait_penalty + current) + mood_bonus, 0.0, 1.0)
+	var m := 1.0 - 0.5 * (wait_penalty + current) + mood_bonus + moments.total(now) / MOMENT_SCALE
+	if not minds.is_empty():
+		var people := 0.0
+		for mind in minds:
+			people += mind.mood_term(now)
+		m += people / minds.size()
+	return clampf(m, 0.0, 1.0)
 
 
-## Levantan la mano para llamar al camarero si llevan un rato esperando a pedir o pagar.
+## Levantan la mano para llamar al camarero si llevan un rato esperando a pedir o pagar
+## (o si alguien del grupo ha decidido llamarle).
 func hand_raised() -> bool:
-	return (state == State.ESPERANDO_PEDIR or state == State.ESPERANDO_CUENTA) \
-			and state_time > 0.5 * patience_limit() and waiter == null
+	if (state != State.ESPERANDO_PEDIR and state != State.ESPERANDO_CUENTA) or waiter != null:
+		return false
+	if state_time > 0.5 * patience_limit():
+		return true
+	for mind in minds:
+		if mind.doing("levantar_mano", now):
+			return true
+	return false
+
+
+## Lo que tiene en la cabeza el miembro `member` (o null si la IA aún no le conoce).
+func mind_of(member: int) -> CustomerMind:
+	return minds[member] if member >= 0 and member < minds.size() else null
+
+
+## ¿Siguen sentados a la mesa (a lo largo de toda la visita, entre rondas)?
+func at_table() -> bool:
+	return table != null and state in [State.ESPERANDO_PEDIR, State.ESPERANDO_COMIDA, State.COMIENDO,
+			State.ESPERANDO_CUENTA, State.SOBREMESA, State.PAGANDO]
 
 
 func is_food_ready() -> bool:

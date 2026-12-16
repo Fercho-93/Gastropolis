@@ -31,6 +31,9 @@ var suelos: Dictionary = {}
 var paredes: Dictionary = {}
 ## Tipos de habitación (baños, ropero, barra, despacho).
 var habitaciones: Dictionary = {}
+## IA de los clientes: necesidades, momentos y guion de la visita; y lo que pueden hacer.
+var clientes_ia: Dictionary = {}
+var acciones_clientes: Array = []
 
 
 func _ready() -> void:
@@ -52,6 +55,8 @@ func load_all() -> void:
 	colecciones = _by_id(_load_json("colecciones.json"))
 	var walls = _load_json("paredes.json")
 	paredes = { "estilos": _by_id(walls["estilos"]), "aberturas": _by_id(walls["aberturas"]), "adornos": _by_id(walls["adornos"]) }
+	clientes_ia = _load_json("clientes_ia.json")
+	acciones_clientes = _load_json("acciones_clientes.json")
 	for error in validate():
 		push_error(error)
 
@@ -62,7 +67,8 @@ func load_all() -> void:
 ## sobra y sin personal (el gestor se encarga de todo hasta que contrate).
 func sim_data(barrio_id: String = "", local_id: String = "") -> Dictionary:
 	var data := { "ingredients": ingredients, "recipes": recipes, "start": start, "demand": demand, "muebles": muebles,
-			"acabados": { "suelos": suelos, "paredes": paredes, "habitaciones": habitaciones, "colecciones": colecciones } }
+			"acabados": { "suelos": suelos, "paredes": paredes, "habitaciones": habitaciones, "colecciones": colecciones },
+			"clientes_ia": clientes_ia, "acciones_clientes": acciones_clientes }
 	if barrios.has(barrio_id):
 		data["barrio"] = barrios[barrio_id]
 		data["perfiles"] = perfiles
@@ -153,6 +159,49 @@ func validate() -> Array[String]:
 	for m in start.get("local", {}).get("muebles", []):
 		if not muebles.has(m["tipo"]):
 			errors.append("El local empieza con un mueble desconocido '%s'" % m["tipo"])
+	errors.append_array(_validate_customers())
+	return errors
+
+
+## IA de los clientes: categorías de las recetas, necesidades, momentos y acciones coherentes.
+func _validate_customers() -> Array[String]:
+	var errors: Array[String] = []
+	for recipe_id in recipes:
+		if not CustomerOrders.CATEGORIES.has(recipes[recipe_id].get("categoria", "principal")):
+			errors.append("Receta '%s' con categoría desconocida '%s'" % [recipe_id, recipes[recipe_id]["categoria"]])
+	if not recipes.values().any(func(r): return r.get("categoria", "principal") == "principal"):
+		errors.append("No hay ningún plato principal")
+	var needs: Dictionary = clientes_ia.get("necesidades", {})
+	for id in needs:
+		if not Needs.CATALOG.has(id):
+			errors.append("clientes_ia: necesidad desconocida '%s'" % id)
+	for profile_id in clientes_ia.get("modificadores", {}).get("perfil", {}):
+		if not perfiles.has(profile_id):
+			errors.append("clientes_ia: modificador de un perfil desconocido '%s'" % profile_id)
+	for trait_id in clientes_ia.get("modificadores", {}).get("rasgo", {}):
+		if not rasgos.has(trait_id):
+			errors.append("clientes_ia: modificador de un rasgo desconocido '%s'" % trait_id)
+	for id in clientes_ia.get("momentos", {}):
+		var m: Dictionary = clientes_ia["momentos"][id]
+		if not m.has("texto") or not m.has("valor"):
+			errors.append("clientes_ia: el momento '%s' necesita texto y valor" % id)
+	if (clientes_ia.get("abrigos_por_mes", []) as Array).size() != 12:
+		errors.append("clientes_ia: 'abrigos_por_mes' debe tener 12 valores")
+	var contexts := [CustomerAI.CONTEXT_QUEUE, CustomerAI.CONTEXT_BAR, CustomerAI.CONTEXT_WAITING, CustomerAI.CONTEXT_EATING, CustomerAI.CONTEXT_AFTER]
+	var ids := {}
+	for a in acciones_clientes:
+		var id: String = a.get("id", "")
+		if id == "" or ids.has(id):
+			errors.append("acciones_clientes: acción sin id o repetida '%s'" % id)
+		ids[id] = true
+		for ctx in a.get("contextos", []):
+			if not contexts.has(ctx):
+				errors.append("acciones_clientes: '%s' en un contexto desconocido '%s'" % [id, ctx])
+		for need in a.get("cubre", {}).keys() + a.get("anuncia", {}).keys():
+			if not needs.has(need):
+				errors.append("acciones_clientes: '%s' cubre una necesidad desconocida '%s'" % [id, need])
+		if (a.get("duracion", []) as Array).size() != 2:
+			errors.append("acciones_clientes: '%s' necesita duración [mín, máx]" % id)
 	return errors
 
 

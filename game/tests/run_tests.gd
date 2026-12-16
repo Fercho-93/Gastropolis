@@ -688,6 +688,10 @@ func test_manager_works_and_cleaning() -> void:
 	var data := load_data()
 	data["start"]["personal"] = data["start"]["personal"].filter(func(p): return p["puesto"] != "camarero")
 	var sim := RestaurantSim.new(data, 12 * 60, 21)
+	# Sin más clientes que este grupo: ahora cada visita tiene varias rondas (bebidas, comida,
+	# postre) y el gestor solo no da abasto con el tráfico de un día normal; aquí se prueba
+	# que hace cada tarea, no cuánta gente aguanta.
+	sim.open_today = false
 	check(sim.waiters().is_empty(), "prueba sin camareros: solo el gestor")
 	# Llega un grupo: sin nadie que los acomode, esperan en la cola.
 	var g := CustomerGroup.new()
@@ -1190,7 +1194,8 @@ func test_kitchen_equipment() -> void:
 	check(layout.has_equipment(["fuego"]) and not layout.has_equipment(["horno"]), "de fábrica hay fuegos, pero no horno")
 	check(sim.can_cook("ensalada_mixta") and sim.can_cook("tortilla_patatas") and sim.can_cook("paella_marisco"), "con fogones se hace ensalada, tortilla y paella")
 	check(not sim.can_cook("pollo_asado") and not sim.can_cook("entrecot") and not sim.can_cook("flan") and not sim.can_cook("macarrones_queso"), "sin horno, plancha ni nevera no hay asados, carne, flan ni gratinados")
-	check(sim.dishes_without_equipment().size() == 4, "la lista de platos bloqueados (%d)" % sim.dishes_without_equipment().size())
+	# Pollo, entrecot, macarrones, flan y tarta de queso (los dos postres necesitan nevera).
+	check(sim.dishes_without_equipment().size() == 5, "la lista de platos bloqueados (%d)" % sim.dishes_without_equipment().size())
 	var seen := {}
 	for i in 200:
 		var dish := sim._choose_dish()
