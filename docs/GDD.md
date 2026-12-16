@@ -181,11 +181,11 @@ intuye (gente que pasa por la acera, alguno se para a mirar), sin abrumar.
   gustos, visitas, opinión y lo que recuerda. También para empleados (ánimo y
   atributos) y para el gestor (energía, trato).
 
-Plan para escalar la IA (siguientes fases):
-1. Necesidades y objetos "inteligentes" para el personal: cansancio, descansos en la
-   sala de personal, quejas por sueldo o carga de trabajo, amistades y roces.
-2. Relaciones vecino ↔ local más ricas: boca a boca (los vecinos contentos traen a
-   otros), reseñas que leen los demás, rivales del barrio.
+Plan para escalar la IA (detalle en [IA_PERSONAJES.md](IA_PERSONAJES.md)):
+1. ✅ Necesidades y momentos para clientes y personal: cansancio, descansos, amistades y
+   roces. Faltan la sala de personal (issue #12) y las quejas por sueldo.
+2. ✅ Relaciones vecino ↔ local más ricas: vínculos persistentes, rutinas por perfil y boca a
+   boca. Faltan reseñas que leen los demás y rivales del barrio.
 3. Eventos del barrio (fiestas, exámenes, verano) que cambian la demanda unos días.
    ✅ Base hecha: semana y meses por barrio (apartado 5.1). Faltan fiestas puntuales.
 
@@ -832,6 +832,36 @@ Hito 1 en curso:
   mezcla con una curva suave. Tono general más cálido y con más contraste (mapeo de tonos
   ACES, sombras más marcadas y teñidas de azul frente a un sol dorado). Menú de pruebas:
   **Hora dorada**, **Anochecer** y **Noche** (con x16 se ve la transición entera).
+- ✅ IA de los personajes ([IA_PERSONAJES.md](IA_PERSONAJES.md)): necesidades, momentos y
+  decisiones por utilidad (cada persona sortea entre sus 2-3 mejores opciones y piensa cada
+  0,5-1 min de juego, escalonado):
+  - **clientes**: cada persona tiene hambre, sed, vejiga, comodidad, compañía y (niños y quien
+    va solo) entretenimiento; **momentos** con causa («+8 Plato buenísimo», «Plato frío»,
+    «Ruido de la mesa de al lado», «El jefe invita») que explican el ánimo, cuentan en la
+    valoración y deciden qué recuerda el vecino; deciden en la puerta si entran (cola,
+    suciedad, precios, prisa); la visita va por rondas (bebidas, comida con entrante para
+    compartir, postre o café, sobremesa, otra ronda de noche, pagar y recoger el abrigo);
+    bebidas y cafés los pone el camarero sin pasar por cocina; van al baño por la vejiga;
+    gestos (charlar, móvil, foto al plato, brindar, niño que corretea o llora); carta con
+    agua, refresco, caña, vino, café, bravas, croquetas y tarta de queso;
+  - **barrio**: cada perfil sale a sus horas y días (oficinistas a mediodía entre semana y con
+    prisa, familias el fin de semana, jubilados pronto, estudiantes tarde); parejas, familias
+    (con el mismo niño, con nombre), pandillas y compañeros que vuelven juntos; boca a boca
+    al cerrar el día (quien vino se lo cuenta a sus allegados y les queda un recuerdo de
+    oídas); algunos de los que pasan por la acera son vecinos y pueden entrar;
+  - **personal**: energía, hambre, sed, vejiga y compañía; la moral sale de ellas y de sus
+    momentos; descansos con calma (como mucho un tercio a la vez); rato libre con sentido
+    (servilletas, cubiertos, sillas, charlar, móvil); rasgos (perezoso, perfeccionista,
+    charlatán, torpe, madrugador, trasnochador, buen compañero, conflictivo) que al
+    contratar solo se intuyen; eligen tarea por urgencia, cercanía y cansancio, y se
+    coordinan; amistades, roces y discusiones que el gestor puede mediar; cocineros que van
+    de la nevera a la encimera, al fuego y al pase;
+  - ficha con necesidades reales, momentos, vínculos y lo que está haciendo; menú de pruebas
+    con situaciones preparadas (sobremesa de domingo, cola que asusta, oficinistas un
+    martes, domingo de familias, personal agotado, equipo con roces) y modos que muestran
+    por qué decide cada uno;
+  - se guardan vínculos, recuerdos de oídas, rasgos, necesidades y relaciones del personal
+    (lo que falte en una partida antigua se crea al cargar).
 - Siguiente: fases 4-7 del mobiliario (cocina por niveles, luz/ruido/temperatura,
   mantenimiento, terraza) y la gestión.
 

@@ -1,0 +1,138 @@
+[
+	{
+		"id": "charlar", "nombre": "Charla con los suyos", "gesto": "charlar", "icono": "", "duracion": [1.0, 3.0],
+		"cubre": { "social": 8.0, "diversion": 3.0 }, "base": 0.12,
+		"contextos": ["cola", "barra", "mesa_espera", "comiendo", "sobremesa"],
+		"requiere": { "compania": true },
+		"gustos": { "rasgo:sociable": 1.6, "rasgo:ruidoso": 1.3, "perfil:jubilado": 1.2, "nino": 0.4 }
+	},
+	{
+		"id": "movil", "nombre": "Mira el móvil", "gesto": "movil", "icono": "movil", "duracion": [1.0, 2.5],
+		"cubre": { "diversion": 6.0 }, "base": 0.04,
+		"contextos": ["cola", "barra", "mesa_espera", "sobremesa"],
+		"requiere": { "adulto": true },
+		"gustos": { "perfil:estudiante": 1.5, "perfil:joven_trabajador": 1.4, "perfil:oficinista": 1.3, "perfil:jubilado": 0.4, "solo": 1.6 }
+	},
+	{
+		"id": "mirar_carta", "nombre": "Mira la carta", "gesto": "carta", "icono": "", "duracion": [0.5, 1.5],
+		"cubre": { "diversion": 4.0 }, "base": 0.25,
+		"contextos": ["mesa_espera"],
+		"requiere": { "estado": "ESPERANDO_PEDIR", "adulto": true }
+	},
+	{
+		"id": "mirar_local", "nombre": "Mira la decoración", "gesto": "mirar", "icono": "", "duracion": [0.5, 1.5],
+		"cubre": { "diversion": 4.0 }, "base": 0.05,
+		"contextos": ["cola", "barra", "mesa_espera", "sobremesa"],
+		"ambiente": true,
+		"gustos": { "perfil:artista": 1.8, "perfil:turista": 1.6, "perfil:sibarita": 1.3 }
+	},
+	{
+		"id": "beber", "nombre": "Bebe un trago", "gesto": "beber", "icono": "", "duracion": [0.3, 0.6],
+		"cubre": { "sed": 15.0 }, "base": 0.05,
+		"contextos": ["barra", "mesa_espera", "comiendo", "sobremesa"],
+		"requiere": { "bebida": true }
+	},
+	{
+		"id": "foto_plato", "nombre": "Hace una foto al plato", "gesto": "foto", "icono": "camara", "duracion": [0.3, 0.6],
+		"cubre": { "diversion": 10.0 }, "base": 0.2,
+		"contextos": ["comiendo"],
+		"requiere": { "recien_servido": true, "adulto": true },
+		"gustos": { "perfil:turista": 2.0, "perfil:joven_trabajador": 1.5, "perfil:estudiante": 1.5, "perfil:artista": 1.4, "perfil:jubilado": 0.3, "perfil:ejecutivo": 0.4 }
+	},
+	{
+		"id": "levantar_mano", "nombre": "Llama al camarero", "gesto": "mano", "icono": "", "duracion": [0.5, 1.0],
+		"cubre": {}, "base": 0.6,
+		"contextos": ["mesa_espera"],
+		"requiere": { "esperando_camarero": true, "espera_min": 0.35, "adulto": true },
+		"gustos": { "rasgo:impaciente": 1.5, "rasgo:educado": 0.6 }
+	},
+	{
+		"id": "ir_bano", "nombre": "Va al baño", "gesto": "", "icono": "WC", "duracion": [0.5, 0.5],
+		"cubre": {}, "anuncia": { "vejiga": 3.0 }, "base": 0.0,
+		"contextos": ["mesa_espera", "comiendo", "sobremesa"],
+		"especial": "bano",
+		"requiere": { "urgencia_min": { "vejiga": 0.45 } }
+	},
+	{
+		"id": "salir_llamar", "nombre": "Sale a llamar por teléfono", "gesto": "movil", "icono": "movil", "duracion": [3.0, 5.0],
+		"cubre": { "diversion": 2.0, "social": 2.0 }, "base": 0.02,
+		"contextos": ["mesa_espera", "sobremesa"],
+		"especial": "salir",
+		"requiere": { "adulto": true },
+		"gustos": { "perfil:ejecutivo": 3.0, "perfil:oficinista": 2.0, "perfil:jubilado": 0.3 }
+	},
+	{
+		"id": "quejarse", "nombre": "Se queja en voz alta", "gesto": "quejarse", "icono": "", "duracion": [1.0, 1.0],
+		"cubre": {}, "base": 0.9,
+		"contextos": ["mesa_espera"],
+		"especial": "quejarse",
+		"requiere": { "animo_max": 0.3, "adulto": true }
+	},
+	{
+		"id": "mirar_reloj", "nombre": "Mira el reloj", "gesto": "reloj", "icono": "reloj", "duracion": [0.3, 0.6],
+		"cubre": { "diversion": 1.0 }, "base": 0.1,
+		"contextos": ["cola", "mesa_espera"],
+		"requiere": { "espera_min": 0.4, "adulto": true },
+		"gustos": { "rasgo:impaciente": 2.0, "perfil:oficinista": 1.5, "rasgo:tranquilo": 0.4 }
+	},
+	{
+		"id": "asomarse", "nombre": "Se asoma a ver si hay mesa", "gesto": "asomarse", "icono": "?", "duracion": [0.3, 0.8],
+		"cubre": { "diversion": 2.0 }, "base": 0.12,
+		"contextos": ["cola"],
+		"requiere": { "adulto": true }
+	},
+	{
+		"id": "pedir_barra", "nombre": "Propone tomar algo en la barra", "gesto": "", "icono": "copa", "duracion": [0.3, 0.5],
+		"cubre": { "sed": 5.0 }, "base": 0.5,
+		"contextos": ["cola"],
+		"especial": "barra",
+		"requiere": { "barra_libre": true, "adulto": true }
+	},
+	{
+		"id": "irse", "nombre": "Se cansa de esperar y se va", "gesto": "", "icono": "!", "duracion": [0.1, 0.1],
+		"cubre": {}, "base": 0.5,
+		"contextos": ["cola"],
+		"especial": "irse",
+		"requiere": { "animo_max": 0.25, "espera_min": 1.3, "adulto": true }
+	},
+	{
+		"id": "corretear", "nombre": "Se levanta a corretear", "gesto": "", "icono": "", "duracion": [2.0, 3.0],
+		"cubre": { "diversion": 12.0 }, "base": 0.0,
+		"contextos": ["mesa_espera"],
+		"especial": "corretear",
+		"requiere": { "nino": true, "urgencia_min": { "diversion": 0.2 } }
+	},
+	{
+		"id": "jugar_movil", "nombre": "Juega con el móvil de sus padres", "gesto": "movil", "icono": "movil", "duracion": [1.5, 3.0],
+		"cubre": { "diversion": 7.0 }, "base": 0.0,
+		"contextos": ["cola", "mesa_espera", "sobremesa"],
+		"requiere": { "nino": true }
+	},
+	{
+		"id": "llorar", "nombre": "Llora de aburrimiento", "gesto": "llorar", "icono": "!", "duracion": [1.0, 2.0],
+		"cubre": { "diversion": 3.0 }, "base": 0.3,
+		"contextos": ["cola", "mesa_espera", "sobremesa"],
+		"especial": "llorar",
+		"requiere": { "nino": true, "urgencia_min": { "diversion": 0.55 } }
+	},
+	{
+		"id": "pedir_postre", "nombre": "¡Quiere postre!", "gesto": "mano", "icono": "tarta", "duracion": [0.5, 1.0],
+		"cubre": { "diversion": 4.0 }, "base": 0.4,
+		"contextos": ["comiendo"],
+		"especial": "pedir_postre",
+		"requiere": { "nino": true, "termino": true }
+	},
+	{
+		"id": "brindar", "nombre": "Brinda", "gesto": "brindar", "icono": "copa", "duracion": [0.3, 0.6],
+		"cubre": { "social": 10.0 }, "base": 0.05,
+		"contextos": ["comiendo", "sobremesa"],
+		"requiere": { "bebida": true, "compania": true, "adulto": true },
+		"gustos": { "rasgo:ruidoso": 2.0, "rasgo:sociable": 1.5, "cumple": 3.0 }
+	},
+	{
+		"id": "aplaudir", "nombre": "Aplaude al cumpleañero", "gesto": "aplaudir", "icono": "tarta", "duracion": [0.3, 0.8],
+		"cubre": { "social": 8.0 }, "base": 0.6,
+		"contextos": ["comiendo", "sobremesa"],
+		"requiere": { "tarta": true }
+	}
+]

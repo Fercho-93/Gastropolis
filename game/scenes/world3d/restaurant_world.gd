@@ -10,7 +10,13 @@ const THOUGHTS := {
 	CustomerGroup.State.ESPERANDO_PEDIR: "?",
 	CustomerGroup.State.ESPERANDO_COMIDA: "cubiertos",
 	CustomerGroup.State.ESPERANDO_CUENTA: "€",
+	CustomerGroup.State.PAGANDO: "€",
 }
+## Necesidad más urgente de un cliente -> icono del bocadillo.
+const NEED_THOUGHTS := { "hambre": "cubiertos", "sed": "copa", "vejiga": "WC", "diversion": "Zz", "comodidad": "!" }
+## Como mucho, tantos bocadillos de la IA (lo que hacen o necesitan) a la vez en el local, para
+## no llenar la pantalla del móvil; los del estado del grupo (esperar, pagar...) van aparte.
+const MAX_AI_THOUGHTS := 6
 const WOOD := Color("a0673a")
 ## Lado de los trozos del césped y la calzada (ver _build_surroundings).
 const CHUNK := 6
@@ -22,6 +28,10 @@ var sim: RestaurantSim
 var _bots := {}
 var _gestor: Bot
 var _wave_left := 0.0
+## Bocadillos de la IA ya puestos en este fotograma (ver MAX_AI_THOUGHTS).
+var _ai_thoughts := 0
+## Rótulos del menú de pruebas «Ver IA de clientes»: clave del bot -> Label3D.
+var _ai_labels := {}
 var _last_group_id := 0
 var _selection: MeshInstance3D
 ## Platos sucios de cada mesa (se ven mientras está sin recoger): mesa -> Node3D
@@ -96,6 +106,7 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	var seen := {}
+	_ai_thoughts = 0
 	for g in sim.groups:
 		for i in g.members.size():
 			var key := "g%d_%d" % [g.id, i]
@@ -132,7 +143,16 @@ func _sync_customer(bot: Bot, g: CustomerGroup, member_index: int) -> void:
 	bot.entity = g
 	bot.position = to_world(m.pos if seated else m.pos + m.jitter)
 	bot.pose = Bot.Pose.SENTADO if seated else (Bot.Pose.ANDANDO if moving else Bot.Pose.DE_PIE)
+	var mind := g.mind_of(member_index)
 	bot.eating = seated and g.state == CustomerGroup.State.COMIENDO
+	if mind != null:
+		# Come de verdad mientras le queda plato; con el café o una bebida, bebe.
+		bot.eating = seated and mind.eat_left > 0.0 and mind.eat_kind == "plato"
+		var gesture := mind.gesture if sim.minutes < mind.activity_until else ""
+		if gesture == "" and seated and (mind.eat_kind == "cafe" or (mind.drink_left > 0.0 and not bot.eating and int(sim.minutes + member_index * 3) % 4 == 0)):
+			gesture = "beber"
+		bot.activity = gesture if gesture != "" else "reposo"
+	_sync_ai_label(bot, g, member_index)
 	if seated:
 		bot.face_direction(to_world(Vector2(g.table.cell)) - bot.position)
 	elif moving:
@@ -159,15 +179,58 @@ func _thought_for(g: CustomerGroup, member_index: int) -> String:
 		return "lapiz"
 	if g.birthday and member_index == 1 and g.state in [CustomerGroup.State.ESPERANDO_COMIDA, CustomerGroup.State.COMIENDO]:
 		return "tarta"
-	if member_index != 0:
-		return ""
 	if g.state == CustomerGroup.State.SALIENDO:
+		if member_index != 0:
+			return ""
 		if g.left_angry:
 			return "!"
 		return "corazon" if g.satisfaction >= 80.0 else ""
+	# Lo que piensa por la IA (cada persona la suya); si no, solo el primero del grupo.
+	var ai := _ai_thought(g, member_index)
+	if ai != "":
+		return ai
+	if member_index != 0:
+		return ""
 	if g.state == CustomerGroup.State.COMIENDO:
 		return "corazon" if g.mood() > 0.85 and g.state_time < 6.0 else ""
 	return THOUGHTS.get(g.state, "")
+
+
+## Lo que dice el bocadillo por la IA: el icono de lo que hace (móvil, foto, copa...) o, si
+## algo le aprieta mucho, su necesidad más urgente. Con un tope para todo el local.
+func _ai_thought(g: CustomerGroup, member_index: int) -> String:
+	var mind := g.mind_of(member_index)
+	if mind == null or _ai_thoughts >= MAX_AI_THOUGHTS or g.state == CustomerGroup.State.SALIENDO:
+		return ""
+	var icon := mind.icon if sim.minutes < mind.activity_until else ""
+	if icon == "":
+		var need := mind.needs.most_urgent()
+		if need != "" and mind.needs.urgency(need) > 0.55 and NEED_THOUGHTS.has(need):
+			icon = NEED_THOUGHTS[need]
+	if icon != "":
+		_ai_thoughts += 1
+	return icon
+
+
+## Menú de pruebas: encima de cada cliente, lo que hace y sus tres mejores opciones.
+func _sync_ai_label(bot: Bot, g: CustomerGroup, member_index: int) -> void:
+	var key := "g%d_%d" % [g.id, member_index]
+	var label: Label3D = _ai_labels.get(key)
+	if not DebugActions.show_customer_ai:
+		if label != null:
+			label.queue_free()
+			_ai_labels.erase(key)
+		return
+	if label == null or not is_instance_valid(label):
+		label = Label3D.new()
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.font_size = 22
+		label.outline_size = 6
+		label.position = Vector3(0, 1.6, 0)
+		label.no_depth_test = true
+		bot.add_child(label)
+		_ai_labels[key] = label
+	label.text = sim.customers.ai.debug_label(g, member_index)
 
 
 static func _mood_color(mood: float) -> Color:
@@ -181,9 +244,26 @@ func _sync_staff(bot: Bot, s: StaffMember) -> void:
 	bot.position = to_world(s.mover.pos)
 	bot.carrying = s.is_carrying_food()
 	bot.eyes = Bot.Eyes.FELIZ if s.moral >= 40.0 else Bot.Eyes.NORMAL
+	# Vida propia (StaffLife): el gesto de lo que hace por su cuenta y, como mucho unos pocos
+	# a la vez, su bocadillo («Zzz», «café», «!», un corazón...).
+	var moving := s.mover.is_moving() and not s.mover.blocked
+	bot.activity = "" if moving else s.activity
+	bot.set_thought(s.bubble, Color("ffcdd2") if s.bubble == "!" else Color.WHITE)
+	if s.activity == "discutir":
+		bot.eyes = Bot.Eyes.ENFADADO
+	elif s.activity == "bostezar":
+		bot.eyes = Bot.Eyes.CERRADOS
 	if s.puesto == StaffMember.ROLE_COOK:
-		bot.pose = Bot.Pose.TRABAJANDO if not s.tickets.is_empty() else Bot.Pose.DE_PIE
-		bot.face_direction(Vector3(1, 0, 0))
+		if moving:
+			bot.pose = Bot.Pose.ANDANDO
+			bot.face_direction(to_world(s.mover.facing))
+			return
+		bot.pose = Bot.Pose.TRABAJANDO if not s.tickets.is_empty() and s.activity == "" else Bot.Pose.DE_PIE
+		# Mira al mueble que usa en este paso de la receta (en su fogón, a los fuegos).
+		var look: Vector2i = s.kitchen_step.get("mira", Vector2i(1, 0))
+		if s.mover.last_cell != s.kitchen_step.get("celda", s.home):
+			look = Vector2i(1, 0)
+		bot.face_direction(Vector3(look.x, 0, look.y))
 		return
 	_pose_for_task(bot, s.mover, s.task)
 
