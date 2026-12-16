@@ -43,10 +43,10 @@
 		"cola": [[-1, 8], [-1, 7], [-1, 6], [-1, 5], [-1, 4], [-1, 3]]
 	},
 	"personal": [
-		{ "nombre": "Lucía", "puesto": "camarero", "velocidad": 65, "trato": 75, "salario_dia": 70 },
-		{ "nombre": "Marcos", "puesto": "camarero", "velocidad": 50, "trato": 55, "salario_dia": 65 },
-		{ "nombre": "Ana", "puesto": "cocinero", "habilidad": 70, "velocidad": 60, "salario_dia": 90 },
-		{ "nombre": "Pedro", "puesto": "cocinero", "habilidad": 50, "velocidad": 55, "salario_dia": 75 }
+		{ "nombre": "Lucía", "puesto": "camarero", "velocidad": 65, "trato": 75, "salario_dia": 70, "rasgos": ["madrugador"] },
+		{ "nombre": "Marcos", "puesto": "camarero", "velocidad": 50, "trato": 55, "salario_dia": 65, "rasgos": ["charlatan"] },
+		{ "nombre": "Ana", "puesto": "cocinero", "habilidad": 70, "velocidad": 60, "salario_dia": 90, "rasgos": ["perfeccionista"] },
+		{ "nombre": "Pedro", "puesto": "cocinero", "habilidad": 50, "velocidad": 55, "salario_dia": 75, "rasgos": ["companero"] }
 	],
 	"carta": [
 		{ "receta": "ensalada_mixta", "precio": 8.5 },

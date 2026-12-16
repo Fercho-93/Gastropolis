@@ -1,6 +1,9 @@
 class_name StaffMember
 extends RefCounted
-## Un empleado del restaurante. Atributos de 0 a 100.
+## Un empleado del restaurante. Atributos de 0 a 100. Tiene vida propia (docs/IA_PERSONAJES.md,
+## fases 4 y 5): necesidades que bajan con el turno, momentos que le alegran o le fastidian,
+## rasgos de carácter y, entre todos ellos, la moral. La lógica que lo mueve está en StaffAI
+## (tareas), StaffLife (necesidades, descansos, rato libre, relaciones) y Kitchen (cocina).
 
 const ROLE_WAITER := "camarero"
 const ROLE_COOK := "cocinero"
@@ -42,7 +45,9 @@ var task: Dictionary = {}
 var tickets: Array[Dictionary] = []
 ## Está hablando con el gestor (los camareros se paran mientras tanto).
 var talking := false
-## Ánimo de 0 a 100: influye en su rapidez, su trato y la calidad de la cocina.
+## Ánimo de 0 a 100: influye en su rapidez, su trato y la calidad de la cocina. Tiende al
+## resultado de sus necesidades y sus momentos (StaffLife), así que lo que le pasa se nota poco
+## a poco; lo que hace el gestor (felicitar, meter prisa) se nota también al momento.
 var moral := 70.0
 ## Hasta qué minuto de juego va "apretado" porque el gestor le ha metido prisa.
 var rushed_until := -1.0
@@ -50,6 +55,33 @@ var rushed_until := -1.0
 var last_praise := -1000.0
 ## Minuto de juego actual (lo actualiza la simulación) para los efectos con duración.
 var now := 0.0
+## Necesidades que no cubre el que no tiene vida propia (un StaffMember suelto, en pruebas o
+## en la pantalla de contratar): por defecto, bien cubiertas. StaffLife pone las del JSON.
+const DEFAULT_NEEDS := { "energia": 95.0, "hambre": 85.0, "sed": 85.0, "vejiga": 90.0, "social": 75.0 }
+## Necesidades (energía, hambre, sed, vejiga, social) y momentos que le han pasado.
+var needs := Needs.new(DEFAULT_NEEDS)
+var moments := Moodlets.new()
+## Rasgos de carácter (de rasgos_personal.json): perezoso, perfeccionista...
+var traits: Array[Dictionary] = []
+## Lo que hace por su cuenta cuando no tiene tarea: cuidarse (descanso, comer, beber, baño)
+## o rato libre (servilletas, charlar, móvil...). {tipo, fase, tiempo, celda, ...} o vacío.
+var personal: Dictionary = {}
+## Próximo minuto en que "piensa" qué hacer (cada 0,5-1 min, escalonado entre todos).
+var next_think := 0.0
+## Las mejores opciones de su última decisión (para el menú de pruebas): [{id, puntos}].
+var last_options: Array = []
+## Minutos que lleva de turno hoy (para el "turno muy largo").
+var shift_minutes := 0.0
+## Gesto que hace ahora (lo dibuja bot.gd) y bocadillo que enseña ("" = ninguno).
+var activity := ""
+var bubble := ""
+## Cocineros: sitio de la cocina donde está trabajando ahora {sitio, celda, actividad}.
+var kitchen_step: Dictionary = {}
+## Minutos trabajando y andando desde la última vez que se le gastaron las necesidades.
+var worked := 0.0
+var walked := 0.0
+## Lo que su carácter y su cansancio cambian su rapidez (ver refresh_speed).
+var _speed_mods := 1.0
 
 
 func _init(d: Dictionary, staff_id: int, start_cell: Vector2i) -> void:
@@ -91,20 +123,99 @@ func aptitude(for_rol: String) -> float:
 			return velocidad * 0.8 + habilidad * 0.2
 
 
-## Multiplicador de rapidez: según su velocidad (0.75 a 1.25), su ánimo y si va con prisa.
+## Multiplicador de rapidez: según su velocidad (0.75 a 1.25), su ánimo, si va con prisa, su
+## carácter (y la hora, para madrugadores y trasnochadores) y lo cansado que esté. Lo de su
+## carácter y su cansancio cambia despacio: se recalcula una vez por minuto (refresh_speed).
 func speed_factor() -> float:
 	var rush := 1.15 if now < rushed_until else 1.0
-	return lerpf(0.75, 1.25, velocidad / 100.0) * lerpf(0.85, 1.1, moral / 100.0) * rush
+	return lerpf(0.75, 1.25, velocidad / 100.0) * lerpf(0.85, 1.1, moral / 100.0) * rush * _speed_mods
 
 
-## Trato al cliente según su ánimo: alguien desanimado atiende peor.
+## Recalcula lo que su carácter y su cansancio cambian su rapidez.
+func refresh_speed() -> void:
+	_speed_mods = trait_speed() * lerpf(0.88, 1.0, clampf(needs.value("energia") / 40.0, 0.0, 1.0))
+
+
+## Lo que su carácter cambia su rapidez a esta hora.
+func trait_speed() -> float:
+	var f := 1.0
+	var hour := fposmod(now, 1440.0) / 60.0
+	for t in traits:
+		f *= float(t.get("rapidez", 1.0))
+		if t.has("horas"):
+			var from := float(t["horas"][0])
+			var to := float(t["horas"][1])
+			# Las horas pueden pasar de medianoche (19-26 = de 19:00 a 02:00).
+			var in_hours := (hour >= from and hour < to) or (hour + 24.0 >= from and hour + 24.0 < to)
+			f *= float(t["rapidez_horas"]) if in_hours else float(t["rapidez_resto"])
+	return f
+
+
+## Trato al cliente según su ánimo y su carácter: alguien desanimado atiende peor.
 func effective_trato() -> float:
-	return clampf(trato * lerpf(0.75, 1.1, moral / 100.0), 0.0, 100.0)
+	return clampf((trato + trait_sum("trato")) * lerpf(0.75, 1.1, moral / 100.0), 0.0, 100.0)
 
 
-## Habilidad en cocina según su ánimo.
+## Habilidad en cocina según su ánimo y su carácter.
 func effective_skill() -> float:
-	return clampf(habilidad + (moral - 60.0) * 0.15, 0.0, 100.0)
+	return clampf(habilidad + trait_sum("cocina") + (moral - 60.0) * 0.15, 0.0, 100.0)
+
+
+func has_trait(trait_id: String) -> bool:
+	for t in traits:
+		if t["id"] == trait_id:
+			return true
+	return false
+
+
+## Suma de un efecto aditivo de sus rasgos (trato, cocina...).
+func trait_sum(key: String) -> float:
+	var total := 0.0
+	for t in traits:
+		total += float(t.get(key, 0.0))
+	return total
+
+
+## Producto de un efecto multiplicativo de sus rasgos (caidas, social, discusiones...).
+func trait_factor(key: String) -> float:
+	var f := 1.0
+	for t in traits:
+		f *= float(t.get(key, 1.0))
+	return f
+
+
+## Lo que le gusta (o no) hacer algo según su carácter: tarea o rato libre (1 = normal).
+func liking(kind: String) -> float:
+	var f := 1.0
+	for t in traits:
+		f *= float(t.get("gustos", {}).get(kind, 1.0))
+	return f
+
+
+func trait_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for t in traits:
+		ids.append(t["id"])
+	return ids
+
+
+## Pone sus rasgos a partir de sus ids y del catálogo (los desconocidos se ignoran).
+func set_traits(ids: Array, catalog: Dictionary) -> void:
+	traits.clear()
+	for trait_id in ids:
+		if catalog.has(trait_id):
+			traits.append(catalog[trait_id])
+	refresh_speed()
+
+
+## Está descansando, comiendo, bebiendo o en el baño (no se le interrumpe por cualquier cosa).
+func is_resting() -> bool:
+	return personal.get("cuidarse", false)
+
+
+## ¿Está trabajando de verdad? (tarea de sala o platos al fuego)
+func is_working() -> bool:
+	return not task.is_empty() or not tickets.is_empty()
 
 
 func moral_word() -> String:
@@ -131,6 +242,8 @@ func is_carrying_food() -> bool:
 
 
 func describe_task() -> String:
+	if not personal.is_empty() and task.is_empty() and tickets.is_empty():
+		return String(personal.get("texto", "Libre"))
 	if puesto == ROLE_COOK:
 		return "Cocinando %d plato(s)" % tickets.size() if not tickets.is_empty() else "Libre"
 	match task.get("tipo", ""):

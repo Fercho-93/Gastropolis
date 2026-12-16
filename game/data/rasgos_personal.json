@@ -1,0 +1,78 @@
+[
+	{
+		"id": "perezoso",
+		"nombre": "Perezoso",
+		"descripcion": "Si el jefe no está cerca, se escaquea de lo que no corre prisa y se pone a mirar el móvil. Si le pillan, se agobia.",
+		"oculto": true,
+		"pista": "Dice que «se organiza a su manera».",
+		"rapidez": 0.95,
+		"escaqueo": 0.55,
+		"gustos": { "fregar": 0.6, "limpiar_bano": 0.5, "recoger_mesa": 0.7, "movil": 4.0, "servilletas": 0.4, "sillas": 0.4 }
+	},
+	{
+		"id": "perfeccionista",
+		"nombre": "Perfeccionista",
+		"descripcion": "Va algo más despacio, pero casi nunca se le cae nada y cocina con más mimo.",
+		"oculto": false,
+		"rapidez": 0.92,
+		"caidas": 0.4,
+		"cocina": 6,
+		"gustos": { "fregar": 1.2, "limpiar_bano": 1.15, "recoger_mesa": 1.15, "servilletas": 1.6, "cubiertos": 1.6, "sillas": 1.4, "movil": 0.3 }
+	},
+	{
+		"id": "charlatan",
+		"nombre": "Charlatán",
+		"descripcion": "Se para a hablar con los clientes y los compañeros: trata mejor, pero va más lento. Necesita compañía.",
+		"oculto": false,
+		"rapidez": 0.94,
+		"trato": 8,
+		"social": 1.6,
+		"gustos": { "pedido": 1.15, "acomodar": 1.15, "cobrar": 1.1, "charlar": 2.0 }
+	},
+	{
+		"id": "torpe",
+		"nombre": "Torpe",
+		"descripcion": "Con buena voluntad, pero se le caen los platos con facilidad.",
+		"oculto": true,
+		"pista": "Viene con una mano vendada.",
+		"caidas": 2.2,
+		"gustos": { "servir": 0.9 }
+	},
+	{
+		"id": "madrugador",
+		"nombre": "Madrugador",
+		"descripcion": "Rinde de maravilla por la mañana y a mediodía; por la noche va con el freno puesto.",
+		"oculto": false,
+		"horas": [8, 16],
+		"rapidez_horas": 1.08,
+		"rapidez_resto": 0.93
+	},
+	{
+		"id": "trasnochador",
+		"nombre": "Trasnochador",
+		"descripcion": "A mediodía le cuesta arrancar, pero en las cenas está en su salsa.",
+		"oculto": false,
+		"horas": [19, 26],
+		"rapidez_horas": 1.08,
+		"rapidez_resto": 0.94
+	},
+	{
+		"id": "companero",
+		"nombre": "Buen compañero",
+		"descripcion": "Anima al equipo: los que coinciden con él en el turno están más contentos y se lleva bien con todos.",
+		"oculto": false,
+		"animo_equipo": 3,
+		"afinidad": 0.04,
+		"gustos": { "charlar": 1.3 }
+	},
+	{
+		"id": "conflictivo",
+		"nombre": "Conflictivo",
+		"descripcion": "Tiene roces con los compañeros: la relación se va estropeando y a veces discuten delante de todos.",
+		"oculto": true,
+		"pista": "Ha cambiado mucho de trabajo.",
+		"afinidad": -0.05,
+		"discusiones": 2.0,
+		"gustos": { "charlar": 0.6 }
+	}
+]
