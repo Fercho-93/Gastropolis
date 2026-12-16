@@ -264,6 +264,14 @@ func start_scenario(scenario: String) -> void:
 			fast_forward_to(21.5)
 		"quiebra":
 			DebugActions.set_money(_sim, 150.0)
+		"agotado":
+			# Cena con el personal reventado: descansos que se cortan, bostezos, «Zzz».
+			fast_forward_to(20.5)
+			DebugActions.tire_staff(_sim)
+		"roces":
+			# Tarde tranquila con dos que no se soportan: discusión y opción de mediar.
+			fast_forward_to(17.0)
+			DebugActions.staff_feud(_sim)
 
 
 ## En el navegador, el primer toque pone el juego a pantalla completa (el navegador solo

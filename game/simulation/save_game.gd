@@ -11,7 +11,9 @@ extends RefCounted
 
 ## Sube si cambia el formato, para poder adaptar (o rechazar) partidas antiguas.
 ## 2: vínculos del barrio, recuerdos de oídas y día de la última salida de cada vecino
-## (las partidas de la versión 1 se cargan con vínculos nuevos y sin recuerdos de oídas).
+## (las partidas de la versión 1 se cargan con vínculos nuevos y sin recuerdos de oídas);
+## y del personal, sus rasgos, necesidades y momentos, y las relaciones entre compañeros
+## (en la versión 1 cada empleado recibe unos rasgos fijos por su nombre y empiezan sin roces).
 const VERSION := 2
 
 
@@ -26,6 +28,7 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 	for s in sim.staff:
 		staff.append({ "id": s.id, "nombre": s.nombre, "puesto": s.puesto, "rol": s.rol, "velocidad": s.velocidad,
 				"trato": s.trato, "habilidad": s.habilidad, "salario_dia": s.salario_dia, "moral": s.moral })
+		staff[-1].merge(StaffLife.serialize_member(s))
 	var neighbors: Array[Dictionary] = []
 	if sim.population != null:
 		for n in sim.population.neighbors:
@@ -75,6 +78,7 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 		"suciedad": { "barra": sim.bar_dirty, "banos": sim.wc_dirt.duplicate(), "manchas": sim.stains.keys() },
 		"personal": staff,
 		"siguiente_empleado": sim._next_staff_id,
+		"relaciones_personal": sim.staff_life.relations.serialize(),
 		"candidatos": sim.candidates.duplicate(true),
 		"gestor": { "energia": sim.manager.energy, "cubre": sim.manager.covering, "trato": sim.manager.trato,
 				"habilidad": sim.manager.habilidad, "velocidad": sim.manager.velocidad },
@@ -147,7 +151,9 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	for d in state["personal"]:
 		var s := StaffMember.new(d, int(d["id"]), layout.waiter_homes[0])
 		s.moral = float(d["moral"])
+		sim.staff_life.restore_member(s, d)
 		sim.staff.append(s)
+	sim.staff_life.relations = StaffRelations.restore(state.get("relaciones_personal", {}))
 	sim._next_staff_id = int(state["siguiente_empleado"])
 	sim.candidates.assign(state["candidatos"].duplicate(true))
 	sim.assign_homes(true)

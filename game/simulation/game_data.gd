@@ -36,6 +36,9 @@ var habitaciones: Dictionary = {}
 ## IA de los clientes: necesidades, momentos y guion de la visita; y lo que pueden hacer.
 var clientes_ia: Dictionary = {}
 var acciones_clientes: Array = []
+## IA del personal: ritmos de las necesidades, descansos, momentos... y rasgos de carácter.
+var personal_ia: Dictionary = {}
+var rasgos_personal: Dictionary = {}
 
 
 func _ready() -> void:
@@ -56,6 +59,8 @@ func load_all() -> void:
 	suelos = _by_id(_load_json("suelos.json"))
 	habitaciones = _by_id(_load_json("habitaciones.json"))
 	colecciones = _by_id(_load_json("colecciones.json"))
+	personal_ia = _load_json("personal_ia.json")
+	rasgos_personal = _by_id(_load_json("rasgos_personal.json"))
 	var walls = _load_json("paredes.json")
 	paredes = { "estilos": _by_id(walls["estilos"]), "aberturas": _by_id(walls["aberturas"]), "adornos": _by_id(walls["adornos"]) }
 	clientes_ia = _load_json("clientes_ia.json")
@@ -72,6 +77,8 @@ func sim_data(barrio_id: String = "", local_id: String = "") -> Dictionary:
 	var data := { "ingredients": ingredients, "recipes": recipes, "start": start, "demand": demand, "muebles": muebles,
 			"acabados": { "suelos": suelos, "paredes": paredes, "habitaciones": habitaciones, "colecciones": colecciones },
 			"clientes_ia": clientes_ia, "acciones_clientes": acciones_clientes }
+	data["personal_ia"] = personal_ia
+	data["rasgos_personal"] = rasgos_personal
 	if barrios.has(barrio_id):
 		data["barrio"] = barrios[barrio_id]
 		data["perfiles"] = perfiles
@@ -173,6 +180,7 @@ func validate() -> Array[String]:
 		if not muebles.has(m["tipo"]):
 			errors.append("El local empieza con un mueble desconocido '%s'" % m["tipo"])
 	errors.append_array(_validate_customers())
+	errors.append_array(_validate_staff_ai())
 	return errors
 
 
@@ -215,6 +223,36 @@ func _validate_customers() -> Array[String]:
 				errors.append("acciones_clientes: '%s' cubre una necesidad desconocida '%s'" % [id, need])
 		if (a.get("duracion", []) as Array).size() != 2:
 			errors.append("acciones_clientes: '%s' necesita duración [mín, máx]" % id)
+	return errors
+
+
+## Personal: rasgos con nombre y descripción, y personal_ia.json con lo que necesita la IA.
+func _validate_staff_ai() -> Array[String]:
+	var errors: Array[String] = []
+	for trait_id in rasgos_personal:
+		var t: Dictionary = rasgos_personal[trait_id]
+		if not t.has("nombre") or not t.has("descripcion"):
+			errors.append("Rasgo del personal '%s' sin nombre o sin descripción" % trait_id)
+		if t.has("horas") and (not t.has("rapidez_horas") or not t.has("rapidez_resto")):
+			errors.append("Rasgo del personal '%s' con horas pero sin rapidez_horas/rapidez_resto" % trait_id)
+	for p in start.get("personal", []):
+		for trait_id in p.get("rasgos", []):
+			if not rasgos_personal.has(trait_id):
+				errors.append("%s empieza con un rasgo desconocido '%s'" % [p["nombre"], trait_id])
+	for key in ["necesidades_iniciales", "gasto", "moral", "cuidarse", "rato_libre", "momentos", "relaciones", "cocina", "tareas"]:
+		if not personal_ia.has(key):
+			errors.append("personal_ia.json no tiene '%s'" % key)
+	for care_id in personal_ia.get("cuidarse", {}):
+		var c: Dictionary = personal_ia["cuidarse"][care_id]
+		for key in ["necesidad", "pide", "urgente", "minutos", "cubre"]:
+			if not c.has(key):
+				errors.append("personal_ia.json: '%s' no tiene '%s'" % [care_id, key])
+		if c.has("necesidad") and not Needs.CATALOG.has(c["necesidad"]):
+			errors.append("personal_ia.json: '%s' cubre una necesidad desconocida '%s'" % [care_id, c["necesidad"]])
+	for moment_id in personal_ia.get("momentos", {}):
+		var m: Dictionary = personal_ia["momentos"][moment_id]
+		if not m.has("texto") or not m.has("valor") or not m.has("minutos"):
+			errors.append("personal_ia.json: el momento '%s' necesita texto, valor y minutos" % moment_id)
 	return errors
 
 

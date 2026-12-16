@@ -206,3 +206,42 @@ static func scary_queue(sim: RestaurantSim) -> String:
 	for i in 6:
 		spawn_group(sim, 2 + i % 3)
 	return "%d mesas llenas y seis grupos llegando" % n
+
+
+# --- Personal (fases 4 y 5 de la IA) -------------------------------------------------------
+
+## Todo el personal, agotado y con hambre y sed: para ver descansos, bostezos y «Zzz».
+static func tire_staff(sim: RestaurantSim) -> String:
+	for s in sim.staff:
+		s.needs.set_value("energia", 12.0)
+		s.needs.set_value("hambre", 30.0)
+		s.needs.set_value("sed", 25.0)
+		s.needs.set_value("social", 40.0)
+		s.refresh_speed()
+	return "Personal agotado: irán a descansar en cuanto haya calma"
+
+
+## Dos empleados que no se soportan (uno conflictivo) y discuten ya, delante de todos.
+static func staff_feud(sim: RestaurantSim) -> String:
+	if sim.staff.size() < 2:
+		return "Hace falta al menos dos empleados"
+	var a: StaffMember = sim.staff[0]
+	var b: StaffMember = sim.staff[1]
+	if not a.has_trait("conflictivo"):
+		var ids := a.trait_ids()
+		ids.append("conflictivo")
+		a.set_traits(ids, sim.staff_traits)
+	sim.staff_life.relations.set_value(a.id, b.id, -55.0)
+	sim.staff_life.start_fight(a, b)
+	return "%s y %s no se soportan: habla con uno para mediar" % [a.nombre, b.nombre]
+
+
+## Lo que cada empleado está haciendo y sus tres mejores opciones (con puntos).
+static func staff_decisions(sim: RestaurantSim) -> String:
+	return "\n".join(sim.staff_life.decision_lines())
+
+
+## Enseña (o quita) en el bocadillo de cada empleado la opción que acaba de elegir.
+static func toggle_staff_debug() -> String:
+	StaffAI.debug_show = not StaffAI.debug_show
+	return "Decisiones del personal en bocadillos: %s" % ("sí" if StaffAI.debug_show else "no")

@@ -65,6 +65,8 @@ const COFFEE_ENERGY := 35.0
 const REPLAN_EVERY := 0.5
 const SIDESTEP_AFTER := 1.5
 const GHOST_AFTER := 4.0
+## Casillas de más que se acepta andar para rodear a alguien que viene de frente.
+const MAX_DETOUR := 8
 ## Lo que se recupera al vender un mueble (lo comprado en la misma reforma se devuelve entero).
 const RESALE_FRACTION := 0.5
 ## Habitaciones: lo que se paga por una copa en la barra, minutos en el ropero y en el baño.
@@ -120,7 +122,7 @@ var property_local: Dictionary = {}
 ## Licencia de obras para ampliar el local: {estado: "" | "tramite" | "aprobada" | "denegada",
 ## dia_respuesta, dia_reintento, motivo}.
 var license: Dictionary = { "estado": "" }
-## Gente que busca trabajo (se renueva cada día): {nombre, velocidad, trato, habilidad, salario_dia}.
+## Gente que busca trabajo (se renueva cada día): {nombre, velocidad, trato, habilidad, salario_dia, rasgos}.
 var candidates: Array[Dictionary] = []
 ## Suciedad de la barra (sube con cada copa servida) y quién la está limpiando.
 var bar_dirty := 0
@@ -179,6 +181,13 @@ var free_build := false
 ## Muebles comprados en la reforma actual (uid -> precio pagado): se devuelven enteros.
 var _bought_this_session := {}
 var _next_group_id := 1
+## IA del personal (docs/IA_PERSONAJES.md, fases 4 y 5): tareas de los camareros, vida propia
+## (necesidades, descansos, relaciones) y cocina. Datos en personal_ia.json y rasgos_personal.json.
+var staff_ai: StaffAI
+var staff_life: StaffLife
+var kitchen: Kitchen
+## Rasgos de carácter del personal: id -> datos.
+var staff_traits: Dictionary = {}
 
 
 ## data: {ingredients, recipes, start, demand} tal y como los carga GameData.
@@ -221,8 +230,15 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 	stock_targets = start["stock_objetivo"].duplicate()
 	for item in start["carta"]:
 		menu[item["receta"]] = float(item["precio"])
+	staff_traits = data.get("rasgos_personal", {})
+	var staff_cfg: Dictionary = data.get("personal_ia", {})
+	staff_ai = StaffAI.new(self, staff_cfg.get("tareas", {}))
+	staff_life = StaffLife.new(self, staff_cfg)
+	kitchen = Kitchen.new(self, staff_cfg.get("cocina", {}))
 	for d in start["personal"]:
-		staff.append(StaffMember.new(d, staff.size() + 1, layout.waiter_homes[0]))
+		var member := StaffMember.new(d, staff.size() + 1, layout.waiter_homes[0])
+		staff_life.setup_member(member, d.get("rasgos", null))
+		staff.append(member)
 	assign_homes(true)
 	refresh_candidates()
 	manager = Manager.new(layout.manager_home)
@@ -532,7 +548,7 @@ func _unblock(m: Mover, key: String) -> void:
 		m.ghost = true
 		forced_passes += 1
 		return
-	if m.try_go_to(layout, goal, others) and (m.path.is_empty() or cell_free_for(m.path[0], key)):
+	if _detour_is_sensible(m, key, goal, others) and m.try_go_to(layout, goal, others) and (m.path.is_empty() or cell_free_for(m.path[0], key)):
 		return
 	# Cara a cara en un pasillo estrecho: uno cede el paso (si no, los dos retroceden y
 	# avanzan a la vez sin fin). Cede quien tiene menos prioridad: se mete en un hueco
@@ -566,6 +582,21 @@ func _unblock(m: Mover, key: String) -> void:
 				m.path.clear()
 				m.path.append(c)
 				return
+
+
+## ¿Merece la pena rodear a quien le corta el paso? Si viene alguien de frente y el rodeo es
+## mucho más largo que el camino directo, mejor esperar a que uno ceda: si no, los dos dan
+## la vuelta entera al comedor en sentidos contrarios y se vuelven a encontrar de frente en el
+## mismo pasillo, una y otra vez (se veía con dos camareros y el pasillo del pase).
+func _detour_is_sensible(m: Mover, key: String, goal: Vector2i, others: Array[Vector2i]) -> bool:
+	if m.path.is_empty():
+		return true
+	var blocker := _agent_in(m.path[0], key)
+	if blocker.is_empty() or not _head_on(m, blocker[0]):
+		return true
+	var direct := layout.find_path(m.last_cell, goal).size()
+	var around := layout.find_path(m.last_cell, goal, others).size()
+	return around > 0 and around <= direct + MAX_DETOUR
 
 
 ## Quién (de los demás) ocupa esa casilla: [mover, clave] o [].
@@ -936,6 +967,8 @@ func set_role(s: StaffMember, rol: String) -> String:
 		return problem
 	if not s.task.is_empty():
 		_end_waiter_task(s)
+	staff_life.stop_personal(s)
+	s.kitchen_step = {}
 	if s.rol == "cocina":
 		# Lo que estaba cocinando vuelve a la cola.
 		for t in s.tickets:
@@ -986,6 +1019,10 @@ func refresh_candidates() -> void:
 			"habilidad": _hiring_rng.randi_range(30, 90),
 		}
 		c["salario_dia"] = candidate_salary(c)
+		# Su carácter, con su propio azar (para no cambiar el resto del candidato).
+		var traits_rng := RandomNumberGenerator.new()
+		traits_rng.seed = hash([day(), i, name, "rasgos"])
+		c["rasgos"] = StaffLife.random_traits(traits_rng, staff_traits)
 		candidates.append(c)
 
 
@@ -1009,7 +1046,7 @@ func hire(index: int) -> String:
 	var member := StaffMember.new({ "nombre": c["nombre"], "puesto": StaffMember.ROLE_WAITER, "rol": rol, "velocidad": c["velocidad"],
 			"trato": c["trato"], "habilidad": c["habilidad"], "salario_dia": c["salario_dia"] }, _next_staff_id, layout.spawn_cell)
 	_next_staff_id += 1
-	member.now = minutes
+	staff_life.setup_member(member, c.get("rasgos", []))
 	staff.append(member)
 	candidates.remove_at(index)
 	assign_homes()
@@ -1023,10 +1060,12 @@ func fire(s: StaffMember) -> String:
 		return "Ya no trabaja aquí"
 	if not s.task.is_empty():
 		_end_waiter_task(s)
+	staff_life.stop_personal(s)
 	for t in s.tickets:
 		kitchen_queue.push_front({ "grupo": t["grupo"], "receta": t["receta"] })
 	finances.spend("personal", s.salario_dia)
 	staff.erase(s)
+	staff_life.relations.forget(s.id)
 	assign_homes()
 	return ""
 
@@ -1879,294 +1918,50 @@ func _update_reputation(satisfaction: float) -> void:
 
 
 # --- Camareros (y el gestor cuando echa una mano) ---------------------------------
+# La lógica está en StaffAI (staff_ai.gd); aquí quedan los nombres de siempre.
 
 func _update_waiters(dt: float) -> void:
-	for w in waiters():
-		if w.talking:
-			continue
-		_walk(w.mover, "s%d" % w.id, dt)
-		if w.task.is_empty():
-			_assign_waiter_task(w, _allowed_for(w))
-		else:
-			_preempt_cleaning(w)
-		if w.task.is_empty():
-			# Vuelve a su sitio, si no se lo ha ocupado nadie.
-			if w.mover.arrived() and w.mover.last_cell != w.home and cell_free_for(w.home, "s%d" % w.id):
-				w.mover.go_to(layout, w.home)
-		else:
-			_progress_waiter_task(w, dt)
+	staff_ai.update_waiters(dt)
 
 
 ## Busca la tarea más urgente para `w` (camarero o gestor). `allowed`: si no está vacío,
 ## solo esas tareas. Devuelve si ha cogido alguna.
 func _assign_waiter_task(w, allowed: Array = []) -> bool:
-	var best := _find_task(allowed)
-	if best.is_empty():
-		return false
-	start_task(w, best)
-	return true
+	return staff_ai.assign_task(w, allowed)
 
 
 ## La tarea pendiente más urgente (sin cogerla todavía), o vacío si no hay.
 func _find_task(allowed: Array = []) -> Dictionary:
-	var best := {}
-	var queue_head := first_in_queue()
-	for g in groups:
-		if g.waiter != null:
-			continue
-		var kind := ""
-		if g.is_food_ready():
-			kind = "servir"
-		elif g.state == CustomerGroup.State.ESPERANDO_CUENTA:
-			kind = "cobrar"
-		elif g.state == CustomerGroup.State.ESPERANDO_PEDIR:
-			kind = "pedido"
-		elif g.state == CustomerGroup.State.EN_COLA and free_table_for(g) != null:
-			kind = "acomodar"
-		elif g.state == CustomerGroup.State.EN_COLA and g.at_bar and not g.bar_paid and _seated_at_bar(g):
-			kind = "barra"
-		if kind != "":
-			best = _better_task(best, { "tipo": kind, "grupo": g, "edad": g.state_time }, allowed)
-	if allowed.has("cocinar"):
-		if manager.ready_count() > 0:
-			# Un plato terminado se pasa si no se recoge: tiene prisa.
-			best = _better_task(best, { "tipo": "cocinar", "edad": manager.longest_wait(), "prioridad": 0.5 }, allowed)
-		elif not kitchen_queue.is_empty() and manager_free_slots() > 0:
-			best = _better_task(best, { "tipo": "cocinar", "edad": 0.0 }, allowed)
-	if bar_dirty >= BAR_CLEAN_AT and bar_cleaner == null and not layout.bar_posts().is_empty():
-		var urgent_bar := bar_dirty >= BAR_MAX_DIRT
-		best = _better_task(best, { "tipo": "limpiar_barra", "edad": float(bar_dirty), "prioridad": 1.5 if urgent_bar else 6.0 }, allowed)
-	for room in layout.rooms_of("aseos"):
-		var dirt: int = wc_dirt.get(room["id"], 0)
-		if dirt >= WC_CLEAN_AT and not wc_cleaning.has(room["id"]) and layout.room_ready(room):
-			best = _better_task(best, { "tipo": "limpiar_bano", "sala_id": room["id"], "edad": float(dirt),
-					"prioridad": 1.5 if dirt >= WC_MAX_DIRT else 5.5 }, allowed)
-	# Si hay gente esperando mesa, recoger las mesas sucias corre prisa.
-	var queue_waiting := queue_head != null and free_table_for(queue_head) == null
-	for table in layout.tables:
-		if table.dirty and table.cleaner == null:
-			var cleanup := { "tipo": "recoger_mesa", "mesa": table, "edad": 0.0 }
-			if queue_waiting and table.capacity() >= queue_head.size:
-				cleanup["prioridad"] = 1.5
-			best = _better_task(best, cleanup, allowed)
-	for cell in stains:
-		if stains[cell] == null:
-			best = _better_task(best, { "tipo": "fregar", "celda": cell, "edad": 0.0 }, allowed)
-	return best
+	return staff_ai.find_task(allowed)
 
 
-## Si está limpiando y un cliente necesita algo, lo deja y atiende al cliente.
-## Con un plato listo esperando en el fuego, deja lo que esté yendo a hacer (menos servir
-## o cobrar, que ya lleva en la mano) y va a recogerlo.
 func _preempt_for_dishes(w) -> void:
-	if w.task.is_empty() or w.task["tipo"] in ["cocinar", "servir", "cobrar"] or w.task["fase"] == "atender":
-		return
-	if w.longest_wait() < 1.0:
-		return
-	_end_waiter_task(w)
-	start_task(w, { "tipo": "cocinar", "edad": w.longest_wait(), "prioridad": 0.5 })
+	staff_ai.preempt_for_dishes(w)
 
 
 func _preempt_cleaning(w) -> void:
-	if w.task.is_empty() or not CLEANING_TASKS.has(w.task["tipo"]) or w.task.get("prioridad", 9.0) < 2.0:
-		return
-	if w.task["fase"] == "atender":
-		return
-	var urgent_kinds := ["servir", "cobrar", "acomodar", "pedido"]
-	var mine := _allowed_for(w)
-	if not mine.is_empty():
-		urgent_kinds = urgent_kinds.filter(func(k: String): return mine.has(k))
-	if urgent_kinds.is_empty():
-		return
-	var urgent := _find_task(urgent_kinds)
-	if not urgent.is_empty():
-		_end_waiter_task(w)
-		start_task(w, urgent)
+	staff_ai.preempt_cleaning(w)
 
 
 func _better_task(current: Dictionary, candidate: Dictionary, allowed: Array) -> Dictionary:
-	if not allowed.is_empty() and not allowed.has(candidate["tipo"]):
-		return current
-	if current.is_empty():
-		return candidate
-	var a: float = candidate.get("prioridad", WAITER_PRIORITY[candidate["tipo"]])
-	var b: float = current.get("prioridad", WAITER_PRIORITY[current["tipo"]])
-	if a < b or (a == b and candidate["edad"] > current["edad"]):
-		return candidate
-	return current
+	return staff_ai.better_task(current, candidate, allowed)
 
 
 ## Empieza una tarea {tipo, grupo|mesa|celda} para un camarero o el gestor.
 func start_task(w, task: Dictionary) -> void:
-	w.task = task
-	w.task["tiempo"] = 0.0
-	match task["tipo"]:
-		"servir":
-			task["grupo"].waiter = w
-			task["fase"] = "ir_pase"
-			w.mover.go_to(layout, layout.pass_cell)
-		"cobrar", "pedido":
-			task["grupo"].waiter = w
-			task["fase"] = "ir_mesa"
-			w.mover.go_to(layout, task["grupo"].table.service_cell)
-		"acomodar":
-			var g: CustomerGroup = task["grupo"]
-			g.waiter = w
-			g.table = free_table_for(g)
-			g.table.group = g
-			task["fase"] = "ir_recepcion"
-			w.mover.go_to(layout, layout.reception_cell)
-		"cocinar":
-			task["fase"] = "ir_cocina"
-			w.mover.go_to(layout, manager_cook_cell())
-		"recoger_mesa":
-			task["mesa"].cleaner = w
-			task["fase"] = "ir_mesa"
-			w.mover.go_to(layout, task["mesa"].service_cell)
-		"fregar":
-			stains[task["celda"]] = w
-			task["fase"] = "ir_mesa"
-			w.mover.go_to(layout, task["celda"])
-		"limpiar_bano":
-			wc_cleaning[task["sala_id"]] = w
-			task["fase"] = "ir_bano"
-			w.mover.go_to(layout, _bathroom_cell(task["sala_id"], w.mover.last_cell))
-		"barra", "limpiar_barra":
-			if task["tipo"] == "barra":
-				task["grupo"].waiter = w
-			else:
-				bar_cleaner = w
-			task["fase"] = "ir_barra"
-			var posts := layout.bar_posts()
-			# El gestor (cuando cubre la barra) no tiene puesto propio: va al primero de la barra.
-			var home: Vector2i = w.home if w is StaffMember else layout.manager_home
-			w.mover.go_to(layout, home if posts.has(home) or posts.is_empty() else posts[0])
+	staff_ai.start_task(w, task)
 
 
 func _progress_waiter_task(w, dt: float) -> void:
-	var g: CustomerGroup = w.task.get("grupo")
-	if g != null and (g.state == CustomerGroup.State.SALIENDO or g.state == CustomerGroup.State.FUERA):
-		_end_waiter_task(w)
-		return
-	if w.task["tipo"] == "fregar" and not stains.has(w.task["celda"]):
-		_end_waiter_task(w)
-		return
-	if w.task["tipo"] == "barra" and (not g.at_bar or layout.bar_posts().is_empty()):
-		_end_waiter_task(w)
-		return
-	if w.task["tipo"] == "limpiar_barra" and layout.bar_posts().is_empty():
-		_end_waiter_task(w)
-		return
-	if w.task["tipo"] == "cocinar" and kitchen_queue.is_empty() and manager.ready_count() == 0:
-		_end_waiter_task(w)
-		return
-	match w.task["fase"]:
-		"ir_cocina":
-			if w.mover.arrived():
-				_manager_collect_ready()
-				if not _manager_next_prep(w):
-					_end_waiter_task(w)
-		"ir_pase":
-			if w.mover.arrived():
-				w.task["fase"] = "recoger"
-				w.task["tiempo"] = WAITER_ACTION_TIME["recoger"] / w.speed_factor()
-		"recoger":
-			w.task["tiempo"] -= dt
-			if w.task["tiempo"] <= 0.0:
-				w.task["fase"] = "ir_mesa"
-				w.mover.go_to(layout, g.table.service_cell)
-		"ir_barra":
-			if w.mover.arrived():
-				w.task["fase"] = "atender"
-				w.task["tiempo"] = (BAR_SERVE_TIME if w.task["tipo"] == "barra" else BAR_CLEAN_TIME) / w.speed_factor()
-		"ir_bano":
-			if w.mover.arrived():
-				w.task["fase"] = "atender"
-				w.task["tiempo"] = WC_CLEAN_TIME / w.speed_factor()
-		"ir_recepcion":
-			if w.mover.arrived():
-				w.task["fase"] = "atender"
-				w.task["tiempo"] = WAITER_ACTION_TIME["acomodar"] / w.speed_factor()
-		"ir_mesa":
-			if w.mover.arrived():
-				var action: String = w.task["tipo"]
-				if action == "recoger_mesa":
-					action = "limpiar_mesa"
-				w.task["fase"] = "atender"
-				w.task["tiempo"] = WAITER_ACTION_TIME[action] / w.speed_factor()
-		"atender":
-			w.task["tiempo"] -= dt
-			if w.task["tiempo"] <= 0.0:
-				_finish_task(w)
-		"llevar":
-			if w.mover.arrived():
-				_end_waiter_task(w)
+	staff_ai.progress(w, dt)
 
 
 func _finish_task(w) -> void:
-	var g: CustomerGroup = w.task.get("grupo")
-	match w.task["tipo"]:
-		"pedido":
-			g.service_scores.append(w.effective_trato())
-			_take_order(g)
-		"servir":
-			if _drops_plate(w):
-				# Se repite el plato: vuelve a la cocina y el suelo queda manchado.
-				var who: String = w.nombre if w is StaffMember else "ti"
-				announcement.emit("¡A %s se le ha caído un plato!" % who if who != "ti" else "¡Se te ha caído un plato!", w.mover.last_cell)
-				g.food_quality_sum -= g.food_quality_sum / maxf(1.0, float(g.dishes_ready))
-				g.dishes_ready -= 1
-				kitchen_queue.append({ "grupo": g, "receta": g.dishes[0] })
-				g.mood_bonus -= 0.08
-				_add_stain_near(w.mover.last_cell)
-			else:
-				g.service_scores.append(w.effective_trato())
-				_serve(g)
-		"cobrar":
-			g.service_scores.append(w.effective_trato())
-			_charge(g)
-		"acomodar":
-			g.service_scores.append(w.effective_trato())
-			_seat(g)
-		"recoger_mesa":
-			w.task["mesa"].dirty = false
-		"fregar":
-			stains.erase(w.task["celda"])
-		"cocinar":
-			_manager_put_on_fire()
-			if _manager_next_prep(w):
-				return
-		"barra":
-			g.service_scores.append(w.effective_trato())
-			_serve_bar(g)
-		"limpiar_barra":
-			bar_dirty = 0
-		"limpiar_bano":
-			wc_dirt[w.task["sala_id"]] = 0
-			rooms_changed.emit()
-	_end_waiter_task(w)
+	staff_ai.finish(w)
 
 
 func _end_waiter_task(w) -> void:
-	var g: CustomerGroup = w.task.get("grupo")
-	if g != null and g.waiter == w:
-		g.waiter = null
-		# Si iba a acompañarles y no llegó a hacerlo, la mesa vuelve a quedar libre.
-		if w.task["tipo"] == "acomodar" and g.state in [CustomerGroup.State.LLEGANDO, CustomerGroup.State.EN_COLA] and g.table != null:
-			g.table.group = null
-			g.table = null
-	if bar_cleaner == w:
-		bar_cleaner = null
-	for room_id in wc_cleaning.keys():
-		if wc_cleaning[room_id] == w:
-			wc_cleaning.erase(room_id)
-	var table = w.task.get("mesa")
-	if table != null and table.cleaner == w:
-		table.cleaner = null
-	var cell = w.task.get("celda")
-	if cell != null and stains.has(cell) and stains[cell] == w:
-		stains[cell] = null
-	w.task = {}
+	staff_ai.end_task(w)
 
 
 ## Envoltorio: ver Customers.take_order.
@@ -2179,15 +1974,9 @@ func _choose_dish(who: Neighbor = null) -> String:
 	return customers.choose_dish(who)
 
 
-## ¿Se le cae el plato a quien sirve? Más probable con prisa o desanimado.
+## ¿Se le cae el plato a quien sirve? (StaffAI.drops_plate)
 func _drops_plate(w) -> bool:
-	var chance := 0.03
-	if w is StaffMember:
-		if w.now < w.rushed_until:
-			chance += 0.05
-		if w.moral < 40.0:
-			chance += 0.03
-	return rng.randf() < chance
+	return staff_ai.drops_plate(w)
 
 
 ## Envoltorio: ver Customers.serve.
@@ -2227,155 +2016,69 @@ func _remember_visit(g: CustomerGroup, note: String) -> void:
 
 # --- Ánimo del personal ------------------------------------------------------------
 
-## El trabajo continuo cansa y desanima poco a poco; los ratos tranquilos lo recuperan.
+## Necesidades, momentos, moral, relaciones y descansos del personal (StaffLife).
 func _update_staff_mood(dt: float) -> void:
-	for s in staff:
-		s.now = minutes
-		s.mover.speed = Mover.BASE_SPEED * s.speed_factor()
-		if s.is_busy():
-			s.moral = maxf(0.0, s.moral - dt * 0.015)
-		else:
-			s.moral = minf(100.0, s.moral + dt * 0.02)
+	staff_life.update(dt)
 
 
 # --- Cocina -----------------------------------------------------------------
+# La lógica está en Kitchen (kitchen.gd); aquí quedan los nombres de siempre.
 
 func _update_cooks(dt: float) -> void:
-	for c in cooks():
-		_walk(c.mover, "s%d" % c.id, dt)
-		if c.mover.arrived() and c.mover.last_cell != c.home and cell_free_for(c.home, "s%d" % c.id):
-			c.mover.go_to(layout, c.home)
-		while c.tickets.size() < c.cooking_capacity() + layout.kitchen_capacity and not kitchen_queue.is_empty():
-			var ticket: Dictionary = kitchen_queue.pop_front()
-			ticket["tiempo"] = _cooking_time(recipes[ticket["receta"]], c.velocidad)
-			c.tickets.append(ticket)
-		for ticket in c.tickets:
-			ticket["tiempo"] -= dt
-		for ticket in c.tickets.filter(func(t: Dictionary): return t["tiempo"] <= 0.0):
-			_finish_dish(c, ticket)
-		c.tickets = c.tickets.filter(func(t: Dictionary): return t["tiempo"] > 0.0)
+	kitchen.update_cooks(dt)
 
 
 ## Minutos que tarda en hacerse un plato: según lo rápido que sea quien cocina y el equipo.
 func _cooking_time(recipe: Dictionary, velocidad: float) -> float:
-	return float(recipe["tiempo_prep_min"]) * lerpf(1.4, 0.7, velocidad / 100.0) * (1.0 - minf(layout.kitchen_speed, MAX_KITCHEN_SPEED))
+	return kitchen.cooking_time(recipe, velocidad)
 
 
 ## ¿Hay en la cocina el equipo que pide este plato?
 func can_cook(recipe_id: String) -> bool:
-	return layout.has_equipment(recipes[recipe_id].get("equipo", []))
+	return kitchen.can_cook(recipe_id)
 
 
 ## Platos de la carta que no se pueden hacer por falta de equipo: [{receta, falta}].
 func dishes_without_equipment() -> Array[Dictionary]:
-	var list: Array[Dictionary] = []
-	for recipe_id in menu:
-		var missing := layout.missing_equipment(recipes[recipe_id].get("equipo", []))
-		if not missing.is_empty():
-			list.append({ "receta": recipe_id, "falta": missing })
-	return list
+	return kitchen.dishes_without_equipment()
 
 
 ## Cuántos platos más puede tener el gestor al fuego a la vez (según habilidad y equipo).
 func manager_free_slots() -> int:
-	return manager.cooking_capacity() + layout.kitchen_capacity - manager.tickets.size()
+	return kitchen.manager_free_slots()
 
 
-## Minutos que le lleva preparar un plato (con el mismo plato seguido, menos).
 func _prep_time(recipe_id: String, batch: bool) -> float:
-	var recipe: Dictionary = recipes[recipe_id]
-	var t := maxf(0.5, float(recipe["tiempo_prep_min"]) * PREP_SHARE * lerpf(1.4, 0.7, manager.velocidad / 100.0))
-	return t * (BATCH_PREP_FACTOR if batch else 1.0) / manager.speed_factor()
+	return kitchen.prep_time(recipe_id, batch)
 
 
-## Si hay algo que preparar y sitio al fuego, empieza a preparar el siguiente plato.
 func _manager_next_prep(w) -> bool:
-	if kitchen_queue.is_empty() or manager_free_slots() <= 0:
-		return false
-	var recipe_id: String = kitchen_queue[0]["receta"]
-	w.task["fase"] = "atender"
-	w.task["tiempo"] = _prep_time(recipe_id, recipe_id == manager.last_prepared)
-	w.task["texto"] = "Preparando " + String(recipes[recipe_id]["nombre"]).to_lower()
-	return true
+	return kitchen.manager_next_prep(w)
 
 
-## Termina de preparar el plato que tenía entre manos y lo pone en el fuego.
 func _manager_put_on_fire() -> void:
-	if kitchen_queue.is_empty() or manager_free_slots() <= 0:
-		return
-	var ticket: Dictionary = kitchen_queue.pop_front()
-	var recipe: Dictionary = recipes[ticket["receta"]]
-	ticket["tiempo"] = _cooking_time(recipe, manager.velocidad) * (1.0 - PREP_SHARE)
-	ticket["listo"] = false
-	ticket["espera"] = 0.0
-	manager.last_prepared = ticket["receta"]
-	manager.tickets.append(ticket)
+	kitchen.manager_put_on_fire()
 
 
-## Los platos se hacen solos; al terminar esperan a que el gestor los recoja (si pasa cerca
-## los recoge él), y si se dejan mucho se pasan y acaban quemándose.
 func _update_manager_dishes(dt: float) -> void:
-	if manager.tickets.is_empty():
-		return
-	for ticket in manager.tickets:
-		if ticket["listo"]:
-			ticket["espera"] += dt
-			if ticket["espera"] >= COOK_GRACE and not ticket.get("avisado", false):
-				ticket["avisado"] = true
-				announcement.emit("¡Se te pasa un plato en la cocina!", manager_cook_cell())
-		else:
-			ticket["tiempo"] -= dt
-			if ticket["tiempo"] <= 0.0:
-				ticket["listo"] = true
-				ticket["espera"] = 0.0
-	for ticket in manager.tickets.filter(func(t: Dictionary): return t["listo"] and t["espera"] >= BURN_AFTER):
-		_burn_dish(ticket)
-	if Vector2(manager.mover.last_cell).distance_to(Vector2(manager_cook_cell())) <= COLLECT_DISTANCE:
-		_manager_collect_ready()
+	kitchen.update_manager_dishes(dt)
 
 
-## El gestor saca del fuego los platos terminados: los que se han pasado salen peor.
 func _manager_collect_ready() -> void:
-	for ticket in manager.tickets.filter(func(t: Dictionary): return t["listo"]):
-		var late := maxf(0.0, float(ticket["espera"]) - COOK_GRACE)
-		_finish_dish(manager, ticket, late * OVERDONE_PENALTY)
-		manager.tickets.erase(ticket)
+	kitchen.manager_collect_ready()
 
 
-## Un plato olvidado en el fuego se quema: se tira (y se pierde la comida) y hay que repetirlo.
 func _burn_dish(ticket: Dictionary) -> void:
-	manager.tickets.erase(ticket)
-	day_stats["platos_tirados"] += 1
-	var g: CustomerGroup = ticket["grupo"]
-	announcement.emit("¡Se te ha quemado un plato!", manager_cook_cell())
-	if g.state != CustomerGroup.State.ESPERANDO_COMIDA:
-		return
-	var recipe: Dictionary = recipes[ticket["receta"]]
-	if inventory.can_make(recipe):
-		inventory.consume(recipe)
-		kitchen_queue.push_front({ "grupo": g, "receta": ticket["receta"] })
-	else:
-		g.mood_bonus -= 0.1  # Sin ingredientes para repetirlo: el plato no llega.
+	kitchen.burn_dish(ticket)
 
 
 ## Fogón donde cocina el gestor: uno que no sea el puesto de un cocinero, si hay.
 func manager_cook_cell() -> Vector2i:
-	for c in layout.cook_stations:
-		if not cooks().any(func(s: StaffMember): return s.home == c):
-			return c
-	return layout.cook_stations[0] if not layout.cook_stations.is_empty() else layout.manager_home
+	return kitchen.manager_cook_cell()
 
 
 func _finish_dish(cook, ticket: Dictionary, penalty := 0.0) -> void:
-	var g: CustomerGroup = ticket["grupo"]
-	var recipe_id: String = ticket["receta"]
-	if g.state != CustomerGroup.State.ESPERANDO_COMIDA:
-		day_stats["platos_tirados"] += 1
-		return
-	var difficulty := float(recipes[recipe_id]["dificultad"])
-	g.food_quality_sum += clampf(cook.effective_skill() + 15.0 - difficulty * 5.0 + rng.randf_range(-8.0, 8.0) - penalty, 0.0, 100.0)
-	g.dishes_ready += 1
-	day_stats["platos"][recipe_id] = day_stats["platos"].get(recipe_id, 0) + 1
+	kitchen.finish_dish(cook, ticket, penalty)
 
 
 # --- Día --------------------------------------------------------------------

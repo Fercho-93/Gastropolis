@@ -5,7 +5,8 @@ extends RefCounted
 ## Lógica pura: devuelve un diccionario que la interfaz solo tiene que dibujar.
 ##   { perfil, resumen, necesidades: [[nombre, 0-1, detalle]], rasgos: [[nombre, descripción]],
 ##     gustos: [nombres], opinion: texto, recuerdos: [frases],
-##     momentos: ["+12 Plato buenísimo"] y accion: lo que hace ahora (solo clientes) }
+##     momentos: ["+12 Plato buenísimo"] (lo que le ha pasado y cuánto le pesa en el ánimo o
+##     la moral) y accion: lo que hace ahora }
 
 
 static func build(target: Dictionary, sim: RestaurantSim) -> Dictionary:
@@ -13,7 +14,7 @@ static func build(target: Dictionary, sim: RestaurantSim) -> Dictionary:
 	if e is Manager:
 		return _manager(e)
 	if e is StaffMember:
-		return _staff(e)
+		return _staff(e, sim)
 	if e is CustomerGroup:
 		return _customer(e, target.get("member", 0), sim)
 	return {}
@@ -31,19 +32,65 @@ static func _manager(m: Manager) -> Dictionary:
 	}
 
 
-static func _staff(s: StaffMember) -> Dictionary:
+static func _staff(s: StaffMember, sim: RestaurantSim) -> Dictionary:
 	var role := "Personal de %s" % s.rol_name().to_lower()
+	var needs := [["Ánimo", s.moral / 100.0, s.moral_word().capitalize()]]
+	for id in s.needs.values:
+		var v := s.needs.value(id)
+		needs.append([s.needs.label(id), v / 100.0, _staff_need_detail(id, v)])
+	# Los rasgos ocultos no se ven al contratar (solo una pista), pero trabajando se le notan.
+	var traits := []
+	for t in s.traits:
+		traits.append([t.get("nombre", t.get("id", "")), t.get("descripcion", "")])
+	var stats := "Rapidez %d · Trato %d" % [roundi(s.velocidad), roundi(s.effective_trato())]
+	if s.puesto == StaffMember.ROLE_COOK:
+		stats = "Rapidez %d · Cocina %d" % [roundi(s.velocidad), roundi(s.effective_skill())]
+	var moments: Array[String] = []
+	if sim != null:
+		moments = s.moments.describe(sim.minutes, 4)
 	return {
 		"perfil": role,
-		"resumen": "%s · %s · Sueldo %d €/día" % [role, s.describe_task(), int(s.salario_dia)],
-		"necesidades": [
-			["Ánimo", s.moral / 100.0, s.moral_word().capitalize()],
-			["Rapidez", s.velocidad / 100.0, ""],
-			["Trato", s.trato / 100.0, ""],
-			["Habilidad", s.habilidad / 100.0, ""],
-		],
-		"rasgos": [], "gustos": [], "opinion": "", "recuerdos": [],
+		"resumen": "%s · %s · %s · Sueldo %d €/día" % [role, s.describe_task(), stats, int(s.salario_dia)],
+		"necesidades": needs,
+		"rasgos": traits, "gustos": [],
+		"opinion": _staff_relations_text(s, sim),
+		"recuerdos": [],
+		"momentos": moments,
 	}
+
+
+static func _staff_need_detail(id: String, v: float) -> String:
+	if v >= 60.0:
+		return "Bien"
+	if v >= 30.0:
+		return "Empieza a notarlo"
+	match id:
+		"energia":
+			return "Agotado: necesita descansar"
+		"hambre":
+			return "Necesita comer"
+		"sed":
+			return "Necesita beber"
+		"vejiga":
+			return "Necesita ir al baño"
+		"social":
+			return "Necesita hablar con alguien"
+	return "Lo necesita"
+
+
+## Con quién se lleva mejor y peor del equipo (solo si se nota).
+static func _staff_relations_text(s: StaffMember, sim: RestaurantSim) -> String:
+	if sim == null or sim.staff_life == null:
+		return ""
+	var parts: Array[String] = []
+	var rel := sim.staff_life.relations
+	var best := rel.extreme(s, sim.staff)
+	if not best.is_empty() and float(best[1]) >= 10.0:
+		parts.append("%s con %s" % [StaffRelations.describe(best[1]), best[0].nombre])
+	var worst := rel.extreme(s, sim.staff, true)
+	if not worst.is_empty() and float(worst[1]) <= -10.0:
+		parts.append("%s con %s" % [StaffRelations.describe(worst[1]), worst[0].nombre])
+	return "Equipo: " + "; ".join(parts) if not parts.is_empty() else ""
 
 
 static func _customer(g: CustomerGroup, member: int, sim: RestaurantSim) -> Dictionary:

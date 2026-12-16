@@ -147,6 +147,12 @@ func _build_panel() -> void:
 	_add(row, "Forzar boca a boca", func(): _say(DebugActions.word_of_mouth_now(Game.sim)), "")
 	_add(row, "Ver vínculos", func(): _say(DebugActions.ties_summary(Game.sim)), "")
 
+	row = _section(body, "Personal")
+	_add(row, "Agotar al personal", func(): _say(DebugActions.tire_staff(Game.sim)), "")
+	_add(row, "Provocar una discusión", func(): _say(DebugActions.staff_feud(Game.sim)), "")
+	_add(row, "Ver decisiones", func(): _say(DebugActions.staff_decisions(Game.sim)), "")
+	_add(row, "Decisiones en bocadillos", func(): _say(DebugActions.toggle_staff_debug()), "")
+
 	row = _section(body, "Partidas guardadas")
 	_add(row, "Autoguardar ahora", func(): Game.save_game(), "Autoguardado hecho")
 	_add(row, "Guardado manual", func(): Game.save_manual(), "Guardado manual hecho")
@@ -164,6 +170,8 @@ func _build_panel() -> void:
 	_add(row, "Domingo de familias", func(): _scenario("familias"), "", false)
 	_add(row, "Sobremesa de domingo", func(): _scenario("sobremesa"), "", false)
 	_add(row, "Cola que asusta", func(): _scenario("cola"), "", false)
+	_add(row, "Personal agotado", func(): _scenario("agotado"), "", false)
+	_add(row, "Equipo con roces", func(): _scenario("roces"), "", false)
 
 
 func _section(parent: Control, title: String) -> HFlowContainer:
