@@ -4,69 +4,79 @@
 		"presupuesto": [7, 13], "paciencia": 1.0, "sensibilidad_precio": 1.7, "exigencia": 0.7,
 		"valor_ambiente": 0.8, "propina": 0.4, "estancia": 1.1,
 		"rasgos": { "ruidoso": 0.35, "sociable": 0.4, "tacano": 0.35, "impaciente": 0.15 },
-		"gustos": ["macarrones_queso", "tortilla_patatas", "pollo_asado"]
+		"gustos": ["macarrones_queso", "tortilla_patatas", "pollo_asado"],
+		"rutina": { "horas": {"12": 0.4, "13": 0.9, "14": 1.0, "15": 0.8, "16": 0.5, "17": 0.5, "18": 0.5, "19": 0.6, "20": 0.9, "21": 1.2, "22": 1.3, "23": 1.3}, "comida": [1.0, 1.0, 1.0, 1.0, 0.8, 0.5, 0.5], "cena": [0.7, 0.8, 1.0, 1.4, 1.2, 0.9, 0.6], "meses": [0.8, 1.0, 1.0, 1.0, 1.0, 0.7, 0.3, 0.2, 1.0, 1.1, 1.1, 0.8] }
 	},
 	{
 		"id": "docente", "nombre": "Docente",
 		"presupuesto": [11, 18], "paciencia": 1.1, "sensibilidad_precio": 1.1, "exigencia": 1.0,
 		"valor_ambiente": 1.0, "propina": 0.9, "estancia": 1.0,
 		"rasgos": { "educado": 0.4, "tranquilo": 0.3, "quisquilloso": 0.15 },
-		"gustos": ["ensalada_mixta", "paella_marisco", "tortilla_patatas"]
+		"gustos": ["ensalada_mixta", "paella_marisco", "tortilla_patatas"],
+		"rutina": { "horas": {"12": 0.5, "13": 1.0, "14": 1.1, "15": 0.7, "16": 0.3, "17": 0.3, "18": 0.3, "19": 0.4, "20": 0.8, "21": 0.9, "22": 0.5, "23": 0.2}, "comida": [1.1, 1.1, 1.1, 1.1, 1.0, 0.7, 0.7], "cena": [0.6, 0.7, 0.8, 0.9, 1.1, 1.2, 0.6], "meses": [0.9, 1.0, 1.0, 1.0, 1.0, 0.9, 0.6, 0.5, 1.0, 1.0, 1.0, 0.9] }
 	},
 	{
 		"id": "joven_trabajador", "nombre": "Joven trabajador",
 		"presupuesto": [10, 17], "paciencia": 0.95, "sensibilidad_precio": 1.2, "exigencia": 0.95,
 		"valor_ambiente": 1.1, "propina": 0.9, "estancia": 1.0,
 		"rasgos": { "sociable": 0.4, "impaciente": 0.25, "goloso": 0.25 },
-		"gustos": ["pollo_asado", "macarrones_queso", "entrecot"]
+		"gustos": ["pollo_asado", "macarrones_queso", "entrecot"],
+		"rutina": { "horas": {"12": 0.4, "13": 0.9, "14": 1.0, "15": 0.7, "16": 0.4, "17": 0.4, "18": 0.5, "19": 0.7, "20": 1.0, "21": 1.2, "22": 1.0, "23": 0.7}, "comida": [1.0, 1.0, 1.0, 1.0, 1.0, 1.1, 1.0], "cena": [0.7, 0.8, 0.9, 1.1, 1.4, 1.4, 0.7], "prisa": {"dias": "laborables", "desde": 13, "hasta": 16, "factor": 0.9} }
 	},
 	{
 		"id": "oficinista", "nombre": "Oficinista",
 		"presupuesto": [10, 16], "paciencia": 0.75, "sensibilidad_precio": 1.15, "exigencia": 0.9,
 		"valor_ambiente": 0.8, "propina": 0.8, "estancia": 0.75,
 		"rasgos": { "impaciente": 0.45, "educado": 0.25, "tacano": 0.15 },
-		"gustos": ["ensalada_mixta", "pollo_asado", "tortilla_patatas"]
+		"gustos": ["ensalada_mixta", "pollo_asado", "tortilla_patatas"],
+		"rutina": { "horas": {"12": 0.6, "13": 1.4, "14": 1.4, "15": 0.8, "16": 0.2, "17": 0.2, "18": 0.3, "19": 0.4, "20": 0.6, "21": 0.6, "22": 0.3, "23": 0.1}, "comida": [1.2, 1.2, 1.2, 1.2, 1.0, 0.15, 0.1], "cena": [0.6, 0.6, 0.7, 0.8, 0.9, 0.5, 0.4], "prisa": {"dias": "laborables", "desde": 13, "hasta": 16, "factor": 0.8} }
 	},
 	{
 		"id": "ejecutivo", "nombre": "Ejecutivo",
 		"presupuesto": [20, 40], "paciencia": 0.8, "sensibilidad_precio": 0.6, "exigencia": 1.3,
 		"valor_ambiente": 1.2, "propina": 1.3, "estancia": 0.9,
 		"rasgos": { "impaciente": 0.35, "quisquilloso": 0.3, "generoso": 0.25 },
-		"gustos": ["entrecot", "paella_marisco"]
+		"gustos": ["entrecot", "paella_marisco"],
+		"rutina": { "horas": {"12": 0.4, "13": 1.0, "14": 1.4, "15": 1.0, "16": 0.3, "17": 0.2, "18": 0.3, "19": 0.4, "20": 0.9, "21": 1.1, "22": 0.8, "23": 0.3}, "comida": [1.2, 1.2, 1.2, 1.2, 1.1, 0.4, 0.4], "cena": [0.7, 0.8, 0.9, 1.0, 1.1, 1.0, 0.5], "prisa": {"dias": "laborables", "desde": 13, "hasta": 16, "factor": 0.85} }
 	},
 	{
 		"id": "jubilado", "nombre": "Jubilado",
 		"presupuesto": [12, 22], "paciencia": 1.35, "sensibilidad_precio": 1.2, "exigencia": 1.1,
 		"valor_ambiente": 1.1, "propina": 1.0, "estancia": 1.3,
 		"rasgos": { "tranquilo": 0.5, "educado": 0.35, "sociable": 0.3, "quisquilloso": 0.2 },
-		"gustos": ["paella_marisco", "pollo_asado", "flan"]
+		"gustos": ["paella_marisco", "pollo_asado", "flan"],
+		"rutina": { "horas": {"12": 1.0, "13": 1.4, "14": 1.1, "15": 0.6, "16": 0.5, "17": 0.5, "18": 0.6, "19": 0.9, "20": 1.0, "21": 0.5, "22": 0.2, "23": 0.05}, "comida": [1.0, 1.0, 1.0, 1.0, 1.0, 1.1, 1.2], "cena": [0.9, 0.9, 0.9, 0.9, 1.0, 1.0, 0.8] }
 	},
 	{
 		"id": "familia", "nombre": "Familia",
 		"presupuesto": [10, 18], "paciencia": 0.9, "sensibilidad_precio": 1.3, "exigencia": 1.0,
 		"valor_ambiente": 1.0, "propina": 0.9, "estancia": 1.2,
 		"rasgos": { "ruidoso": 0.35, "goloso": 0.45, "educado": 0.2 },
-		"gustos": ["macarrones_queso", "pollo_asado", "flan"]
+		"gustos": ["macarrones_queso", "pollo_asado", "flan"],
+		"rutina": { "horas": {"12": 0.6, "13": 0.9, "14": 1.3, "15": 1.0, "16": 0.5, "17": 0.5, "18": 0.6, "19": 0.8, "20": 1.1, "21": 0.9, "22": 0.4, "23": 0.1}, "comida": [0.35, 0.35, 0.35, 0.4, 0.5, 1.6, 1.8], "cena": [0.3, 0.3, 0.3, 0.4, 0.9, 1.3, 0.6], "meses": [1.0, 1.0, 1.0, 1.1, 1.0, 1.2, 1.4, 1.4, 0.9, 1.0, 1.0, 1.3] }
 	},
 	{
 		"id": "sibarita", "nombre": "Sibarita",
 		"presupuesto": [25, 45], "paciencia": 1.1, "sensibilidad_precio": 0.5, "exigencia": 1.7,
 		"valor_ambiente": 1.4, "propina": 1.2, "estancia": 1.3,
 		"rasgos": { "quisquilloso": 0.5, "generoso": 0.3, "educado": 0.3 },
-		"gustos": ["paella_marisco", "entrecot"]
+		"gustos": ["paella_marisco", "entrecot"],
+		"rutina": { "horas": {"12": 0.3, "13": 0.8, "14": 1.1, "15": 0.9, "16": 0.3, "17": 0.2, "18": 0.3, "19": 0.5, "20": 1.0, "21": 1.3, "22": 1.1, "23": 0.5}, "comida": [0.6, 0.6, 0.7, 0.8, 1.0, 1.4, 1.4], "cena": [0.5, 0.7, 0.8, 1.0, 1.4, 1.5, 0.6] }
 	},
 	{
 		"id": "artista", "nombre": "Artista",
 		"presupuesto": [10, 20], "paciencia": 1.2, "sensibilidad_precio": 1.1, "exigencia": 1.1,
 		"valor_ambiente": 1.6, "propina": 1.0, "estancia": 1.4,
 		"rasgos": { "sociable": 0.5, "tranquilo": 0.3, "ruidoso": 0.15, "goloso": 0.2 },
-		"gustos": ["ensalada_mixta", "macarrones_queso", "paella_marisco"]
+		"gustos": ["ensalada_mixta", "macarrones_queso", "paella_marisco"],
+		"rutina": { "horas": {"12": 0.2, "13": 0.5, "14": 0.9, "15": 1.0, "16": 0.8, "17": 0.8, "18": 0.8, "19": 0.9, "20": 1.0, "21": 1.3, "22": 1.4, "23": 1.4}, "comida": [0.8, 0.8, 0.8, 0.9, 1.0, 1.2, 1.2], "cena": [0.7, 0.7, 0.8, 1.1, 1.4, 1.5, 0.8] }
 	},
 	{
 		"id": "turista", "nombre": "Turista",
 		"presupuesto": [14, 28], "paciencia": 1.0, "sensibilidad_precio": 0.9, "exigencia": 1.0,
 		"valor_ambiente": 1.3, "propina": 0.7, "estancia": 1.15,
 		"rasgos": { "sociable": 0.4, "goloso": 0.3, "impaciente": 0.15 },
-		"gustos": ["paella_marisco", "tortilla_patatas", "flan"]
+		"gustos": ["paella_marisco", "tortilla_patatas", "flan"],
+		"rutina": { "horas": {"12": 0.6, "13": 1.0, "14": 1.2, "15": 1.0, "16": 0.6, "17": 0.6, "18": 0.6, "19": 0.8, "20": 1.1, "21": 1.2, "22": 0.8, "23": 0.4}, "comida": [0.8, 0.8, 0.8, 0.9, 1.0, 1.3, 1.3], "cena": [0.8, 0.8, 0.8, 0.9, 1.1, 1.3, 1.1], "meses": [0.6, 0.6, 0.8, 1.1, 1.1, 1.3, 1.6, 1.6, 1.1, 0.9, 0.7, 0.9] }
 	}
 ]

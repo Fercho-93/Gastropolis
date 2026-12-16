@@ -104,6 +104,11 @@ func ensure(g: CustomerGroup) -> void:
 		g.has_coats = rng.randf() < float(coats[Calendar.month(sim.day()) - 1])
 	if g.birthday:
 		add_moment(g, "cumpleanos")
+	# La prisa por su rutina (oficinista a mediodía...): la decide el barrio al formar el
+	# grupo; aquí se aplica una vez a la paciencia.
+	var head := g.person(0)
+	if head != null and head.hurry > 0.0:
+		g.patience_factor *= head.hurry
 
 
 func _need_applies(only_for: Array, g: CustomerGroup, mind: CustomerMind) -> bool:
@@ -533,13 +538,30 @@ func cheapest_main_ratio(g: CustomerGroup) -> float:
 func hurried(g: CustomerGroup) -> bool:
 	if g.has_trait("impaciente"):
 		return true
+	var head := g.person(0)
+	if head != null and head.hurry < 1.0:
+		return true
 	var lunch := sim.hour() >= 13 and sim.hour() < 16 and not Calendar.is_weekend(sim.day())
 	return lunch and g.people.any(func(p): return p != null and p.profile.get("id", "") == "oficinista")
 
 
-## Primera ronda al sentarse: casi siempre las bebidas; con prisa (o a veces) lo piden todo junto.
+## ¿Se nota que el local va a tope? Grupos esperando a que les atiendan (pedir, pagar o mesa).
+## Cuando es así, la gente pide todo de una vez y se anima menos a alargar la visita, como
+## en un restaurante real lleno (y así un camarero solo no se ahoga con rondas pequeñas).
+func swamped() -> bool:
+	var waiting := 0
+	for other in sim.groups:
+		if other.waiter == null and (other.state == CustomerGroup.State.ESPERANDO_PEDIR \
+				or other.state == CustomerGroup.State.ESPERANDO_CUENTA or other.state == CustomerGroup.State.EN_COLA):
+			waiting += 1
+	return waiting >= int(visit("a_tope_desde", 3))
+
+
+## Primera ronda al sentarse: casi siempre las bebidas; con prisa, con el local a tope (o a
+## veces) lo piden todo junto.
 func first_round(g: CustomerGroup) -> String:
-	if not sim.customers.orders.offers("bebida") or hurried(g) or sim.rng.randf() < float(visit("pedir_todo_junto", 0.3)):
+	if not sim.customers.orders.offers("bebida") or hurried(g) or swamped() \
+			or sim.rng.randf() < float(visit("pedir_todo_junto", 0.3)):
 		return "comida"
 	return "bebidas"
 
@@ -561,6 +583,7 @@ func plan_after_meal(g: CustomerGroup) -> bool:
 	var any := false
 	var treated := g.talked.has("invitar")
 	var dessert_price := orders.average_price("postre")
+	var busy := float(visit("a_tope_postre", 0.4)) if swamped() and not treated else 1.0
 	for mind in g.minds:
 		var left := budget_of(g, mind)
 		if orders.offers("postre"):
@@ -575,7 +598,7 @@ func plan_after_meal(g: CustomerGroup) -> bool:
 				p = maxf(p, float(visit("postre_nino", 0.35)))
 			elif left < dessert_price:
 				p *= 0.3
-			if treated or mind.wants.get("postre", false) or sim.rng.randf() < p:
+			if treated or mind.wants.get("postre", false) or sim.rng.randf() < p * busy:
 				mind.wants["postre"] = true
 		if orders.offers("cafe") and not mind.is_child:
 			var c := float(visit("cafe_prob", 0.15))
@@ -585,7 +608,7 @@ func plan_after_meal(g: CustomerGroup) -> bool:
 				c += float(visit("cafe_comida", 0.15))
 			if left < orders.average_price("cafe"):
 				c *= 0.5
-			if sim.rng.randf() < c:
+			if sim.rng.randf() < c * busy:
 				mind.wants["cafe"] = true
 		any = any or not mind.wants.is_empty()
 	return any

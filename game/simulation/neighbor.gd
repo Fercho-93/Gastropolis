@@ -24,6 +24,17 @@ var last_visit_day := -100
 var memories: Array[String] = []
 ## Gente de fuera del barrio (viene de paso: no se guarda en la población ni vuelve).
 var de_paso := false
+## Vínculos (ids de SocialTies) a los que pertenece: pareja, familia, amigos, compañeros.
+## Se rehacen al crear o cargar el barrio; no se guardan aquí.
+var ties: Array[int] = []
+## Lo que le han contado de oídas sus allegados, del más reciente al más antiguo.
+var hearsay: Array[String] = []
+## Día en que salió por última vez hacia el restaurante (se apunta al llegar, antes de que
+## se acuerde de la visita al irse), para que no esté en dos grupos a la vez.
+var outing_day := -100
+## Multiplicador de paciencia por su rutina en la salida actual (oficinista a mediodía entre
+## semana: <1, va con prisa). 1 = sin prisa. Lo escribe la población al formar el grupo.
+var hurry := 1.0
 
 
 ## Multiplicador combinado de perfil y rasgos para un efecto (paciencia, propina...).
@@ -51,6 +62,23 @@ func trait_names() -> Array[String]:
 ## Se considera habitual a quien ha venido varias veces y le gusta el sitio.
 func is_regular() -> bool:
 	return visits >= 3 and opinion >= 0.6
+
+
+## Nombre de pila (para frases como «Su pareja, Lucía, dice...»).
+func first_name() -> String:
+	return nombre.get_slice(" ", 0)
+
+
+## ¿Ha salido hacia el restaurante o ha venido hace menos de `days` días?
+func went_recently(day: int, days: int) -> bool:
+	return day - maxi(last_visit_day, outing_day) < days
+
+
+## Guarda algo que le han contado (los más antiguos se olvidan).
+func hear(note: String, keep: int = 3) -> void:
+	hearsay.push_front(note)
+	if hearsay.size() > keep:
+		hearsay.resize(keep)
 
 
 func remember(day: int, satisfaction: float, note: String) -> void:

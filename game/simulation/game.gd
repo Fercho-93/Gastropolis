@@ -49,8 +49,10 @@ func choose_barrio(barrio_id: String) -> void:
 
 ## Empieza una partida nueva en el barrio elegido (y con el local comprado, si lo hay)
 ## y abre el restaurante.
-func start(barrio_id: String, local_id: String = "") -> void:
-	clock = SimClock.new(1, 11, 30)
+## start_day: día del calendario en que empieza (1 = lunes 1 de septiembre; el menú de
+## pruebas empieza otros días para ver las rutinas del barrio).
+func start(barrio_id: String, local_id: String = "", start_day: int = 1) -> void:
+	clock = SimClock.new(start_day, 11, 30)
 	_sim = RestaurantSim.new(GameData.sim_data(barrio_id, local_id), clock.total_minutes)
 	game_id = SaveLibrary.new_game_id()
 	game_name = SaveGame.game_name(_sim)
@@ -228,11 +230,20 @@ func fast_forward_to(hour: float) -> void:
 ## Menú de pruebas: empieza una partida preparada para probar algo concreto.
 ## "montado": restaurante ya montado, con personal y carta (el de siempre, sin comprar local);
 ## "vacio": local recién comprado, para construir; "comida" y "cena": el montado, ya en hora
-## punta; "quiebra": el montado, casi sin dinero.
+## punta; "quiebra": el montado, casi sin dinero; "oficinistas": distrito de oficinas un
+## martes a la hora de comer; "familias": barrio acomodado un domingo a mediodía.
 func start_scenario(scenario: String) -> void:
 	var barrio_id: String = _sim.barrio.get("id", DEFAULT_BARRIO) if _sim != null else DEFAULT_BARRIO
 	if scenario == "vacio":
 		start(barrio_id, GameData.locales.keys()[0])
+		return
+	if scenario == "oficinistas":
+		start("oficinas", "", 2)
+		fast_forward_to(13.5)
+		return
+	if scenario == "familias":
+		start("acomodado", "", 7)
+		fast_forward_to(14.0)
 		return
 	start(barrio_id)
 	match scenario:

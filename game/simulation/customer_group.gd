@@ -175,6 +175,10 @@ var trip_cell := Vector2i(-999, -999)
 var trip_timer := 0.0
 ## El niño ha pedido levantarse a jugar (lo decide su IA).
 var child_wants_play := false
+## Barrio vivo: vínculo (SocialTies) con el que vienen juntos (pareja, familia...) o -1, y
+## nombre del niño de la familia (el mismo en cada visita) o "".
+var tie_id := -1
+var child_name := ""
 
 
 func set_state(new_state: State) -> void:
