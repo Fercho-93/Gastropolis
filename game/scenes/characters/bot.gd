@@ -258,8 +258,67 @@ func _animate() -> void:
 
 
 ## Gestos de los clientes (beber, mirar el móvil, charlar...). Devuelve si conocía la actividad.
-func _animate_customer_activity(_kind: String, _t: float) -> bool:
-	return false
+## Se pinta encima de la pose (sentado o de pie): solo mueve manos, torso y cabeza.
+func _animate_customer_activity(kind: String, t: float) -> bool:
+	_torso.rotation.x = 0.0
+	match kind:
+		"reposo":
+			_rig.rotation.y = 0.0
+			return true
+		"beber":
+			# Se lleva el vaso a la boca de vez en cuando.
+			var sip := clampf(sin(t * 1.3) * 3.0 - 2.0, 0.0, 1.0)
+			_hand_r.rotation = Vector3(lerpf(0.6, 2.3, sip), 0, 0.25 * sip)
+		"movil":
+			# Las dos manos delante, mirando hacia abajo; de vez en cuando teclea.
+			_hand_l.rotation = Vector3(1.25, 0, -0.25)
+			_hand_r.rotation = Vector3(1.25 + sin(t * 14.0) * 0.06, 0, 0.25)
+			_torso.rotation.x = 0.12
+		"foto":
+			_hand_l.rotation = Vector3(1.8, 0, -0.35)
+			_hand_r.rotation = Vector3(1.8, 0, 0.35)
+			_torso.rotation.x = 0.18
+		"reloj":
+			_hand_l.rotation = Vector3(1.4, 0, -0.6)
+			_torso.rotation.x = 0.08
+		"charlar":
+			# Gesticula al hablar, una mano y luego la otra.
+			_hand_l.rotation = Vector3(0.7 + maxf(0.0, sin(t * 3.1)) * 0.6, 0, -0.2)
+			_hand_r.rotation = Vector3(0.7 + maxf(0.0, sin(t * 3.1 + 2.0)) * 0.6, 0, 0.2)
+			_torso.rotation.z = sin(t * 1.7) * 0.05
+		"carta":
+			_hand_l.rotation = Vector3(1.5, 0, -0.15)
+			_hand_r.rotation = Vector3(1.5, 0, 0.15)
+			_torso.rotation.x = 0.1
+		"mirar":
+			# Mira alrededor (la decoración, la gente).
+			_torso.rotation.z = 0.0
+			_rig.rotation.y = sin(t * 0.8) * 0.5
+			return true
+		"asomarse":
+			_torso.rotation.x = -0.12
+			_rig.rotation.y = sin(t * 1.2) * 0.3
+			return true
+		"mano":
+			_hand_r.rotation = Vector3(0, 0, 2.6 + sin(t * 8.0) * 0.2)
+		"brindar":
+			var up := absf(sin(t * 2.5))
+			_hand_r.rotation = Vector3(1.6 + up * 0.8, 0, 0.3)
+		"aplaudir":
+			var clap := absf(sin(t * 12.0))
+			_hand_l.rotation = Vector3(1.4, 0, -0.5 * clap)
+			_hand_r.rotation = Vector3(1.4, 0, 0.5 * clap)
+		"llorar":
+			_hand_l.rotation = Vector3(2.2, 0, -0.4)
+			_hand_r.rotation = Vector3(2.2, 0, 0.4)
+			_torso.rotation.z = sin(t * 10.0) * 0.06
+		"quejarse":
+			_hand_r.rotation = Vector3(1.0 + absf(sin(t * 7.0)) * 1.2, 0, 0.4)
+			_torso.rotation.x = -0.08
+		_:
+			return false
+	_rig.rotation.y = 0.0
+	return true
 
 
 ## Gestos del personal (bostezar, estirarse, doblar servilletas...). Devuelve si la conocía.
@@ -576,6 +635,9 @@ static func resources() -> Dictionary:
 	var thought_icons := {}
 	for icon in ["reloj", "cubiertos", "corazon", "tarta", "lapiz"]:
 		thought_icons[icon] = _icon_texture(icon)
+	# Los de lo que hacen o necesitan los clientes (ver _customer_icon_pixel).
+	for icon in ["movil", "copa", "camara", "WC", "Zz"]:
+		thought_icons[icon] = _icon_texture(icon)
 	_res = {
 		"capsule": capsule, "sphere": sphere, "cylinder": cylinder, "torus": torus, "cone": cone, "hemisphere": hemisphere, "garments": {},
 		"box": BoxMesh.new(), "eyes_quad": quad, "visor": visor,
@@ -653,6 +715,46 @@ static func _icon_pixel(kind: String, p: Vector2) -> Color:
 				return Color("fbc02d") if p.distance_to(Vector2(-22, 22)) > 10.0 else Color("5d4037")
 			if _near_segment(p, Vector2(16, -16), Vector2(24, -24), 7.0):
 				return Color("e57373")
+	return _customer_icon_pixel(kind, p)
+
+
+## Iconos de la IA de los clientes: móvil, copa, cámara, aseo (WC) y aburrimiento (Zz).
+static func _customer_icon_pixel(kind: String, p: Vector2) -> Color:
+	var dark := Color("37474f")
+	match kind:
+		"movil":
+			if absf(p.x) <= 16 and absf(p.y) <= 30:
+				if absf(p.x) <= 11 and p.y > -23 and p.y < 20:
+					return Color("4fc3f7")
+				return dark
+		"copa":
+			# Copa de vino: cáliz, tallo y pie.
+			if p.y < 0 and p.y > -30 and absf(p.x) < 18.0 - (p.y + 30.0) * 0.25:
+				return Color("ad1457") if p.y > -14 else Color("eceff1")
+			if _near_segment(p, Vector2(0, 0), Vector2(0, 22), 3.0) or _near_segment(p, Vector2(-14, 24), Vector2(14, 24), 3.0):
+				return dark
+		"camara":
+			if p.distance_to(Vector2(0, 4)) < 12.0:
+				return Color("90caf9") if p.distance_to(Vector2(0, 4)) < 8.0 else dark
+			if absf(p.x) <= 30 and p.y > -14 and p.y < 22:
+				return Color("607d8b")
+			if p.x > -14 and p.x < 2 and p.y > -22 and p.y <= -14:
+				return Color("607d8b")
+		"WC":
+			# Muñequito de los aseos.
+			if p.distance_to(Vector2(0, -22)) < 8.0:
+				return Color("1e88e5")
+			if absf(p.x) < 12 and p.y > -12 and p.y < 10:
+				return Color("1e88e5")
+			if _near_segment(p, Vector2(-6, 10), Vector2(-6, 30), 4.0) or _near_segment(p, Vector2(6, 10), Vector2(6, 30), 4.0):
+				return Color("1e88e5")
+		"Zz":
+			for z in [[Vector2(-10, 8), 14.0], [Vector2(14, -14), 9.0]]:
+				var c: Vector2 = z[0]
+				var r: float = z[1]
+				if _near_segment(p, c + Vector2(-r, -r), c + Vector2(r, -r), 3.0) or _near_segment(p, c + Vector2(r, -r), c + Vector2(-r, r), 3.0) \
+						or _near_segment(p, c + Vector2(-r, r), c + Vector2(r, r), 3.0):
+					return Color("7e57c2")
 	return Color(0, 0, 0, 0)
 
 

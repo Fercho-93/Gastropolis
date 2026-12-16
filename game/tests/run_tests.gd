@@ -658,10 +658,11 @@ func test_talk_effects() -> void:
 	# Invitar al postre: cuesta dinero y sube mucho el ánimo y la valoración.
 	g.set_state(CustomerGroup.State.COMIENDO)
 	var money := sim.finances.money
-	var bonus := g.mood_bonus
+	# Lo que hace el gestor ahora son momentos de la visita (40 puntos = todo el ánimo).
+	var bonus := sim.customers.ai.moments_bonus(g)
 	Conversation.choose(target, "invitar", sim)
 	check(is_equal_approx(sim.finances.money, money - Conversation.TREAT_COST), "invitar cuesta dinero")
-	check(g.mood_bonus >= bonus + Conversation.TREAT_MOOD - 0.001, "invitar sube el ánimo")
+	check(sim.customers.ai.moments_bonus(g) >= bonus + Conversation.TREAT_MOOD * CustomerGroup.MOMENT_SCALE * 0.99, "invitar sube el ánimo")
 	check(Conversation.worst_aspect(g, sim) != "", "el cliente sabe decir qué mejorar")
 	# Empleados: felicitar anima (no tanto si es seguido); meter prisa acelera y desanima.
 	var w := sim.waiters()[0]
@@ -1473,7 +1474,9 @@ func test_person_sheet() -> void:
 	g.people = [who, null]
 	var sheet := PersonSheet.build({ "entity": g, "member": 0 }, sim)
 	check(sheet["perfil"] == who.profile["nombre"], "la ficha muestra el perfil")
-	check(sheet["necesidades"].size() == 4, "cuatro necesidades: ánimo, paciencia, hambre y entorno")
+	# Con la IA de clientes, la ficha enseña sus necesidades de verdad (hambre, sed, vejiga...)
+	# entre la paciencia y el entorno.
+	check(sheet["necesidades"].size() >= 4 and sheet["necesidades"][2][0] == "Hambre", "ánimo, paciencia, hambre... y entorno")
 	for need in sheet["necesidades"]:
 		check(need[1] >= 0.0 and need[1] <= 1.0, "necesidad %s entre 0 y 1" % need[0])
 	check(sheet["rasgos"].size() == 1 and sheet["rasgos"][0][0] == "Goloso", "rasgos con descripción")
@@ -1485,11 +1488,14 @@ func test_person_sheet() -> void:
 	g.state_time = 20.0
 	var after: float = PersonSheet.build({ "entity": g, "member": 0 }, sim)["necesidades"][1][1]
 	check(after < before, "la paciencia se gasta esperando")
+	# Al comer, el hambre de la persona se va cubriendo (CustomerMind: plato con su ritmo).
 	g.set_state(CustomerGroup.State.COMIENDO)
-	g.eat_time_left = 10.0
+	var mind := g.mind_of(0)
+	mind.needs.set_value("hambre", 20.0)
+	mind.eat_left = 10.0
+	mind.eat_rate = 6.0
 	var hungry: float = PersonSheet.build({ "entity": g, "member": 0 }, sim)["necesidades"][2][1]
-	g.state_time = 9.0
-	g.eat_time_left = 1.0
+	sim.customers.ai.update_group(g, 9.0)
 	var full: float = PersonSheet.build({ "entity": g, "member": 0 }, sim)["necesidades"][2][1]
 	check(full > hungry, "comiendo se sacia")
 	check(PersonSheet.build({ "entity": g, "member": 1 }, sim)["perfil"] == "Cliente", "acompañante anónimo")

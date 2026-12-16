@@ -300,6 +300,8 @@ func _refresh_sheet() -> void:
 		for t in data["rasgos"]:
 			traits.add_child(_trait_chip(t[0], t[1]))
 	var lines: Array[String] = []
+	if not data.get("momentos", []).is_empty():
+		lines.append("Hoy: " + " · ".join(data["momentos"]))
 	if not data["gustos"].is_empty():
 		lines.append("Le gusta: " + ", ".join(data["gustos"]))
 	if data["opinion"] != "":

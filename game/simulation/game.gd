@@ -245,6 +245,17 @@ func start_scenario(scenario: String) -> void:
 		start("acomodado", "", 7)
 		fast_forward_to(14.0)
 		return
+	if scenario == "sobremesa":
+		# Domingo (día 7) después de comer: todas las mesas de charla.
+		start(barrio_id, "", 7)
+		fast_forward_to(15.5)
+		DebugActions.sunday_sobremesa(_sim)
+		return
+	if scenario == "cola":
+		start(barrio_id)
+		fast_forward_to(14.0)
+		DebugActions.scary_queue(_sim)
+		return
 	start(barrio_id)
 	match scenario:
 		"comida":

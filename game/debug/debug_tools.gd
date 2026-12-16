@@ -136,6 +136,11 @@ func _build_panel() -> void:
 	_add(row, "Cumpleaños", func(): DebugActions.spawn_group(Game.sim, 4, "cumple"), "Llega un cumpleaños")
 	_add(row, "Inspección", func(): DebugActions.inspect_now(Game.sim), "Ha pasado un inspector")
 
+	row = _section(body, "IA de los clientes")
+	_add(row, "Ver/ocultar IA de clientes", func(): _say("IA de clientes visible: acción y 3 mejores opciones" if DebugActions.toggle_customer_ai(Game.sim) else "IA de clientes oculta"), "")
+	_add(row, "Sobremesa en las mesas", func(): _say(DebugActions.sunday_sobremesa(Game.sim)), "")
+	_add(row, "Cola que asusta", func(): _say(DebugActions.scary_queue(Game.sim)), "")
+
 	row = _section(body, "Barrio vivo")
 	_add(row, "Grupo con vínculo", func(): _say(_tie_group_text()), "")
 	_add(row, "Entra uno de la calle", func(): _say(DebugActions.walk_in_now(Game.sim)), "")
@@ -157,6 +162,8 @@ func _build_panel() -> void:
 	_add(row, "Al borde de la quiebra", func(): _scenario("quiebra"), "", false)
 	_add(row, "Oficinistas un martes", func(): _scenario("oficinistas"), "", false)
 	_add(row, "Domingo de familias", func(): _scenario("familias"), "", false)
+	_add(row, "Sobremesa de domingo", func(): _scenario("sobremesa"), "", false)
+	_add(row, "Cola que asusta", func(): _scenario("cola"), "", false)
 
 
 func _section(parent: Control, title: String) -> HFlowContainer:

@@ -9,7 +9,9 @@ const CUSTOMER_NAMES := ["Carmen", "Javier", "Lucía", "Manuel", "Elena", "Pablo
 
 ## Lo que cuesta invitar a un postre o a una ronda.
 const TREAT_COST := 4.5
-## Cuánto sube el ánimo (0-1) cada cosa que hace el gestor.
+## Cuánto sube el ánimo (0-1) cada cosa que hace el gestor. Ahora son momentos de la visita
+## (data/clientes_ia.json: gestor_disculpa, gestor_invita, gestor_atento...), que valen lo
+## mismo (40 puntos de momento = todo el ánimo); estas constantes quedan como referencia.
 const APOLOGY_MOOD := 0.15
 const APOLOGY_PATIENCE := 6.0
 const TREAT_MOOD := 0.3
@@ -90,7 +92,7 @@ static func options(target: Dictionary, sim: RestaurantSim) -> Array:
 	var waiting := CustomerGroup.PATIENCE.has(g.state)
 	if waiting and g.mood() < 0.9 and not g.talked.has("disculpa"):
 		list.append({ "id": "disculpa", "texto": "Disculpen la espera" })
-	var at_table := g.state in [CustomerGroup.State.ESPERANDO_COMIDA, CustomerGroup.State.COMIENDO, CustomerGroup.State.ESPERANDO_CUENTA]
+	var at_table := g.at_table() and g.state != CustomerGroup.State.ESPERANDO_PEDIR and g.state != CustomerGroup.State.PAGANDO
 	if at_table and g.birthday and not g.talked.has("tarta"):
 		list.append({ "id": "tarta", "texto": "¡Felicidades! Tarta invitada (%.0f €)" % RestaurantSim.CAKE_COST })
 	if at_table and not g.talked.has("invitar"):
@@ -133,6 +135,9 @@ static func opening(target: Dictionary, sim: RestaurantSim) -> String:
 		return "Mmm… Nada, nada. Solo tomaba unas notas."
 	if g.birthday and g.state in [CustomerGroup.State.ESPERANDO_PEDIR, CustomerGroup.State.ESPERANDO_COMIDA, CustomerGroup.State.COMIENDO]:
 		return "¡Hoy celebramos un cumpleaños!"
+	var doing := _doing_line(g, sim, target["member"])
+	if doing != "":
+		return doing
 	match g.state:
 		CustomerGroup.State.LLEGANDO, CustomerGroup.State.EN_COLA:
 			return "Hola. ¿Queda mucho para que haya mesa?" if mood > 0.5 else "¡Llevamos un buen rato esperando mesa!"
@@ -148,6 +153,10 @@ static func opening(target: Dictionary, sim: RestaurantSim) -> String:
 			return _food_opinion(g, sim, target["member"])
 		CustomerGroup.State.ESPERANDO_CUENTA:
 			return "¿Nos puede traer la cuenta, por favor?" if mood > 0.4 else "¡Que alguien nos cobre de una vez!"
+		CustomerGroup.State.SOBREMESA:
+			return "Aquí, de charla. Se está muy a gusto." if mood > 0.6 else "Ya casi nos vamos."
+		CustomerGroup.State.PAGANDO:
+			return "Un momento, que estamos haciendo cuentas…" if g.pay_left > 1.0 else "Ya pagamos, gracias."
 		CustomerGroup.State.SALIENDO:
 			if g.left_angry:
 				return "No pienso volver. %s." % g.leave_reason
@@ -184,7 +193,7 @@ static func choose(target: Dictionary, option_id: String, sim: RestaurantSim) ->
 	var g: CustomerGroup = e
 	if option_id == "preparar_mesa":
 		var table := sim.dirty_table_for(g)
-		g.mood_bonus += CHAT_MOOD
+		sim.customers.moment(g, "gestor_atento")
 		g.patience_bonus += 4.0
 		sim.order_manager_take_over(g)
 		sim.order_manager_clean_table(table)
@@ -192,7 +201,7 @@ static func choose(target: Dictionary, option_id: String, sim: RestaurantSim) ->
 	if option_id == "sin_mesa":
 		g.talked["sin_mesa"] = true
 		g.patience_bonus += APOLOGY_PATIENCE
-		g.mood_bonus += CHAT_MOOD
+		sim.customers.moment(g, "gestor_atento")
 		return "De acuerdo, esperamos un poco."
 	if option_id in ["acomodar", "pedido", "servir", "cobrar"]:
 		sim.order_manager_take_over(g)
@@ -212,29 +221,29 @@ static func choose(target: Dictionary, option_id: String, sim: RestaurantSim) ->
 			if first_time:
 				# A un habitual le alegra mucho que el jefe le salude.
 				# A los sociables les encanta charlar.
-				g.mood_bonus += CHAT_MOOD * (3.0 if g.regular_name != "" else 1.0) * g.factor("charla")
+				sim.customers.moment(g, "gestor_saluda", -1, (3.0 if g.regular_name != "" else 1.0) * g.factor("charla"))
 				if g.regular_name != "":
 					g.talked["saludo"] = true
 					return "¡Siempre da gusto venir aquí, jefe!"
-			if g.state == CustomerGroup.State.COMIENDO or g.state == CustomerGroup.State.ESPERANDO_CUENTA:
+			if g.served_any or g.state == CustomerGroup.State.COMIENDO:
 				return _food_opinion(g, sim, target["member"])
 			var mood := g.mood()
 			if mood > 0.7:
 				return "Muy bien, el sitio es agradable. Gracias por preguntar."
 			return "Bueno… la espera se está haciendo larga." if mood > 0.4 else "Mal. Estamos pensando en irnos."
 		"disculpa":
-			g.mood_bonus += APOLOGY_MOOD
+			sim.customers.moment(g, "gestor_disculpa")
 			g.patience_bonus += APOLOGY_PATIENCE
 			return "Bueno, se agradece. Esperaremos un poco más."
 		"invitar":
 			# A un goloso, que le inviten al postre le alegra el día.
-			g.mood_bonus += TREAT_MOOD * minf(g.factor("postre"), 1.6)
+			sim.customers.moment(g, "gestor_invita", -1, minf(g.factor("postre"), 1.6))
 			g.comp_value += TREAT_COST
 			sim.finances.spend("invitaciones", TREAT_COST)
 			sim.day_stats["invitaciones"] += TREAT_COST
 			return "¡Vaya, qué detalle! Muchas gracias."
 		"tarta":
-			g.mood_bonus += 0.4
+			sim.customers.moment(g, "tarta")
 			sim.finances.spend("invitaciones", RestaurantSim.CAKE_COST)
 			sim.day_stats["invitaciones"] += RestaurantSim.CAKE_COST
 			return "¡Qué ilusión! ¡Muchísimas gracias!"
@@ -246,7 +255,7 @@ static func choose(target: Dictionary, option_id: String, sim: RestaurantSim) ->
 			return "Bueno… le tomo la palabra. Quizá volvamos."
 		"mejorar":
 			if first_time:
-				g.mood_bonus += CHAT_MOOD
+				sim.customers.moment(g, "gestor_atento")
 			return worst_aspect(g, sim)
 		"precios":
 			return "La carta parece %s." % _price_word(sim)
@@ -284,8 +293,9 @@ static func _staff_choice(s: StaffMember, option_id: String, sim: RestaurantSim)
 ## Lo peor de la experiencia del cliente hasta ahora, dicho por él.
 static func worst_aspect(g: CustomerGroup, sim: RestaurantSim) -> String:
 	var aspects := {}
-	if g.dishes_ready > 0:
-		aspects["comida"] = g.food_quality_sum / float(g.dishes_ready)
+	var food := sim.customers.meal_quality(g)
+	if food >= 0.0:
+		aspects["comida"] = food
 	var current := 0.0
 	if CustomerGroup.PATIENCE.has(g.state):
 		current = maxf(0.0, g.state_time - g.patience_limit()) / g.patience_limit()
@@ -297,7 +307,7 @@ static func worst_aspect(g: CustomerGroup, sim: RestaurantSim) -> String:
 		aspects["trato"] = service / g.service_scores.size()
 	aspects["ambiente"] = sim.ambience_score(g)
 	aspects["limpieza"] = sim.cleanliness()
-	if not g.dishes.is_empty():
+	if g.bill > 0.0:
 		aspects["precio"] = Satisfaction.value_for_money(g.bill, g.fair_bill)
 	var worst := "tiempo"
 	for k in aspects:
@@ -322,16 +332,42 @@ static func worst_aspect(g: CustomerGroup, sim: RestaurantSim) -> String:
 
 
 static func _food_opinion(g: CustomerGroup, sim: RestaurantSim, member: int) -> String:
-	if g.dishes.is_empty():
+	var quality := sim.customers.meal_quality(g)
+	var mind := g.mind_of(member)
+	var dish := mind.main_dish if mind != null else ""
+	if dish == "" and not g.dishes.is_empty():
+		dish = g.dishes[member % g.dishes.size()]
+	if quality < 0.0 or dish == "":
 		return "Aún no hemos comido."
-	var dish: String = g.dishes[member % g.dishes.size()]
 	var name: String = sim.recipes[dish]["nombre"].to_lower()
-	var quality := g.food_quality_sum / maxf(1.0, float(g.dishes_ready))
 	if quality >= 75.0:
 		return "¡Riquísimo, de verdad! Gran elección: %s." % name
 	if quality >= 50.0:
 		return "Está correcto, sin más. He pedido %s." % name
 	return "Pues… lo mío (%s) deja bastante que desear." % name
+
+
+## Si está haciendo algo concreto (mirando el móvil, haciendo fotos, aguantándose las ganas
+## de ir al baño...), lo dice; si no, "".
+static func _doing_line(g: CustomerGroup, sim: RestaurantSim, member: int) -> String:
+	var mind := g.mind_of(member)
+	if mind == null:
+		return ""
+	if mind.needs.has("vejiga") and mind.needs.value("vejiga") < 20.0 and g.wc_state == "":
+		return "Perdone, ¿los baños?"
+	var act := mind.activity if sim.customers.ai.activity_name(mind) != "" else ""
+	match act:
+		"movil", "jugar_movil":
+			return "¿Eh? Perdone, estaba mirando el móvil."
+		"foto_plato":
+			return "¡Un momento, que le hago una foto al plato!"
+		"mirar_reloj":
+			return "Vaya ratito llevamos ya…"
+		"brindar":
+			return "¡Estábamos brindando! ¿Se une?"
+		"corretear", "llorar":
+			return "¡Me aburro!"
+	return ""
 
 
 static func _work_report(s: StaffMember, sim: RestaurantSim) -> String:
