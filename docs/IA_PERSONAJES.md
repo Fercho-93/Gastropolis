@@ -4,8 +4,8 @@ Documento de trabajo: cómo se comportan hoy los personajes que no maneja el jug
 (clientes, niños, personal, gente de la calle), qué les falta para parecer gente de
 verdad y un plan por fases para conseguirlo. Complementa el apartado 5.1.1 del GDD.
 
-> Estado: **propuesta**. Nada de esto está hecho todavía; cada fase será un PR aparte
-> cuando el dueño del repo la apruebe.
+> Estado: **hecho** (las cinco fases a la vez, en un solo PR). Los apartados 1 y 2 describen
+> cómo era antes; el 3 y el 4, la propuesta; el **5**, cómo ha quedado y sus números.
 
 ---
 
@@ -268,3 +268,93 @@ compartida) para el tipo de personaje que tocan.
 - **Choque con el diseño acordado:** el GDD 5.4 habla de atributos *higiene* y *resistencia*
   y de cansancio del personal; esta propuesta los cubre con la necesidad de energía y los
   rasgos. Si se prefiere mantener esos atributos tal cual, se añaden en la fase 4.
+
+---
+
+## 5. Cómo ha quedado
+
+### 5.1 Base común (`game/simulation/ai/`)
+
+- `Needs`: necesidades de 0 a 100. Urgencia = (1 − valor/100)²; bienestar = media que pesa
+  más las peores.
+- `Moodlets`: momentos `{id, texto, valor, hasta}`; el mismo id se renueva (o se acumula si
+  se pide); se ordenan por fuerza para la ficha.
+- `UtilityAI`: puntos = Σ urgencia × lo que cubre × gusto − coste; se sortea entre las 3
+  mejores que lleguen al 40 % de la mejor; `first_think` reparte cuándo piensa cada uno.
+
+### 5.2 Clientes (`customers.gd`, `customer_ai.gd`, `customer_mind.gd`, `customer_orders.gd`)
+
+Datos: `data/clientes_ia.json` (ritmos, momentos, guion de la visita) y
+`data/acciones_clientes.json` (gestos: qué cubren, cuánto duran, en qué momento de la visita).
+
+- **Ánimo** = paciencia + necesidades + momentos (40 puntos de momento = todo el ánimo).
+  Necesidades por debajo de 20 restan: −mín(0,3; 0,8·Σ(20 − v)/100). Los momentos marcados
+  `en_satisfaccion` se suman a la valoración final.
+- **Puerta**: cola = (minutos de espera previstos / tolerancia − 1) · 0,8; la tolerancia
+  sube con banco de espera o barra y la prisa la multiplica por 1,5. También cuentan la
+  suciedad y el precio frente al presupuesto. Quien viene con ganas (habitual, cumpleaños,
+  crítico) lo pesa ×0,4. Si no entran: grupo perdido («Mucha cola», «Muy caro»…) y recuerdo.
+- **Rondas**: bebidas → comida (entrante para compartir si son ≥3) → postre o café →
+  sobremesa → otra ronda (de noche, sociables) → pagar (dividir la cuenta tarda más) →
+  abrigo. Cada ronda reutiliza las esperas de pedir, comida y cuenta, así que el camarero no
+  cambia. Con 3 o más grupos esperando, piden todo junto y el postre o café baja a ×0,4. Si
+  nadie les toma nota del postre u otra ronda, no se enfadan: piden la cuenta.
+- **Plato frío** si espera más de 10 min en el pase: −5 de calidad y momento malo.
+- **Al irse enfadados**, la valoración sale de su ánimo real (3-25).
+- La **prisa** de la rutina del barrio multiplica la paciencia del grupo.
+
+### 5.3 Barrio (`routines.gd`, `social_ties.gd`, `word_of_mouth.gd`, `street_crowd.gd`)
+
+Datos: campo `rutina` de `perfiles.json` y `data/vida_barrio.json`.
+
+- **Ganas de salir** = horas × día de la semana × mes del perfil. Quién llega = población del
+  barrio × ganas de salir; la afluencia total por hora sigue siendo la de `demand.json`.
+  Prisa: oficinista ×0,8, ejecutivo ×0,85, joven trabajador ×0,9 (lun-vie, 13-16 h).
+- **Vínculos** al crear el barrio: familias (75 % con pareja, un hijo con nombre), parejas
+  entre perfiles afines, pandillas de 3-5 y compañeros de oficina o colegio (3-6). En grupos
+  de 2 o más, el 80 % viene con un vínculo, elegido según el momento (compañeros en comida
+  entre semana, familia el fin de semana).
+- **Boca a boca** al cerrar el día: cada visita llega a 2 allegados; fuerza = 0,12 ×
+  confianza (pareja 1,5; familia 1,4; amigos 1; compañeros 0,7) × (1 + |satisfacción − 50|/50),
+  como mucho 0,5. Quedan 3 recuerdos de oídas.
+- **Calle**: la mitad de los que pasan son vecinos; el 40 % se para a mirar. Probabilidad de
+  entrar = 0,35 × opinión (0,3-1,6) × ganas de salir × precio / (1 + 0,4 × grupos en cola).
+
+### 5.4 Personal (`staff_ai.gd`, `kitchen.gd`, `staff_life.gd`, `staff_relations.gd`)
+
+Datos: `data/personal_ia.json` y `data/rasgos_personal.json`.
+
+- **Moral** tiende a 30 + 60 × bienestar + momentos, y se acerca en unos 30 minutos.
+- **Rapidez** × rasgos × cansancio (de 0,88 a 1 con la energía entre 0 y 40).
+- **Tarea** = (10 − prioridad + espera × 0,15) × gusto − 0,22 × distancia − 2 × cansancio ×
+  esfuerzo. Si un compañero libre está 2 o más casillas más cerca, la deja para él. Lista de
+  tareas compartida (se rehace como mucho cada 0,1 min).
+- **Descansos** con calma y como mucho un tercio de la plantilla; con energía < 15,
+  aunque haya lío. Se cortan si se les necesita y no hay nadie más. Sin sala de personal
+  descansan en un rincón y recuperan menos. El personal va al baño sin ocupar cabina.
+- **Plato caído**: probabilidad × rasgo (torpe ×2,2, perfeccionista ×0,4).
+- **Limpieza de baños**: urge cuando les quedan dos usos para quedar fuera de servicio.
+- Respecto al GDD 5.4: no hay atributos de higiene ni resistencia; la resistencia la cubren
+  la energía y los rasgos.
+
+### 5.5 Equilibrio y rendimiento
+
+Media de 10 días simulados (semillas distintas), antes → después:
+
+| | Grupos servidos | Perdidos | Ventas | Satisfacción | Beneficio |
+|---|---|---|---|---|---|
+| Sin barrio | 20,0 → 18,3 | 5,1 → 5,8 | 550 → 706 € | 74,9 → 75,4 | −172 → −80 € |
+| Universitario | 16,8 → 14,3 | 5,2 → 3,8 | 437 → 499 € | 70,0 → 71,6 | −265 → −267 € |
+| Acomodado | 13,3 → 12,1 | 1,7 → 2,8 | 395 → 573 € | 71,6 → 69,9 | −387 → −273 € |
+
+Las visitas son más largas y gastan más: las mesas y los camareros pasan a ser el cuello de
+botella. Simular un día a pasos de 0,25 min cuesta ~1,1-1,3 s (antes ~0,5-0,6 s); jugando a
+×1 son unas centésimas de milisegundo más por fotograma.
+
+### 5.6 Pendiente
+
+- Sala de personal como habitación construible (issue #12): el código ya la busca.
+- Quejas por sueldo, reseñas que leen otros vecinos y rivales del barrio.
+- Tocar a la gente de la acera para ver su ficha.
+- Mostrar el boca a boca y los que entran desde la calle en el informe del día (los datos ya
+  están en el informe).
