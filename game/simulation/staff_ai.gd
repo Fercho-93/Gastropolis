@@ -504,6 +504,7 @@ func finish(w) -> void:
 				sim.kitchen_queue.append({ "grupo": g, "receta": g.dishes[0] })
 				g.mood_bonus -= 0.08
 				sim._add_stain_near(w.mover.last_cell)
+				sim.service_event.emit("plato_caido", w.mover.last_cell)
 				if w is StaffMember:
 					sim.staff_life.add_moment(w, "plato_caido")
 			else:

@@ -215,6 +215,7 @@ func finish_dish(cook, ticket: Dictionary, penalty := 0.0) -> void:
 	g.food_quality_sum += clampf(cook.effective_skill() + 15.0 - difficulty * 5.0 + sim.rng.randf_range(-8.0, 8.0) - penalty, 0.0, 100.0)
 	g.dishes_ready += 1
 	sim.day_stats["platos"][recipe_id] = sim.day_stats["platos"].get(recipe_id, 0) + 1
+	sim.service_event.emit("plato_listo", cook.mover.last_cell)
 
 
 # --- El gestor en la cocina -----------------------------------------------------------------
@@ -294,6 +295,7 @@ func burn_dish(ticket: Dictionary) -> void:
 	sim.day_stats["platos_tirados"] += 1
 	var g: CustomerGroup = ticket["grupo"]
 	sim.announcement.emit("¡Se te ha quemado un plato!", manager_cook_cell())
+	sim.service_event.emit("plato_quemado", manager_cook_cell())
 	if g.state != CustomerGroup.State.ESPERANDO_COMIDA:
 		return
 	var recipe: Dictionary = sim.recipes[ticket["receta"]]

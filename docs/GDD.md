@@ -832,6 +832,25 @@ Hito 1 en curso:
   mezcla con una curva suave. Tono general más cálido y con más contraste (mapeo de tonos
   ACES, sombras más marcadas y teñidas de azul frente a un sol dorado). Menú de pruebas:
   **Hora dorada**, **Anochecer** y **Noche** (con x16 se ve la transición entera).
+- ✅ **Sonido** (`audio/audio.gd`, autoload `Audio`; reglas en `audio/audio_mix.gd`; datos en
+  `data/audio.json`): música tranquila para planificar (tiempo parado o local cerrado) y otra
+  de aire de bossa para el servicio, con fundido entre las dos; ambiente de calle de fondo,
+  murmullo de la sala que crece con la gente dentro y chisporroteo de la cocina según los
+  platos al fuego; efectos de botones, construir (colocar, quitar, no se puede), campanilla de
+  la puerta al llegar un grupo, caja al cobrar, timbre del pase, plato roto y plato quemado
+  (la simulación avisa con la señal `service_event`). Volúmenes de música, ambiente y efectos
+  en el menú de la partida (se guardan en el móvil). A x8 y x16 se callan los efectos del
+  servicio; al salir de la app, silencio. Los sonidos son nuestros, sintetizados con
+  `tools/sonidos/generar_sonidos.py` (sin licencias de terceros); se pueden cambiar por otros
+  dejando el mismo nombre de archivo. En el navegador no suena nada hasta el primer toque y en
+  un iPhone en silencio no se oye: nada importante depende solo del sonido. Menú de pruebas:
+  **Qué suena**, forzar la música de servicio o de planificar y **Probar efectos**.
+- ✅ **Medidor de rendimiento** (menú de pruebas → Rendimiento; `debug/perf_meter.gd`,
+  `perf_sampler.gd`): imágenes por segundo, tiempo por imagen, llamadas de dibujo, objetos,
+  triángulos y memoria de vídeo en una esquina; **Medir 10 s** da media, peor y mejor para
+  comparar antes y después de un cambio; **Aparato y ajustes** dice con qué se dibuja (tipo
+  de aparato, gráfica, resolución, antialiasing, tamaño de las sombras y si se aplican los
+  ajustes de móvil).
 - ✅ IA de los personajes ([IA_PERSONAJES.md](IA_PERSONAJES.md)): necesidades, momentos y
   decisiones por utilidad (cada persona sortea entre sus 2-3 mejores opciones y piensa cada
   0,5-1 min de juego, escalonado):

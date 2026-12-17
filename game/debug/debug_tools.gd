@@ -14,6 +14,8 @@ var _stats: Label
 var _status: Label
 ## Botones que necesitan una partida en marcha (en la portada se desactivan).
 var _needs_game: Array[Button] = []
+## Medidor de rendimiento (fps, llamadas de dibujo...), oculto hasta que se pide.
+var _meter: PerfMeter
 
 
 func _ready() -> void:
@@ -23,6 +25,10 @@ func _ready() -> void:
 	add_child(_layer)
 	_build_version_label()
 	if not BuildInfo.is_stable():
+		_meter = PerfMeter.new()
+		_meter.visible = false
+		_meter.measured.connect(_on_measured)
+		_layer.add_child(_meter)
 		_build_toggle()
 		_build_panel()
 
@@ -123,6 +129,18 @@ func _build_panel() -> void:
 	_add(row, "Hora dorada", func(): Game.fast_forward_to(19.0), "Son las 19:00: el sol empieza a dorarse")
 	_add(row, "Anochecer", func(): Game.fast_forward_to(20.5), "Son las 20:30: se pone el sol y se encienden las luces")
 	_add(row, "Noche", func(): Game.fast_forward_to(22.5), "Son las 22:30: noche cerrada")
+
+	row = _section(body, "Rendimiento")
+	_add(row, "Medidor sí/no", func(): _meter.visible = not _meter.visible, "", false)
+	_add(row, "Medir 10 s", _measure, "", false)
+	_add(row, "Aparato y ajustes", func(): _say("\n".join(_meter.device_lines())), "", false)
+
+	row = _section(body, "Sonido")
+	_add(row, "Qué suena", func(): _say("\n".join(Audio.debug_lines())), "", false)
+	_add(row, "Música de servicio", func(): Audio.forced_music = "servicio", "Música de servicio forzada", false)
+	_add(row, "Música de planificar", func(): Audio.forced_music = "planificar", "Música de planificar forzada", false)
+	_add(row, "Música automática", func(): Audio.forced_music = "", "La música sigue a la partida", false)
+	_add(row, "Probar efectos", func(): Audio.play_all_effects(), "Suenan todos los efectos, uno tras otro", false)
 
 	row = _section(body, "Dinero y estado")
 	_add(row, "+1.000 €", func(): DebugActions.add_money(Game.sim, 1000), "1.000 € más en caja")
@@ -230,6 +248,21 @@ func _reload() -> void:
 func _to_menu() -> void:
 	_toggle_panel()
 	Game.quit_to_menu()
+
+
+## Mide 10 segundos con el menú cerrado (el propio menú también cuesta dibujarlo) y enseña
+## el medidor mientras tanto; al acabar, el resultado sale en el menú.
+func _measure() -> void:
+	_meter.visible = true
+	_meter.start_measuring(10.0)
+	_toggle_panel()
+
+
+func _on_measured(lines: Array[String]) -> void:
+	_status.text = "\n".join(lines)
+	if not _panel.visible:
+		_toggle_panel()
+		_status.text = "\n".join(lines)
 
 
 func _scenario(scenario: String) -> void:

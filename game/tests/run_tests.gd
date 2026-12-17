@@ -75,6 +75,7 @@ func _initialize() -> void:
 	load("res://tests/test_clientes_ia.gd").run(self)
 	load("res://tests/test_barrio_ia.gd").run(self)
 	load("res://tests/test_personal_ia.gd").run(self)
+	load("res://tests/test_sonido_rendimiento.gd").run(self)
 	await test_camera_follows_fingers()
 	print("\n%d comprobaciones, %d fallos" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)

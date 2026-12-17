@@ -21,6 +21,7 @@ config/custom_user_dir_name="gastropolis"
 GameData="*res://simulation/game_data.gd"
 Game="*res://simulation/game.gd"
 DebugTools="*res://debug/debug_tools.gd"
+Audio="*res://audio/audio.gd"
 
 [display]
 

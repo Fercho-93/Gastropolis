@@ -313,10 +313,19 @@ func _checkpoint() -> Dictionary:
 	return sim.snapshot()
 
 
-func _commit(snap: Dictionary) -> void:
+## Una reforma hecha: se puede deshacer y suena (golpe de madera al poner, «fium» al quitar).
+func _commit(snap: Dictionary, sound: String = "colocar") -> void:
 	_undo.append(snap)
 	if _undo.size() > MAX_UNDO:
 		_undo.pop_front()
+	_sound(sound)
+
+
+## Sonido del modo construir (Audio es un autoload; en las pruebas sin pantalla no está).
+func _sound(kind: String) -> void:
+	var audio := get_node_or_null("/root/Audio")
+	if audio != null:
+		audio.play(kind)
 
 
 func can_undo() -> bool:
@@ -328,6 +337,7 @@ func undo() -> void:
 	if _undo.is_empty():
 		return
 	sim.restore(_undo.pop_back())
+	_sound("quitar")
 	message = "Deshecho."
 	_set_mode(Mode.NADA if mode == Mode.COLOCANDO and uid != -1 else mode)
 
@@ -898,7 +908,7 @@ func _demolish() -> void:
 	var snap := _checkpoint()
 	var result := sim.remove_room_at(_demolition["habitacion"]["rect"].position)
 	if result == "":
-		_commit(snap)
+		_commit(snap, "quitar")
 		message = "Derribada. Puedes deshacerlo con «Deshacer»."
 	else:
 		message = result
@@ -1042,6 +1052,7 @@ func confirm() -> void:
 			message = "Comprado: %s%s. Toca otro sitio para poner otro igual." % [_name(tipo), "" if price == 0.0 else " (−%d €)" % int(price)]
 		else:
 			message = result
+			_sound("error")
 		_refresh()
 		return
 	if not _moved():
@@ -1056,6 +1067,7 @@ func confirm() -> void:
 		_set_mode(Mode.NADA)
 	else:
 		message = result2
+		_sound("error")
 		_refresh()
 
 
@@ -1071,11 +1083,12 @@ func remove() -> void:
 	var snap := _checkpoint()
 	var result := sim.sell_furniture(uid)
 	if result == "":
-		_commit(snap)
+		_commit(snap, "quitar")
 		message = "Vendido: %s%s." % [_name(tipo), "" if value == 0.0 else " (+%d €)" % int(value)]
 		_set_mode(Mode.NADA)
 	else:
 		message = result
+		_sound("error")
 		_refresh()
 
 

@@ -699,6 +699,7 @@ func charge(g: CustomerGroup) -> void:
 	# Las propinas son del personal, no entran en la caja del restaurante.
 	var tip := g.bill * maxf(0.0, (g.satisfaction - 70.0) / 300.0) * g.factor("propina")
 	sim.finances.earn("ventas", g.bill)
+	sim.service_event.emit("cobro", g.members[0].last_cell if not g.members.is_empty() else sim.layout.spawn_cell)
 	sim.day_stats["propinas_personal"] += tip
 	sim.day_stats["grupos_servidos"] += 1
 	sim.day_stats["clientes_servidos"] += g.size

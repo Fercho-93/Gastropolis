@@ -19,6 +19,9 @@ signal rooms_changed
 signal finishes_changed
 ## El local ha cambiado de tamaño (se ha ampliado): hay que rehacer el escenario entero.
 signal local_resized
+## Ha pasado algo en el servicio que se puede oír o ver (sonidos, efectos): "llegada",
+## "cobro", "plato_listo", "plato_caido", "plato_quemado". `cell`: dónde.
+signal service_event(kind: String, cell: Vector2i)
 
 const MINUTES_PER_DAY := 24 * 60
 ## Hora a la que llega el pedido diario de materia prima.
@@ -1834,6 +1837,7 @@ func _add_group(size: int, people: Array, outing: Dictionary = {}) -> void:
 		g.members.append(member)
 	_give_personality(g)
 	groups.append(g)
+	service_event.emit("llegada", layout.spawn_cell)
 
 
 ## Algunos grupos son especiales: habituales, críticos, cumpleaños, familias con niños.

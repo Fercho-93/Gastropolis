@@ -103,9 +103,12 @@ game/
   data/        contenido en JSON (recetas, ingredientes, muebles, barrios, perfiles...)
   scenes/      escenas visuales: inicio, mundo 3D, personajes, modo construcción
   ui/          interfaz: HUD, ordenador del despacho, panel de construcción, diálogos
-  debug/       menú de pruebas (solo en versiones de prueba)
+  audio/       sonido: autoload Audio, reglas de mezcla (AudioMix) y los .ogg en audio/sonidos/
+  debug/       menú de pruebas (solo en versiones de prueba) y medidor de rendimiento
   tests/       pruebas automáticas (run_tests.gd)
   build_info.gd  versión del juego (la reescribe la publicación)
+tools/
+  sonidos/generar_sonidos.py  genera por síntesis los sonidos de game/audio/sonidos/
 docs/
   GDD.md         documento de diseño: la "biblia" del juego
   MOBILIARIO.md  diseño detallado de muebles, colecciones y ambiente
@@ -125,6 +128,7 @@ docs/
 | Gestor (avatar) | `simulation/manager.gd`, `mover.gd` | — | GDD 2, 5.4.1 |
 | Gráficos y cámara | `scenes/world3d/`, `scenes/characters/` | — | GDD 6 |
 | Interfaz | `ui/` | `ui/theme/` | GDD 7 |
+| Sonido | `audio/audio.gd`, `audio/audio_mix.gd` | `audio.json`, `audio/sonidos/` | GDD 6, 10 |
 
 ## Reglas de arquitectura
 
