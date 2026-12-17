@@ -31,6 +31,10 @@ static func _audio_config(t) -> void:
 	t.check(missing.is_empty(), "están todos los sonidos (faltan: %s)" % str(missing))
 	for kind in ["llegada", "cobro", "plato_listo", "plato_caido", "plato_quemado", "clic", "colocar", "quitar", "error"]:
 		t.check(cfg["efectos"].has(kind), "hay sonido para «%s»" % kind)
+	# Los grupos de volumen tienen que existir desde el arranque (default_bus_layout.tres):
+	# crearlos con el juego en marcha deja mudo el audio en la web.
+	for bus in ["Musica", "Ambiente", "Efectos"]:
+		t.check(AudioServer.get_bus_index(bus) != -1, "el bus «%s» existe desde el arranque" % bus)
 
 
 static func _music_and_ambience(t) -> void:

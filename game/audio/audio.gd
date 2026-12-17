@@ -52,7 +52,7 @@ func _ready() -> void:
 	for layer in AudioMix.LAYERS:
 		var file := _layer_file(layer)
 		var player := AudioStreamPlayer.new()
-		player.bus = BUSES[AudioMix.LAYER_BUS[layer]]
+		player.bus = _bus(AudioMix.LAYER_BUS[layer])
 		player.stream = _load_stream(file, true)
 		player.volume_db = -80.0
 		add_child(player)
@@ -62,11 +62,15 @@ func _ready() -> void:
 		_sfx_streams[kind] = _load_stream(str(cfg["efectos"][kind].get("archivo", kind)), false)
 	for i in SFX_VOICES:
 		var v := AudioStreamPlayer.new()
-		v.bus = BUSES["efectos"]
+		v.bus = _bus("efectos")
 		add_child(v)
 		_voices.append(v)
 	# Todos los botones del juego suenan al pulsarlos.
 	get_tree().node_added.connect(_on_node_added)
+
+
+func _bus(key: String) -> String:
+	return BUSES[key] if AudioServer.get_bus_index(BUSES[key]) != -1 else "Master"
 
 
 func _layer_file(layer: String) -> String:
@@ -86,13 +90,13 @@ func _load_stream(file: String, loop: bool) -> AudioStream:
 	return stream
 
 
+## Los grupos de volumen vienen de default_bus_layout.tres. No se crean aquí al arrancar:
+## en la web (Godot 4.5), añadir buses con el juego en marcha deja mudo todo el audio. Si
+## faltara alguno, sus sonidos van al bus principal.
 func _make_buses() -> void:
 	for key in BUSES:
 		if AudioServer.get_bus_index(BUSES[key]) == -1:
-			var i := AudioServer.bus_count
-			AudioServer.add_bus(i)
-			AudioServer.set_bus_name(i, BUSES[key])
-			AudioServer.set_bus_send(i, "Master")
+			push_warning("Falta el bus de audio %s en default_bus_layout.tres" % BUSES[key])
 
 
 # --- Volúmenes del jugador -----------------------------------------------------------------
