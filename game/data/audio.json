@@ -1,16 +1,16 @@
 {
-	"_nota": "Sonido del juego (AudioMix lo interpreta). Volúmenes de 0 a 1. Los archivos están en game/audio/sonidos/ y se generan con tools/sonidos/generar_sonidos.py.",
-	"volumenes_por_defecto": { "musica": 0.8, "ambiente": 0.8, "efectos": 0.9 },
+	"_nota": "Sonido del juego (AudioMix lo interpreta). Volúmenes de 0 a 1. Los archivos están en game/audio/sonidos/: generados con ElevenLabs y preparados (bucle sin corte, nivel igualado) con tools/sonidos/preparar_elevenlabs.py; ver tools/sonidos/README.md.",
+	"volumenes_por_defecto": { "musica": 0.7, "ambiente": 0.6, "efectos": 0.8 },
 	"musica": {
-		"planificar": { "archivo": "musica_planificar", "volumen": 0.7 },
-		"servicio": { "archivo": "musica_servicio", "volumen": 0.65 },
-		"fundido_s": 2.5
+		"planificar": { "archivo": "musica_planificar", "volumen": 0.6 },
+		"servicio": { "archivo": "musica_servicio", "volumen": 0.55 },
+		"fundido_s": 3.0
 	},
 	"ambientes": {
-		"calle": { "archivo": "ambiente_calle", "volumen": 0.3 },
-		"sala": { "archivo": "ambiente_sala", "volumen": 0.55, "personas_llena": 24 },
-		"cocina": { "archivo": "ambiente_cocina", "volumen": 0.35, "platos_llena": 3 },
-		"fundido_s": 1.5
+		"calle": { "archivo": "ambiente_calle", "volumen": 0.2 },
+		"sala": { "archivo": "ambiente_sala", "volumen": 0.45, "personas_llena": 24 },
+		"cocina": { "archivo": "ambiente_cocina", "volumen": 0.25, "platos_llena": 3 },
+		"fundido_s": 2.0
 	},
 	"efectos": {
 		"clic": { "archivo": "clic", "volumen": 0.3, "pausa_s": 0.05, "interfaz": true },

@@ -840,9 +840,11 @@ Hito 1 en curso:
   la puerta al llegar un grupo, caja al cobrar, timbre del pase, plato roto y plato quemado
   (la simulación avisa con la señal `service_event`). Volúmenes de música, ambiente y efectos
   en el menú de la partida (se guardan en el móvil). A x8 y x16 se callan los efectos del
-  servicio; al salir de la app, silencio. Los sonidos son nuestros, sintetizados con
-  `tools/sonidos/generar_sonidos.py` (sin licencias de terceros); se pueden cambiar por otros
-  dejando el mismo nombre de archivo. En el navegador no suena nada hasta el primer toque y en
+  servicio; al salir de la app, silencio. Música y sonidos generados con ElevenLabs (música
+  suave y melódica: piano y guitarra al planificar, bossa nova tranquila en el servicio;
+  ambientes sin «aire» de fondo) y preparados con `tools/sonidos/preparar_elevenlabs.py` (bucle
+  sin corte, niveles igualados); en `tools/sonidos/README.md` están las descripciones usadas.
+  Se pueden cambiar por otros dejando el mismo nombre de archivo. En el navegador no suena nada hasta el primer toque y en
   un iPhone en silencio no se oye: nada importante depende solo del sonido. Menú de pruebas:
   **Qué suena**, forzar la música de servicio o de planificar y **Probar efectos**.
 - ✅ **Medidor de rendimiento** (menú de pruebas → Rendimiento; `debug/perf_meter.gd`,

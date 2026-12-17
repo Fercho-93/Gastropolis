@@ -108,7 +108,7 @@ game/
   tests/       pruebas automáticas (run_tests.gd)
   build_info.gd  versión del juego (la reescribe la publicación)
 tools/
-  sonidos/generar_sonidos.py  genera por síntesis los sonidos de game/audio/sonidos/
+  sonidos/       preparar_elevenlabs.py (bucles y niveles de los sonidos) y README con las descripciones usadas
 docs/
   GDD.md         documento de diseño: la "biblia" del juego
   MOBILIARIO.md  diseño detallado de muebles, colecciones y ambiente
