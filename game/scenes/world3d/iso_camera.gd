@@ -11,8 +11,12 @@ extends Camera3D
 const PITCH_DEG := -35.264
 const YAW_DEG := 45.0
 const DISTANCE := 40.0
-const MIN_SIZE := 4.0
-const MAX_SIZE := 20.0
+## Alto de la vista en casillas: cuanto menos, más cerca y más grande se ve todo.
+## Se empieza cerca, con el restaurante llenando la pantalla, y alejarse tiene tope para
+## que no quede hueco vacío alrededor de la parcela.
+const START_SIZE := 8.0
+const MIN_SIZE := 3.5
+const MAX_SIZE := 14.0
 ## Cuánto puede moverse un dedo (en fracción del alto de pantalla) y seguir siendo un toque.
 const TAP_SLOP := 0.035
 ## Zona por la que se puede mover el centro de la cámara.
@@ -40,7 +44,7 @@ var _seen := {}
 
 func _ready() -> void:
 	projection = PROJECTION_ORTHOGONAL
-	size = 10.5
+	size = START_SIZE
 	near = 0.1
 	far = 200.0
 	rotation_degrees = Vector3(PITCH_DEG, yaw, 0)
@@ -55,7 +59,7 @@ func tap_slop() -> float:
 ## Encuadra un local de `layout_size` casillas: más lejos y con más margen si es grande.
 func fit_layout(layout_size: Vector2i) -> void:
 	bounds = Rect2(-3, -1, layout_size.x + 4, layout_size.y + 2)
-	size = clampf(10.5 * maxf(1.0, maxf(layout_size.y / 10.0, layout_size.x / 14.0)), 10.5, MAX_SIZE)
+	size = clampf(START_SIZE * maxf(1.0, maxf(layout_size.y / 10.0, layout_size.x / 14.0)), START_SIZE, MAX_SIZE)
 	focus(Vector3(layout_size.x / 2.0 - 1.0, 0, layout_size.y / 2.0))
 
 

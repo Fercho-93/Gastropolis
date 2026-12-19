@@ -667,7 +667,9 @@ Hito 1 en curso:
   una **maqueta**: el local sobre una parcela de césped con su trozo de calle (calzada,
   bordillo, farolas y un seto), la acera de atrás, tres árboles y dos arriates de flores; la
   parcela acaba en un corte de tierra y alrededor solo hay cielo (suave de día, azul noche de
-  noche), para que la vista se centre en el restaurante.
+  noche), para que la vista se centre en el restaurante. La cámara empieza cerca, con
+  el restaurante llenando la pantalla, y alejarse tiene tope (se ve la parcela entera, sin
+  hueco vacío alrededor).
 - ✅ Cámara giratoria: girando los dos dedos (o con uno quieto y el otro alrededor; Q / E o el
   botón derecho en el ordenador) se gira la vista. Con dos dedos se mueve, se acerca y se gira
   a la vez, como en un mapa (`scenes/world3d/iso_camera.gd`): cada cosa se activa al pasar
