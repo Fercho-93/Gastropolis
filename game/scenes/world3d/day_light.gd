@@ -16,6 +16,12 @@ extends Node
 const LAMP_REFRESH := 0.25
 ## Qué parte de su energía tienen de día las lámparas que no dicen otra cosa.
 const DEFAULT_DAY := 0.35
+## Fuerza del color del cielo de fondo. Con el tono y el resplandor de la escena, el color
+## de iluminacion.json a fuerza 1 sale blanco puro; así queda un cielo suave alrededor de la
+## parcela (que es lo único que hay fuera del restaurante).
+const BACKGROUND_ENERGY := 0.24
+## De noche el cielo es muy oscuro: se le da más fuerza para que quede azul noche, no negro.
+const BACKGROUND_ENERGY_NIGHT := 0.34
 
 var cycle: LightCycle
 var sun: DirectionalLight3D
@@ -63,6 +69,7 @@ func apply(s: Dictionary) -> void:
 	# El relleno viene siempre del lado contrario al sol: las caras en sombra no quedan planas.
 	fill.rotation_degrees = Vector3(-35.0, s["sol_rumbo"] + 180.0, 0.0)
 	env.background_color = s["cielo"]
+	env.background_energy_multiplier = lerpf(BACKGROUND_ENERGY, BACKGROUND_ENERGY_NIGHT, s["noche"])
 	env.ambient_light_color = s["ambiente_color"]
 	env.ambient_light_energy = s["ambiente_energia"]
 	env.tonemap_exposure = s["exposicion"]
@@ -71,8 +78,6 @@ func apply(s: Dictionary) -> void:
 	env.glow_intensity = s["resplandor"]
 	if world != null and world.get("finishes") != null:
 		world.finishes.set_night(s["noche"])
-	if world != null and world.has_method("set_windows_lit"):
-		world.set_windows_lit(s["noche"])
 	if absf(s["lamparas"] - _lamps) > 0.002:
 		_apply_lamps(false)
 

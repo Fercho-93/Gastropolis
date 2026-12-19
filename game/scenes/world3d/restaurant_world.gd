@@ -19,7 +19,12 @@ const NEED_THOUGHTS := { "hambre": "cubiertos", "sed": "copa", "vejiga": "WC", "
 const MAX_AI_THOUGHTS := 6
 const WOOD := Color("a0673a")
 ## Lado de los trozos del césped y la calzada (ver _build_surroundings).
-const CHUNK := 6
+const CHUNK := 6.0
+## Ancho de la calzada de delante del local.
+const ROAD_WIDTH := 4.0
+## Césped que se deja a la derecha y delante del local (sitio para ampliar) y acera de atrás.
+const PLOT_MARGIN := 3.0
+const PLOT_MARGIN_BACK := 2.8
 ## Hacia dónde se mira para "mirar a la cámara".
 const TOWARDS_CAMERA := Vector3(1, 0, 1)
 
@@ -42,10 +47,6 @@ var _stain_marks := {}
 var _furniture_root: Node3D
 ## Suelos, paredes, ventanas, cuadros y luces del local.
 var finishes: RoomFinishes
-## Edificios del fondo (detrás de la pared del fondo).
-var _backdrop: Node3D
-## Ventanas de los edificios del fondo que se encienden de noche: [material, umbral].
-var _lit_windows: Array = []
 
 
 func setup(restaurant_sim: RestaurantSim) -> void:
@@ -127,8 +128,6 @@ func _process(delta: float) -> void:
 	_update_gestor(delta)
 	_face_conversation()
 	_sync_dirt()
-	if _backdrop != null:
-		_backdrop.visible = not finishes.side_hidden("N")
 	# Marca en el suelo el destino del gestor mientras camina.
 	var path := sim.manager.mover.path
 	_selection.visible = not path.is_empty()
@@ -608,65 +607,89 @@ func _build_storage(rect: Rect2i) -> void:
 				_cyl(0.16, 0.18, 0.34, p + Vector3(-0.25, 0.17, 0.3), Color("efe6cf"))
 
 
-## Fuera del local: suelo, calzada, árboles, farolas y edificios al
-## fondo, para que el restaurante no flote en el vacío.
+## Fuera del local, como una maqueta: el local sobre una parcela de césped con su trozo de
+## calle delante (calzada, bordillo y farolas), la acera de atrás, unos pocos árboles y
+## arriates de flores. La parcela acaba en un corte limpio de tierra y alrededor solo queda el
+## cielo, para que la vista se centre en el restaurante (y haya pocas piezas que dibujar).
 func _build_surroundings() -> void:
-	var layout := sim.layout
-	var w := float(layout.size.x)
-	var h := float(layout.size.y)
-	var street_x := float(layout.region.position.x)
-	# Césped grande debajo de todo y la calzada a la izquierda. Cerca del local van en trozos:
-	# cada pieza recibe un número limitado de luces, y así cada farola ilumina su trozo.
-	var lawn := _box(Vector3(120, 0.1, 120), Vector3(w / 2.0, -0.22, h / 2.0), Color("93c47d"))
-	lawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for gx in range(int(street_x) - 12, int(w) + 14, CHUNK):
-		for gz in range(-14, int(h) + 14, CHUNK):
-			var piece := _box(Vector3(CHUNK, 0.1, CHUNK), Vector3(gx + CHUNK / 2.0, -0.2, gz + CHUNK / 2.0), Color("93c47d"))
+	var plot := plot_rect()
+	var street_x := float(sim.layout.region.position.x)
+	var road_x := street_x - 0.5 - ROAD_WIDTH / 2.0
+	# Bloque de tierra bajo todo: se ve en los bordes, como el corte de una maqueta.
+	var soil := _box(Vector3(plot.size.x, 0.7, plot.size.y), Vector3(plot.get_center().x, -0.6, plot.get_center().y), Color("6f5c4c"))
+	soil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Césped en trozos: cada pieza recibe un número limitado de luces y así cada farola
+	# ilumina su trozo.
+	var gx := plot.position.x
+	while gx < plot.end.x - 0.01:
+		var sx := minf(CHUNK, plot.end.x - gx)
+		var gz := plot.position.y
+		while gz < plot.end.y - 0.01:
+			var sz := minf(CHUNK, plot.end.y - gz)
+			var piece := _box(Vector3(sx, 0.1, sz), Vector3(gx + sx / 2.0, -0.2, gz + sz / 2.0), Color("93c47d"))
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_box(Vector3(4.0, 0.1, 120), Vector3(street_x - 2.5, -0.19, h / 2.0), Color("8d959b"))
-	for gz in range(-14, int(h) + 14, CHUNK):
-		_box(Vector3(4.0, 0.1, CHUNK), Vector3(street_x - 2.5, -0.17, gz + CHUNK / 2.0), Color("8d959b"))
-	_box(Vector3(0.25, 0.14, 120), Vector3(street_x - 0.62, -0.12, h / 2.0), Color("d9dcdc"))
-	for z in range(-30, 40, 3):
-		_box(Vector3(0.12, 0.02, 1.4), Vector3(street_x - 2.5, -0.115, z), Color("f3f3ee"))
-	# Acera detrás y a los lados abiertos (con sitio para ampliar).
-	_box(Vector3(w + 12.0, 0.1, 1.6), Vector3(w / 2.0 - 1.0, -0.16, -1.6), Color("d5d8d6"))
-	# Árboles a lo largo de la calle y en el césped, lejos de donde el local puede crecer.
-	for z in range(-1, int(h) + 4, 4):
-		_tree(Vector3(street_x - 4.8, 0, z + 1.0), 1.0 + 0.15 * (z % 3))
-		_street_lamp(Vector3(street_x - 0.45, 0, z + 3.0))
-	for i in 6:
-		_tree(Vector3(w + 6.0 + (i % 2) * 2.0, 0, -1.0 + i * 3.2), 0.9 + 0.1 * (i % 3))
-		_tree(Vector3(-1.0 + i * 3.4, 0, h + 6.0 + (i % 2) * 1.6), 0.9 + 0.1 * ((i + 1) % 3))
-	# Edificios del barrio al fondo, con ventanas (se esconden si la cámara mira desde detrás).
-	_backdrop = Node3D.new()
-	add_child(_backdrop)
-	var palette := [Color("f1d9c4"), Color("dfe7ef"), Color("f4e8c8"), Color("e8d0d6"), Color("d7e4d4")]
-	# Unas cuantas ventanas de cada tono de luz; cada grupo se enciende a su hora.
-	_lit_windows.clear()
-	for k in 4:
-		var wm := StandardMaterial3D.new()
-		wm.albedo_color = Color("9fc3e0")
-		wm.roughness = 0.25
-		wm.emission = [Color("ffcf8a"), Color("ffe2b0"), Color("ffb870"), Color("e8ecff")][k]
-		_lit_windows.append([wm, 0.15 + 0.2 * k])
-	var x := street_x - 6.0
-	var i2 := 0
-	while x < w + 12.0:
-		var bw := 3.0 + float(i2 % 3)
-		var bh := 3.0 + float((i2 * 7) % 4) * 0.8
-		var color: Color = palette[i2 % palette.size()]
-		_box(Vector3(bw - 0.2, bh, 3.0), Vector3(x + bw / 2.0, bh / 2.0 - 0.15, -5.0), color, _backdrop)
-		_box(Vector3(bw, 0.14, 3.2), Vector3(x + bw / 2.0, bh - 0.08, -5.0), color.darkened(0.15), _backdrop)
-		for row in range(1, int(bh / 1.0)):
-			for col in int(bw / 1.0):
-				var win := _box(Vector3(0.42, 0.5, 0.04), Vector3(x + 0.6 + col * 0.95, row * 1.0 - 0.1, -3.48), Color("9fc3e0"), _backdrop)
-				var pick := absi(hash(Vector3i(i2, row, col))) % 7
-				if pick < _lit_windows.size():
-					win.material_override = _lit_windows[pick][0]
-		x += bw
-		i2 += 1
+			gz += sz
+		gx += sx
+	# Calzada delante del local, de punta a punta de la parcela, con bordillo y rayas.
+	var gz2 := plot.position.y
+	while gz2 < plot.end.y - 0.01:
+		var sz2 := minf(CHUNK, plot.end.y - gz2)
+		var road := _box(Vector3(ROAD_WIDTH, 0.1, sz2), Vector3(road_x, -0.17, gz2 + sz2 / 2.0), Color("8d959b"))
+		road.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gz2 += sz2
+	_box(Vector3(0.25, 0.14, plot.size.y), Vector3(street_x - 0.62, -0.12, plot.get_center().y), Color("d9dcdc"))
+	var z := plot.position.y + 1.0
+	while z < plot.end.y - 1.0:
+		_box(Vector3(0.12, 0.02, 1.4), Vector3(road_x, -0.115, z + 0.7), Color("f3f3ee")).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		z += 3.0
+	# Al otro lado de la calzada, un seto bajo que cierra la calle.
+	_box(Vector3(0.5, 0.4, plot.size.y - 0.3), Vector3(plot.position.x + 0.35, 0.05, plot.get_center().y), Color("5f9a48"))
+	# Acera detrás del local.
+	var w := float(sim.layout.size.x)
+	var h := float(sim.layout.size.y)
+	_box(Vector3(plot.end.x - street_x - 0.5, 0.1, 1.6), Vector3((street_x + 0.5 + plot.end.x) / 2.0, -0.16, -1.6), Color("d5d8d6"))
+	# Farolas a lo largo del bordillo (de noche alumbran la calle).
+	for lz in range(-1, int(h) + 2, 4):
+		_street_lamp(Vector3(street_x - 0.45, 0, lz + 3.0))
+	# Pocos árboles, en las esquinas de la parcela, y arriates de flores junto al local.
+	_tree(Vector3(w + 1.6, 0, 0.6), 1.0)
+	_tree(Vector3(w + 1.8, 0, h + 1.4), 0.9)
+	_tree(Vector3(1.2, 0, h + 1.8), 0.95)
+	_flower_bed(Vector3(w * 0.45, 0, h + 1.2), 2.4)
+	_flower_bed(Vector3(w + 1.4, 0, h * 0.5), 2.0, true)
 	# Lo de la fachada lo pone el jugador: lo dibuja FacadeView (ver Facade).
+
+
+## Parcela que se dibuja alrededor del local (en casillas): el local, la calle de delante,
+## la acera de atrás y un margen de césped para ampliar.
+func plot_rect() -> Rect2:
+	var street_x := float(sim.layout.region.position.x)
+	var x0 := street_x - 0.5 - ROAD_WIDTH - 0.8
+	var z0 := -PLOT_MARGIN_BACK
+	return Rect2(x0, z0, float(sim.layout.size.x) + PLOT_MARGIN - x0, float(sim.layout.size.y) + PLOT_MARGIN - z0)
+
+
+## Arriate: un marco de madera con tierra y matas de flores de colores.
+func _flower_bed(at: Vector3, length: float, along_z := false) -> void:
+	var size := Vector3(0.6, 0.22, length) if along_z else Vector3(length, 0.22, 0.6)
+	_box(size, at + Vector3(0, 0.0, 0), Color("b98858"))
+	_box(size - Vector3(0.12, 0.0, 0.12), at + Vector3(0, 0.02, 0), Color("6b4a32"))
+	var colors := [Color("f2a6b8"), Color("fff1a8"), Color("c9a6f2"), Color("ffffff")]
+	var n := int(length / 0.45)
+	for i in n:
+		var t := -length / 2.0 + 0.25 + i * (length - 0.5) / maxf(1.0, n - 1.0)
+		var p := at + (Vector3(0, 0.2, t) if along_z else Vector3(t, 0.2, 0))
+		var bush := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.2
+		mesh.height = 0.32
+		mesh.radial_segments = 10
+		mesh.rings = 5
+		bush.mesh = mesh
+		bush.material_override = _mat(Color("6aa84f") if i % 2 == 0 else colors[(i / 2) % colors.size()])
+		bush.position = p
+		bush.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(bush)
 
 
 func _tree(at: Vector3, size: float) -> void:
@@ -726,16 +749,6 @@ func _build_ceiling_lights() -> void:
 			light.set_meta("dia", 0.12)
 			light.add_to_group("luz_ambiente")
 			add_child(light)
-
-
-## De noche (0-1) se encienden las ventanas de los edificios del fondo, cada grupo a su hora.
-func set_windows_lit(night: float) -> void:
-	for entry in _lit_windows:
-		var mat: StandardMaterial3D = entry[0]
-		var on := smoothstep(entry[1], entry[1] + 0.1, night)
-		mat.emission_enabled = on > 0.0
-		mat.emission_energy_multiplier = 1.4 * on
-		mat.albedo_color = Color("9fc3e0").lerp(Color("2a2f45"), night)
 
 
 ## Cafetera sobre la barra, con su lucecita y una taza.
