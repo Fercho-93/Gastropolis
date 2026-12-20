@@ -193,7 +193,7 @@ func _card(local_id: String, index: int) -> Control:
 	var local: Dictionary = GameData.locales[local_id]
 	var price := _price(local_id)
 	var can_buy := price <= GameData.NEW_GAME_MONEY
-	var card := StartScreen.SelectCard.new(index, 18)
+	var card := StartScreen.SelectCard.new(index, 18, _color)
 	card.dimmed = not can_buy
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)

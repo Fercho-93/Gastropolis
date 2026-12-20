@@ -31,6 +31,7 @@ func _initialize() -> void:
 	test_manager_helps_arriving_customers()
 	test_neighborhood_population()
 	test_barrios_play_differently()
+	test_district_summary()
 	test_calendar()
 	test_week_and_seasons()
 	test_competition()
@@ -1198,6 +1199,45 @@ func test_neighborhood_population() -> void:
 				picked_others += 1
 	var per_other := picked_others / float(sim.population.neighbors.size() - 1)
 	check(picked_fan > 8.0 * per_other, "a quien le encanta el sitio viene mucho más (%d frente a %.1f)" % [picked_fan, per_other])
+
+
+## Las tarjetas de «Elige tu barrio»: cada barra cuadra con su palabra y el resumen dice lo
+## que distingue a cada barrio.
+func test_district_summary() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var top := DistrictSummary.max_flow(data.barrios)
+	var cards := {}
+	for barrio_id in data.barrios:
+		var s := DistrictSummary.build(data, barrio_id, top)
+		cards[barrio_id] = s
+		check(s["barras"].size() == 4, "%s: cuatro barras" % barrio_id)
+		for bar in s["barras"]:
+			check(bar["nivel"] >= 1 and bar["nivel"] <= DistrictSummary.SEGMENTS, "%s: %s entre 1 y %d segmentos" % [barrio_id, bar["nombre"], DistrictSummary.SEGMENTS])
+			check(bar["texto"] != "", "%s: %s tiene palabra" % [barrio_id, bar["nombre"]])
+		check(not s["etiquetas"].is_empty(), "%s: tiene etiquetas" % barrio_id)
+		check(s["gente"].count("·") == 2, "%s: enseña los tres perfiles más comunes" % barrio_id)
+		var cheapest := 1 << 30
+		for local_id in data.locales:
+			cheapest = mini(cheapest, data.local_price(local_id, barrio_id))
+		check(s["desde"] == cheapest, "%s: «locales desde» es el local más barato" % barrio_id)
+	# La barra y la palabra salen de la misma escala: lo barato tiene la barra corta.
+	var campus: Array = cards["universitario"]["barras"]
+	var rich: Array = cards["acomodado"]["barras"]
+	check(campus[0]["texto"] == "Baratos" and campus[0]["nivel"] <= 2, "universitario: locales baratos con la barra corta (%d)" % campus[0]["nivel"])
+	check(rich[0]["texto"] == "Muy caros" and rich[0]["nivel"] >= 5, "acomodado: locales muy caros con la barra casi llena (%d)" % rich[0]["nivel"])
+	check(campus[3]["texto"] == "Bajos" and campus[3]["nivel"] <= 2, "universitario: ticket bajo con la barra corta (%d)" % campus[3]["nivel"])
+	check(rich[3]["texto"] == "Altos" and rich[3]["nivel"] >= 5, "acomodado: ticket alto con la barra casi llena (%d)" % rich[3]["nivel"])
+	check(campus[1]["nivel"] == DistrictSummary.SEGMENTS, "el universitario es el que más gente mueve")
+	check(rich[1]["nivel"] < campus[1]["nivel"], "el acomodado mueve mucha menos gente")
+	check(DistrictSummary.level(0.0) == 1 and DistrictSummary.level(2.0) == DistrictSummary.SEGMENTS, "la barra nunca está vacía ni se pasa")
+	# Palabras.
+	check(DistrictSummary.license_word(24) == "Cierra a medianoche", "medianoche en vez de 00:00")
+	check(DistrictSummary.license_word(23) == "Cierra a las 23:00", "hora de cierre")
+	check(DistrictSummary.rush_word(data.barrios["oficinas"]["grupos_por_hora"]) == "Fuerte a mediodía", "oficinas: fuerte a mediodía")
+	check(DistrictSummary.weekend_word(data.barrios["oficinas"]) == "Vacío el fin de semana", "oficinas: vacío el fin de semana")
+	check(DistrictSummary.season_word(data.barrios["universitario"]) == "Muerto en verano", "universitario: muerto en verano")
+	check(DistrictSummary.share(data.barrios["acomodado"], data.perfiles) > DistrictSummary.share(data.barrios["universitario"], data.perfiles), "menos competencia en el acomodado")
 
 
 func test_barrios_play_differently() -> void:
