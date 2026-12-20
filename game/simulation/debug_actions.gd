@@ -245,3 +245,20 @@ static func staff_decisions(sim: RestaurantSim) -> String:
 static func toggle_staff_debug() -> String:
 	StaffAI.debug_show = not StaffAI.debug_show
 	return "Decisiones del personal en bocadillos: %s" % ("sí" if StaffAI.debug_show else "no")
+
+
+## Lanza un suceso para ver su efecto visual (y oír su sonido) sin esperar a que ocurra de
+## verdad: en la cocina los de cocina y donde está el gestor los demás.
+static func fx_event(sim: RestaurantSim, kind: String) -> String:
+	var in_kitchen := kind in ["plato_listo", "plato_quemado"]
+	var cell: Vector2i = sim.manager_cook_cell() if in_kitchen else sim.manager.mover.last_cell
+	sim.service_event.emit(kind, cell)
+	return "Suceso «%s» en la casilla %d, %d" % [kind, cell.x, cell.y]
+
+
+## Todos los sucesos con efecto a la vez: para ver que el límite de efectos a la vez aguanta.
+static func fx_storm(sim: RestaurantSim) -> String:
+	for kind in ["plato_listo", "plato_quemado", "plato_caido", "cobro", "tarta"]:
+		for i in 6:
+			fx_event(sim, kind)
+	return "30 sucesos de golpe (se lanzan como mucho los que permite el límite)"

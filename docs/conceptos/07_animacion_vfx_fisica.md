@@ -22,7 +22,10 @@ física tienen sentido en Gastrópolis (Godot 4.5, *GL Compatibility*, navegador
   dirección, bocadillo de pensamiento que aparece con un «pop» y flota.
 - **Velocidad de juego**: andar usa el tiempo de juego (a ×8 se anda más deprisa) y los gestos
   del personal usan el tiempo real, para que a ×16 no se conviertan en un temblor.
-- **Efectos y física**: **no hay ninguno**. No hay partículas (`CPUParticles3D`,
+- **Efectos y física**: ✅ **ya hay una primera biblioteca de partículas** (`scenes/fx/`,
+  datos en `data/efectos.json`: humo, vapor, migas, chispas y confeti; ver el GDD, apartado
+  10, y `docs/captura_efectos.png`). Lo que sigue sin existir es la física y las sacudidas de
+  cámara. *Descripción de antes de la biblioteca:* **no había ninguno**. No hay partículas (`CPUParticles3D`,
   `GPUParticles3D`), ni cuerpos físicos, ni sacudidas de cámara. Los fogones son placas
   rojas con brillo fijo (`restaurant_world.gd`, `_build_furniture`), los platos sucios y las
   manchas del suelo son mallas que se muestran u ocultan (`_sync_dirt`).

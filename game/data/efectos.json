@@ -1,0 +1,66 @@
+{
+	"_nota": "Efectos visuales (partículas). FxLibrary los fabrica y FxMix decide cuándo. Cada efecto es una receta: 'evento' = la señal service_event que lo lanza (o 'continuo' + 'mientras' si dura); 'cantidad' = partículas; 'vida_s' = lo que vive cada una; 'tamano' y 'velocidad' = [mínimo, máximo] (metros, metros/s); 'direccion' y 'apertura' (grados) = hacia dónde salen; 'gravedad' = sube (negativa) o cae (positiva); 'altura' = metros sobre el suelo; 'color_inicio'/'color_fin' = RRGGBBAA al nacer y al morir; 'colores' = lista al azar (confeti); 'escala_final' = cuánto crece o encoge; 'giro' = grados/s; 'forma' = suave (nube) o duro (trozo); 'mezcla' = mezcla o suma (brillo); 'pausa_s' = tiempo mínimo entre dos iguales. El tiempo es el real, no el del juego.",
+	"calidad_pocos": 0.5,
+	"velocidad_sin_efectos": 8,
+	"maximo_a_la_vez": 20,
+	"efectos": {
+		"vapor": {
+			"evento": "plato_listo",
+			"cantidad": 10, "vida_s": 1.3, "explosividad": 0.3, "radio": 0.1,
+			"tamano": [0.24, 0.42], "velocidad": [0.3, 0.55],
+			"direccion": [0, 1, 0], "apertura": 20, "gravedad": -0.2, "altura": 1.0,
+			"color_inicio": "bccbdcd8", "color_fin": "bccbdc00", "escala_final": 1.9,
+			"forma": "suave", "mezcla": "mezcla", "pausa_s": 0.6
+		},
+		"humo_negro": {
+			"evento": "plato_quemado",
+			"cantidad": 18, "vida_s": 2.4, "explosividad": 0.2, "radio": 0.12,
+			"tamano": [0.32, 0.55], "velocidad": [0.35, 0.7],
+			"direccion": [0, 1, 0], "apertura": 25, "gravedad": -0.15, "altura": 1.0,
+			"color_inicio": "1f1b19e6", "color_fin": "3a353000", "escala_final": 2.2,
+			"forma": "suave", "mezcla": "mezcla", "pausa_s": 1.5
+		},
+		"migas": {
+			"evento": "plato_caido",
+			"cantidad": 12, "vida_s": 0.9, "explosividad": 1.0, "radio": 0.05,
+			"tamano": [0.09, 0.16], "velocidad": [0.8, 1.6],
+			"direccion": [0, 1, 0], "apertura": 70, "gravedad": 5.0, "altura": 0.3,
+			"colores": ["f3f6fa", "8fb0d8", "5f86bd", "c9d6e8"],
+			"color_inicio": "ffffffff", "color_fin": "ffffff00", "escala_final": 0.6, "giro": [-300, 300],
+			"forma": "duro", "mezcla": "mezcla", "pausa_s": 0.4
+		},
+		"polvo": {
+			"evento": "plato_caido",
+			"cantidad": 6, "vida_s": 0.7, "explosividad": 1.0, "radio": 0.08,
+			"tamano": [0.28, 0.42], "velocidad": [0.2, 0.5],
+			"direccion": [0, 1, 0], "apertura": 85, "gravedad": 0.0, "altura": 0.12,
+			"color_inicio": "cfc6b0c0", "color_fin": "cfc6b000", "escala_final": 2.0,
+			"forma": "suave", "mezcla": "mezcla", "pausa_s": 0.4
+		},
+		"chispas_cobro": {
+			"evento": "cobro",
+			"cantidad": 8, "vida_s": 0.8, "explosividad": 0.9, "radio": 0.05,
+			"tamano": [0.12, 0.2], "velocidad": [0.6, 1.2],
+			"direccion": [0, 1, 0], "apertura": 55, "gravedad": 1.5, "altura": 0.9,
+			"color_inicio": "f5b50fff", "color_fin": "f5b50f00", "escala_final": 0.4,
+			"forma": "suave", "mezcla": "mezcla", "pausa_s": 0.7
+		},
+		"confeti": {
+			"evento": "tarta",
+			"cantidad": 28, "vida_s": 2.0, "explosividad": 0.9, "radio": 0.1,
+			"tamano": [0.1, 0.16], "velocidad": [1.4, 2.6],
+			"direccion": [0, 1, 0], "apertura": 40, "gravedad": 2.2, "altura": 0.9,
+			"colores": ["ef5b5b", "f7c948", "4cb860", "4a8fe8", "e07ab0", "8b7fd6"],
+			"color_inicio": "ffffffff", "color_fin": "ffffff00", "escala_final": 0.8, "giro": [-540, 540],
+			"forma": "duro", "mezcla": "mezcla", "pausa_s": 1.5
+		},
+		"vapor_olla": {
+			"continuo": true, "mientras": "cocinando",
+			"cantidad": 6, "vida_s": 1.6, "explosividad": 0.0, "radio": 0.12,
+			"tamano": [0.18, 0.32], "velocidad": [0.2, 0.4],
+			"direccion": [0, 1, 0], "apertura": 15, "gravedad": -0.15, "altura": 1.05,
+			"color_inicio": "bccbdcb8", "color_fin": "bccbdc00", "escala_final": 1.8,
+			"forma": "suave", "mezcla": "mezcla", "pausa_s": 0.0
+		}
+	}
+}

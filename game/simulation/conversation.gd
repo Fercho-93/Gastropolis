@@ -257,6 +257,8 @@ static func choose(target: Dictionary, option_id: String, sim: RestaurantSim) ->
 			return "¡Vaya, qué detalle! Muchas gracias."
 		"tarta":
 			sim.customers.moment(g, "tarta")
+			# Aviso para lo visual (confeti) y el sonido: en la mesa de quien cumple años.
+			sim.service_event.emit("tarta", g.members[0].last_cell if not g.members.is_empty() else sim.layout.spawn_cell)
 			sim.finances.spend("invitaciones", RestaurantSim.CAKE_COST)
 			sim.day_stats["invitaciones"] += RestaurantSim.CAKE_COST
 			return "¡Qué ilusión! ¡Muchísimas gracias!"
