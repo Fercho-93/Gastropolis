@@ -17,6 +17,10 @@ const DISTANCE := 40.0
 const START_SIZE := 8.0
 const MIN_SIZE := 3.5
 const MAX_SIZE := 14.0
+## Alto aproximado (en píxeles) de la barra de arriba del HUD y de la de abajo, para centrar
+## el local en el hueco que queda libre entre ellas.
+const HUD_TOP := 100.0
+const HUD_BOTTOM := 100.0
 ## Cuánto puede moverse un dedo (en fracción del alto de pantalla) y seguir siendo un toque.
 const TAP_SLOP := 0.035
 ## Zona por la que se puede mover el centro de la cámara.
@@ -60,7 +64,20 @@ func tap_slop() -> float:
 func fit_layout(layout_size: Vector2i) -> void:
 	bounds = Rect2(-3, -1, layout_size.x + 4, layout_size.y + 2)
 	size = clampf(START_SIZE * maxf(1.0, maxf(layout_size.y / 10.0, layout_size.x / 14.0)), START_SIZE, MAX_SIZE)
-	focus(Vector3(layout_size.x / 2.0 - 1.0, 0, layout_size.y / 2.0))
+	focus(layout_center(layout_size))
+	# El centro del local va al centro del hueco libre entre la barra de arriba y la de abajo,
+	# no al centro bruto de la pantalla (las dos barras no miden lo mismo).
+	var view := get_viewport().get_visible_rect().size
+	var free_center := Vector2(view.x / 2.0, (HUD_TOP + view.y - HUD_BOTTOM) / 2.0)
+	target += layout_center(layout_size) - screen_to_ground(free_center)
+	target.y = 0.0
+	_apply()
+
+
+## Centro del suelo de un local: las casillas van centradas en números enteros, de 0 a
+## tamaño - 1, así que el centro es (tamaño - 1) / 2 en cada eje.
+static func layout_center(layout_size: Vector2i) -> Vector3:
+	return Vector3((layout_size.x - 1) / 2.0, 0, (layout_size.y - 1) / 2.0)
 
 
 ## Encuadra un rectángulo del suelo (en casillas) dentro de una zona de la pantalla.

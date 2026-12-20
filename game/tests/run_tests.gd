@@ -78,6 +78,7 @@ func _initialize() -> void:
 	load("res://tests/test_personal_ia.gd").run(self)
 	load("res://tests/test_sonido_rendimiento.gd").run(self)
 	await test_camera_follows_fingers()
+	await test_camera_centers_layout()
 	print("\n%d comprobaciones, %d fallos" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -409,6 +410,21 @@ func _drag(cam: IsoCamera, index: int, from: Vector2, to: Vector2) -> void:
 	e.position = to
 	e.relative = to - from
 	cam._unhandled_input(e)
+
+
+## Al entrar en el local, su centro queda en el centro del hueco libre entre las barras del HUD.
+func test_camera_centers_layout() -> void:
+	var cam := IsoCamera.new()
+	root.add_child.call_deferred(cam)
+	await process_frame
+	for layout_size in [Vector2i(12, 10), Vector2i(16, 12), Vector2i(8, 8)]:
+		cam.fit_layout(layout_size)
+		var view := cam.get_viewport().get_visible_rect().size
+		var free_center := Vector2(view.x / 2.0, (IsoCamera.HUD_TOP + view.y - IsoCamera.HUD_BOTTOM) / 2.0)
+		var on_screen := cam.unproject_position(IsoCamera.layout_center(layout_size))
+		check(on_screen.distance_to(free_center) < 2.0, "la cámara centra un local de %s (está a %.1f px)" % [layout_size, on_screen.distance_to(free_center)])
+	check(IsoCamera.layout_center(Vector2i(12, 10)) == Vector3(5.5, 0, 4.5), "el centro de un local de 12×10 es la casilla 5,5 × 4,5")
+	cam.queue_free()
 
 
 func test_camera_follows_fingers() -> void:
