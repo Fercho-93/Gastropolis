@@ -196,11 +196,11 @@ intuye (gente que pasa por la acera, alguno se para a mirar), sin abrumar.
   gustos, visitas, opinión y lo que recuerda. También para empleados (ánimo y
   atributos) y para el gestor (energía, trato).
 
-Plan para escalar la IA (siguientes fases):
-1. Necesidades y objetos "inteligentes" para el personal: cansancio, descansos en la
-   sala de personal, quejas por sueldo o carga de trabajo, amistades y roces.
-2. Relaciones vecino ↔ local más ricas: boca a boca (los vecinos contentos traen a
-   otros), reseñas que leen los demás, rivales del barrio.
+Plan para escalar la IA (detalle en [IA_PERSONAJES.md](IA_PERSONAJES.md)):
+1. ✅ Necesidades y momentos para clientes y personal: cansancio, descansos, amistades y
+   roces. Faltan la sala de personal (issue #12) y las quejas por sueldo.
+2. ✅ Relaciones vecino ↔ local más ricas: vínculos persistentes, rutinas por perfil y boca a
+   boca. Faltan reseñas que leen los demás y rivales del barrio.
 3. Eventos del barrio (fiestas, exámenes, verano) que cambian la demanda unos días.
    ✅ Base hecha: semana y meses por barrio (apartado 5.1). Faltan fiestas puntuales.
 
@@ -669,6 +669,22 @@ Hito 1 en curso:
   estaciones, gente de fuera del barrio con locales más o menos visibles, y normativa
   (licencia, quejas por ruido e inspecciones). Nuevo módulo del ordenador, "Barrio y
   horario", para elegir la hora de cierre y ver rivales, clientela y previsión de la semana.
+- ✅ Pantallas de inicio con estilo editorial, sencillo y sobrio: menú principal, «Elige tu
+  barrio», «Elige tu local» y «Cargar partida». Papel claro, solo tipografía (Instrument Serif para nombres y
+  títulos, Inter para el texto, las dos con licencia OFL en `ui/fonts/`) y líneas finas, sin
+  ilustraciones, iconos ni etiquetas de colores. Las piezas comunes (paleta, tipografías,
+  cabecera, filas de lista, cifras con medidor, botón) están en `ui/editorial.gd`.
+  - Menú principal: «Gastrópolis» en grande y las opciones como una lista (Continuar con el
+    día, la hora y el dinero de la última partida; Nueva partida; Cargar partida).
+  - Elige tu barrio: lista de barrios con su «desde» y la ficha del elegido (cuatro cifras
+    con medidor de rayas, horario, clientela, rivales). El resumen sale de
+    `simulation/district_summary.gd`, con sus pruebas.
+  - Elige tu local: lista de locales con su precio (los que no llegan, en gris) y la ficha
+    con el plano, tamaño, mesas, visibilidad, tasas y la cuenta presupuesto − local = lo que
+    queda. Un doble toque en una fila confirma, en las dos pantallas.
+  - Cargar partida (desde el menú principal y desde ☰): a pantalla completa, la lista de
+    restaurantes a la izquierda y sus guardados a la derecha, cada uno con «Cargar» y
+    «Borrar» (borrar pide un segundo toque, en rojo).
 - ✅ Modo construcción, paso 1 (apartado 5.3): comprar, colocar, girar, mover y vender
   mesas y decoración, con avisos y sin poder tapar el paso. El ambiente del local sale de
   los muebles. Tráfico más robusto en pasillos estrechos.
@@ -678,8 +694,13 @@ Hito 1 en curso:
 - ✅ Gráficos de las salas, primera mejora: sillas tapizadas con patas y respaldo, mesas de
   pie central con florero, plantas y árboles con flores, lámparas de latón, banco corrido,
   paredes con rodapié, zócalo y moldura, barra de madera con encimera de mármol y luz
-  cálida, fogones con ollas y campana, almacén con estanterías, y fuera césped, calzada,
-  árboles, farolas, toldo a rayas y edificios del barrio al fondo.
+  cálida, fogones con ollas y campana, almacén con estanterías, y toldo a rayas. Fuera, como
+  una **maqueta**: el local sobre una parcela de césped con su trozo de calle (calzada,
+  bordillo, farolas y un seto), la acera de atrás, tres árboles y dos arriates de flores; la
+  parcela acaba en un corte de tierra y alrededor solo hay cielo (suave de día, azul noche de
+  noche), para que la vista se centre en el restaurante. La cámara empieza cerca, con
+  el restaurante llenando la pantalla, y alejarse tiene tope (se ve la parcela entera, sin
+  hueco vacío alrededor).
 - ✅ Cámara giratoria: girando los dos dedos (o con uno quieto y el otro alrededor; Q / E o el
   botón derecho en el ordenador) se gira la vista. Con dos dedos se mueve, se acerca y se gira
   a la vez, como en un mapa (`scenes/world3d/iso_camera.gd`): cada cosa se activa al pasar
@@ -691,8 +712,8 @@ Hito 1 en curso:
   múltiplo de 45° más cercano (Q / E giran 45° con la misma animación). Al soltar un arrastre,
   la vista sigue deslizando y frena. Con las paredes cortadas, cada lado se baja y se sube con
   dos umbrales distintos, así no parpadea al girar despacio. Con tres dedos, al levantar uno, siguen los otros dos; al
-  coger un mueble, un segundo dedo lo suelta y pasa a mover la cámara con los dos. La pared que quedaría delante se recorta a un murete bajo y
-  los edificios del fondo se esconden. Barra con caja registradora, vitrina con bollería,
+  coger un mueble, un segundo dedo lo suelta y pasa a mover la cámara con los dos. La pared que quedaría delante se recorta a un murete bajo.
+  Barra con caja registradora, vitrina con bollería,
   vasos, grifo de cerveza y plantas; tabiques que cierran cocina, almacén y despacho;
   azulejo y baldas con tarros en la pared de la cocina; y dos adornos nuevos de pared en
   Decoración: estante con plantas y plantas colgantes.
@@ -835,11 +856,73 @@ Hito 1 en curso:
     horario, permisos, vecinos con su memoria); los clientes que estaban en la sala no: al
     cargar se sigue a la misma hora con la sala vacía. La partida única de la versión
     anterior pasa sola a la lista.
+- ✅ **Luz del día y de la noche** (`scenes/world3d/light_cycle.gd`, `day_light.gd`; datos en
+  `data/iluminacion.json`): el sol sale por el lado de la cocina, cruza el cielo y se pone
+  por el de la calle, con sombras que giran y se alargan. Por la tarde la luz se dora (hora
+  dorada hacia las 19:30, el sol entra por las cristaleras y dibuja franjas en el suelo), se
+  pone hacia las 21:00 con tonos naranjas y, tras un rato de luz azul, cae la noche con luz
+  de luna. Al anochecer se encienden **una a una** las lámparas del local, unos focos de
+  techo que alumbran la sala, las luces de la fachada, y las farolas de la calle. Cada clave del JSON es una hora con el color y la
+  fuerza del sol, el cielo, la luz ambiente, el contraste y la saturación; entre claves se
+  mezcla con una curva suave. Tono general más cálido y con más contraste (mapeo de tonos
+  ACES, sombras más marcadas y teñidas de azul frente a un sol dorado). Menú de pruebas:
+  **Hora dorada**, **Anochecer** y **Noche** (con x16 se ve la transición entera).
+- ✅ **Sonido** (`audio/audio.gd`, autoload `Audio`; reglas en `audio/audio_mix.gd`; datos en
+  `data/audio.json`): música tranquila para planificar (tiempo parado o local cerrado) y otra
+  de aire de bossa para el servicio, con fundido entre las dos; ambiente de calle de fondo,
+  murmullo de la sala que crece con la gente dentro y chisporroteo de la cocina según los
+  platos al fuego; efectos de botones, construir (colocar, quitar, no se puede), campanilla de
+  la puerta al llegar un grupo, caja al cobrar, timbre del pase, plato roto y plato quemado
+  (la simulación avisa con la señal `service_event`). Volúmenes de música, ambiente y efectos
+  en el menú de la partida (se guardan en el móvil). A x8 y x16 se callan los efectos del
+  servicio; al salir de la app, silencio. Música y sonidos generados con ElevenLabs (música
+  suave y melódica: piano y guitarra al planificar, bossa nova tranquila en el servicio;
+  ambientes sin «aire» de fondo) y preparados con `tools/sonidos/preparar_elevenlabs.py` (bucle
+  sin corte, niveles igualados); en `tools/sonidos/README.md` están las descripciones usadas.
+  Se pueden cambiar por otros dejando el mismo nombre de archivo. En el navegador no suena nada hasta el primer toque y en
+  un iPhone en silencio no se oye: nada importante depende solo del sonido. Menú de pruebas:
+  **Qué suena**, forzar la música de servicio o de planificar y **Probar efectos**.
+- ✅ **Medidor de rendimiento** (menú de pruebas → Rendimiento; `debug/perf_meter.gd`,
+  `perf_sampler.gd`): imágenes por segundo, tiempo por imagen, llamadas de dibujo, objetos,
+  triángulos y memoria de vídeo en una esquina; **Medir 10 s** da media, peor y mejor para
+  comparar antes y después de un cambio; **Aparato y ajustes** dice con qué se dibuja (tipo
+  de aparato, gráfica, resolución, antialiasing, tamaño de las sombras y si se aplican los
+  ajustes de móvil).
+- ✅ IA de los personajes ([IA_PERSONAJES.md](IA_PERSONAJES.md)): necesidades, momentos y
+  decisiones por utilidad (cada persona sortea entre sus 2-3 mejores opciones y piensa cada
+  0,5-1 min de juego, escalonado):
+  - **clientes**: cada persona tiene hambre, sed, vejiga, comodidad, compañía y (niños y quien
+    va solo) entretenimiento; **momentos** con causa («+8 Plato buenísimo», «Plato frío»,
+    «Ruido de la mesa de al lado», «El jefe invita») que explican el ánimo, cuentan en la
+    valoración y deciden qué recuerda el vecino; deciden en la puerta si entran (cola,
+    suciedad, precios, prisa); la visita va por rondas (bebidas, comida con entrante para
+    compartir, postre o café, sobremesa, otra ronda de noche, pagar y recoger el abrigo);
+    bebidas y cafés los pone el camarero sin pasar por cocina; van al baño por la vejiga;
+    gestos (charlar, móvil, foto al plato, brindar, niño que corretea o llora); carta con
+    agua, refresco, caña, vino, café, bravas, croquetas y tarta de queso;
+  - **barrio**: cada perfil sale a sus horas y días (oficinistas a mediodía entre semana y con
+    prisa, familias el fin de semana, jubilados pronto, estudiantes tarde); parejas, familias
+    (con el mismo niño, con nombre), pandillas y compañeros que vuelven juntos; boca a boca
+    al cerrar el día (quien vino se lo cuenta a sus allegados y les queda un recuerdo de
+    oídas); algunos de los que pasan por la acera son vecinos y pueden entrar;
+  - **personal**: energía, hambre, sed, vejiga y compañía; la moral sale de ellas y de sus
+    momentos; descansos con calma (como mucho un tercio a la vez); rato libre con sentido
+    (servilletas, cubiertos, sillas, charlar, móvil); rasgos (perezoso, perfeccionista,
+    charlatán, torpe, madrugador, trasnochador, buen compañero, conflictivo) que al
+    contratar solo se intuyen; eligen tarea por urgencia, cercanía y cansancio, y se
+    coordinan; amistades, roces y discusiones que el gestor puede mediar; cocineros que van
+    de la nevera a la encimera, al fuego y al pase;
+  - ficha con necesidades reales, momentos, vínculos y lo que está haciendo; menú de pruebas
+    con situaciones preparadas (sobremesa de domingo, cola que asusta, oficinistas un
+    martes, domingo de familias, personal agotado, equipo con roces) y modos que muestran
+    por qué decide cada uno;
+  - se guardan vínculos, recuerdos de oídas, rasgos, necesidades y relaciones del personal
+    (lo que falte en una partida antigua se crea al cargar).
 - ✅ Cuatro barrios nuevos (apartado 5.1), solo con datos: **casco histórico** (turistas y
   locales a la vista), **residencial** (familias y fines de semana), **paseo marítimo**
-  (temporada de verano) y **obrero** (barato y estable). Ya son ocho; en la pantalla de
-  elegir barrio salen en dos filas y la tarjeta de la playa avisa «Lleno en verano, vacío en
-  invierno». Pendiente: sus ilustraciones de cabecera (de momento, un degradado de su color).
+  (temporada de verano) y **obrero** (barato y estable). Ya son ocho; en «Elige tu barrio»
+  la lista pasa a filas más bajas para que quepan todos con el botón a la vista, y la ficha
+  de la playa avisa «Lleno en verano, vacío en invierno».
 - Siguiente: fases 4-7 del mobiliario (cocina por niveles, luz/ruido/temperatura,
   mantenimiento, terraza) y la gestión.
 

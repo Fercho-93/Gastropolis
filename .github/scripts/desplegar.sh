@@ -75,6 +75,30 @@ for attempt in 1 2 3 4 5; do
     done
     echo '</ul></body></html>'
   } > site/pruebas/index.html
+
+  # Página de «no encontrado»: una app instalada en el móvil puede tener guardada una
+  # dirección vieja (p. ej. juego-<commit>.html de una publicación anterior, que ya no
+  # existe porque cada publicación rehace la web). En vez del 404 de GitHub, se lleva a la
+  # versión que toca: la de prueba de esa rama, si sigue publicada; si no, la última de
+  # prueba (para las de prueba) o la estable.
+  cat > site/404.html <<'HTML'
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gastrópolis</title><style>body{font-family:system-ui,sans-serif;background:#24324d;color:#fff;text-align:center;padding-top:30vh}a{color:#9cc3ff}</style></head><body>
+<p>Abriendo Gastrópolis…</p><p><small><a id="ir" href="/">Si no se abre, toca aquí</a></small></p>
+<script>
+(function () {
+  var parts = location.pathname.split('/');
+  var base = '/' + (parts[1] || '') + '/';
+  var i = parts.indexOf('pruebas');
+  var go = function (url) { document.getElementById('ir').href = url; location.replace(url); };
+  if (i < 0 || !parts[i + 1]) { go(base); return; }
+  var branch = base + 'pruebas/' + parts[i + 1] + '/';
+  fetch(branch + 'version.txt', { cache: 'no-store' })
+    .then(function (r) { go(r.ok ? branch : base + 'pruebas/ultima/'); })
+    .catch(function () { go(base + 'pruebas/ultima/'); });
+})();
+</script></body></html>
+HTML
   touch site/.nojekyll
 
   cd site

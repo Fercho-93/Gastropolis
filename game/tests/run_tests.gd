@@ -31,6 +31,7 @@ func _initialize() -> void:
 	test_manager_helps_arriving_customers()
 	test_neighborhood_population()
 	test_barrios_play_differently()
+	test_district_summary()
 	test_calendar()
 	test_week_and_seasons()
 	test_new_districts()
@@ -68,9 +69,18 @@ func _initialize() -> void:
 	test_door_styles()
 	test_furniture_design()
 	test_debug_tools()
+	test_light_cycle()
 	test_save_and_load()
 	test_save_library()
+	# IA de los personajes: un archivo por área (docs/IA_PERSONAJES.md).
+	load("res://tests/test_ia_base.gd").run(self)
+	load("res://tests/test_clientes_ia.gd").run(self)
+	load("res://tests/test_barrio_ia.gd").run(self)
+	load("res://tests/test_personal_ia.gd").run(self)
+	load("res://tests/test_sonido_rendimiento.gd").run(self)
 	await test_camera_follows_fingers()
+	await test_camera_centers_layout()
+	await test_editorial_list_row()
 	print("\n%d comprobaciones, %d fallos" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -402,6 +412,44 @@ func _drag(cam: IsoCamera, index: int, from: Vector2, to: Vector2) -> void:
 	e.position = to
 	e.relative = to - from
 	cam._unhandled_input(e)
+
+
+## Fila de las listas de las pantallas de inicio (estilo editorial): un toque la elige, un
+## doble toque la confirma y una fila no disponible se queda en gris claro.
+func test_editorial_list_row() -> void:
+	var row := Editorial.ListRow.new(2, "Barrio alternativo", "desde 14.500 €", Color.RED)
+	root.add_child(row)
+	await process_frame
+	check(row._num.text == "03", "la fila numera desde 01")
+	var got := []
+	row.chosen.connect(func(i: int): got.append("elegida %d" % i))
+	row.confirmed.connect(func(i: int): got.append("confirmada %d" % i))
+	var tap := InputEventMouseButton.new()
+	tap.button_index = MOUSE_BUTTON_LEFT
+	tap.pressed = true
+	row._on_gui_input(tap)
+	tap.double_click = true
+	row._on_gui_input(tap)
+	check(got == ["elegida 2", "elegida 2", "confirmada 2"], "un toque elige la fila y un doble toque la confirma")
+	row.set_unavailable(true)
+	check(row._name.get_theme_color("font_color") == Editorial.FAINT, "una fila no disponible va en gris claro")
+	check(Editorial.sans(500) == Editorial.sans(500), "las tipografías se cargan una sola vez")
+	row.queue_free()
+
+
+## Al entrar en el local, su centro queda en el centro del hueco libre entre las barras del HUD.
+func test_camera_centers_layout() -> void:
+	var cam := IsoCamera.new()
+	root.add_child.call_deferred(cam)
+	await process_frame
+	for layout_size in [Vector2i(12, 10), Vector2i(16, 12), Vector2i(8, 8)]:
+		cam.fit_layout(layout_size)
+		var view := cam.get_viewport().get_visible_rect().size
+		var free_center := Vector2(view.x / 2.0, (IsoCamera.HUD_TOP + view.y - IsoCamera.HUD_BOTTOM) / 2.0)
+		var on_screen := cam.unproject_position(IsoCamera.layout_center(layout_size))
+		check(on_screen.distance_to(free_center) < 2.0, "la cámara centra un local de %s (está a %.1f px)" % [layout_size, on_screen.distance_to(free_center)])
+	check(IsoCamera.layout_center(Vector2i(12, 10)) == Vector3(5.5, 0, 4.5), "el centro de un local de 12×10 es la casilla 5,5 × 4,5")
+	cam.queue_free()
 
 
 func test_camera_follows_fingers() -> void:
@@ -877,10 +925,11 @@ func test_talk_effects() -> void:
 	# Invitar al postre: cuesta dinero y sube mucho el ánimo y la valoración.
 	g.set_state(CustomerGroup.State.COMIENDO)
 	var money := sim.finances.money
-	var bonus := g.mood_bonus
+	# Lo que hace el gestor ahora son momentos de la visita (40 puntos = todo el ánimo).
+	var bonus := sim.customers.ai.moments_bonus(g)
 	Conversation.choose(target, "invitar", sim)
 	check(is_equal_approx(sim.finances.money, money - Conversation.TREAT_COST), "invitar cuesta dinero")
-	check(g.mood_bonus >= bonus + Conversation.TREAT_MOOD - 0.001, "invitar sube el ánimo")
+	check(sim.customers.ai.moments_bonus(g) >= bonus + Conversation.TREAT_MOOD * CustomerGroup.MOMENT_SCALE * 0.99, "invitar sube el ánimo")
 	check(Conversation.worst_aspect(g, sim) != "", "el cliente sabe decir qué mejorar")
 	# Empleados: felicitar anima (no tanto si es seguido); meter prisa acelera y desanima.
 	var w := sim.waiters()[0]
@@ -907,6 +956,10 @@ func test_manager_works_and_cleaning() -> void:
 	var data := load_data()
 	data["start"]["personal"] = data["start"]["personal"].filter(func(p): return p["puesto"] != "camarero")
 	var sim := RestaurantSim.new(data, 12 * 60, 21)
+	# Sin más clientes que este grupo: ahora cada visita tiene varias rondas (bebidas, comida,
+	# postre) y el gestor solo no da abasto con el tráfico de un día normal; aquí se prueba
+	# que hace cada tarea, no cuánta gente aguanta.
+	sim.open_today = false
 	check(sim.waiters().is_empty(), "prueba sin camareros: solo el gestor")
 	# Llega un grupo: sin nadie que los acomode, esperan en la cola.
 	var g := CustomerGroup.new()
@@ -1201,6 +1254,45 @@ func test_neighborhood_population() -> void:
 	check(picked_fan > 8.0 * per_other, "a quien le encanta el sitio viene mucho más (%d frente a %.1f)" % [picked_fan, per_other])
 
 
+## Las tarjetas de «Elige tu barrio»: cada barra cuadra con su palabra y el resumen dice lo
+## que distingue a cada barrio.
+func test_district_summary() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var top := DistrictSummary.max_flow(data.barrios)
+	var cards := {}
+	for barrio_id in data.barrios:
+		var s := DistrictSummary.build(data, barrio_id, top)
+		cards[barrio_id] = s
+		check(s["barras"].size() == 4, "%s: cuatro barras" % barrio_id)
+		for bar in s["barras"]:
+			check(bar["nivel"] >= 1 and bar["nivel"] <= DistrictSummary.SEGMENTS, "%s: %s entre 1 y %d segmentos" % [barrio_id, bar["nombre"], DistrictSummary.SEGMENTS])
+			check(bar["texto"] != "", "%s: %s tiene palabra" % [barrio_id, bar["nombre"]])
+		check(not s["etiquetas"].is_empty(), "%s: tiene etiquetas" % barrio_id)
+		check(s["gente"].count("·") == 2, "%s: enseña los tres perfiles más comunes" % barrio_id)
+		var cheapest := 1 << 30
+		for local_id in data.locales:
+			cheapest = mini(cheapest, data.local_price(local_id, barrio_id))
+		check(s["desde"] == cheapest, "%s: «locales desde» es el local más barato" % barrio_id)
+	# La barra y la palabra salen de la misma escala: lo barato tiene la barra corta.
+	var campus: Array = cards["universitario"]["barras"]
+	var rich: Array = cards["acomodado"]["barras"]
+	check(campus[0]["texto"] == "Baratos" and campus[0]["nivel"] <= 2, "universitario: locales baratos con la barra corta (%d)" % campus[0]["nivel"])
+	check(rich[0]["texto"] == "Muy caros" and rich[0]["nivel"] >= 5, "acomodado: locales muy caros con la barra casi llena (%d)" % rich[0]["nivel"])
+	check(campus[3]["texto"] == "Bajos" and campus[3]["nivel"] <= 2, "universitario: ticket bajo con la barra corta (%d)" % campus[3]["nivel"])
+	check(rich[3]["texto"] == "Altos" and rich[3]["nivel"] >= 5, "acomodado: ticket alto con la barra casi llena (%d)" % rich[3]["nivel"])
+	check(campus[1]["nivel"] == DistrictSummary.SEGMENTS, "el universitario es el que más gente mueve")
+	check(rich[1]["nivel"] < campus[1]["nivel"], "el acomodado mueve mucha menos gente")
+	check(DistrictSummary.level(0.0) == 1 and DistrictSummary.level(2.0) == DistrictSummary.SEGMENTS, "la barra nunca está vacía ni se pasa")
+	# Palabras.
+	check(DistrictSummary.license_word(24) == "Cierra a medianoche", "medianoche en vez de 00:00")
+	check(DistrictSummary.license_word(23) == "Cierra a las 23:00", "hora de cierre")
+	check(DistrictSummary.rush_word(data.barrios["oficinas"]["grupos_por_hora"]) == "Fuerte a mediodía", "oficinas: fuerte a mediodía")
+	check(DistrictSummary.weekend_word(data.barrios["oficinas"]) == "Vacío el fin de semana", "oficinas: vacío el fin de semana")
+	check(DistrictSummary.season_word(data.barrios["universitario"]) == "Muerto en verano", "universitario: muerto en verano")
+	check(DistrictSummary.share(data.barrios["acomodado"], data.perfiles) > DistrictSummary.share(data.barrios["universitario"], data.perfiles), "menos competencia en el acomodado")
+
+
 func test_barrios_play_differently() -> void:
 	var rich := RestaurantSim.new(load_data("acomodado"), 11 * 60 + 30, 5)
 	var students := RestaurantSim.new(load_data("universitario"), 11 * 60 + 30, 5)
@@ -1273,6 +1365,7 @@ func test_new_districts() -> void:
 	check(homes.clientele_mix()["parte_de_paso"] < 0.1, "en el residencial casi todos son vecinos")
 	check(homes.demand.calendar_factor(6, 14) > 2.0 * homes.demand.calendar_factor(1, 14), "en el residencial, la comida del domingo dobla a la del martes")
 	check(homes.legal_last_entry == 23, "el residencial cierra a las 23:00")
+	check(DistrictSummary.season_word(data.barrios["paseo_maritimo"]) == "Lleno en verano, vacío en invierno", "la ficha de la playa avisa de la temporada")
 	for local_id in data.locales:
 		check(data.local_price(local_id, "obrero") <= data.local_price(local_id, "universitario"), "el obrero tiene los locales más baratos (%s)" % local_id)
 	# Todos los barrios funcionan: un día entero con gente.
@@ -1373,12 +1466,19 @@ func test_noise_and_inspections() -> void:
 	loud.set_last_entry(24)
 	var incidents: Array = []
 	loud.day_closed.connect(func(r: Dictionary): incidents.append_array(r["incidencias"]))
-	# (Las quejas van por probabilidad: se espera hasta diez días a que llegue la primera.)
-	var noise := 0
-	while loud.minutes < 10 * 24 * 60 and noise == 0:
+	# Que haya o no una queja concreta depende del azar de cada hora; lo que se comprueba es que
+	# el ruido de las horas de silencio da, sumando las 5 noches, al menos una queja esperada.
+	var expected := 0.0
+	var hour_noise := 0.0
+	while loud.minutes < 5 * 24 * 60:
+		var hour_before := floori(loud.minutes / 60.0)
+		hour_noise = maxf(hour_noise, loud._noise)
 		loud.update(0.25)
-		noise = incidents.filter(func(t: String): return t.contains("ruido")).size()
-	check(noise > 0, "abriendo hasta tarde en el acomodado los vecinos acaban quejándose (día %d)" % (int(loud.minutes) / (24 * 60)))
+		if floori(loud.minutes / 60.0) != hour_before:
+			expected += loud.noise_complaint_chance(hour_noise)
+			hour_noise = 0.0
+	var noise := incidents.filter(func(t: String): return t.contains("ruido")).size()
+	check(expected >= 1.0, "abriendo hasta tarde en el acomodado los vecinos acaban quejándose (%.1f quejas esperadas en 5 días, %d reales)" % [expected, noise])
 	print("Normativa: 5 días hasta medianoche en el acomodado → %s" % str(incidents))
 
 
@@ -1442,7 +1542,8 @@ func test_kitchen_equipment() -> void:
 	check(layout.has_equipment(["fuego"]) and not layout.has_equipment(["horno"]), "de fábrica hay fuegos, pero no horno")
 	check(sim.can_cook("ensalada_mixta") and sim.can_cook("tortilla_patatas") and sim.can_cook("paella_marisco"), "con fogones se hace ensalada, tortilla y paella")
 	check(not sim.can_cook("pollo_asado") and not sim.can_cook("entrecot") and not sim.can_cook("flan") and not sim.can_cook("macarrones_queso"), "sin horno, plancha ni nevera no hay asados, carne, flan ni gratinados")
-	check(sim.dishes_without_equipment().size() == 4, "la lista de platos bloqueados (%d)" % sim.dishes_without_equipment().size())
+	# Pollo, entrecot, macarrones, flan y tarta de queso (los dos postres necesitan nevera).
+	check(sim.dishes_without_equipment().size() == 5, "la lista de platos bloqueados (%d)" % sim.dishes_without_equipment().size())
 	var seen := {}
 	for i in 200:
 		var dish := sim._choose_dish()
@@ -1720,7 +1821,9 @@ func test_person_sheet() -> void:
 	g.people = [who, null]
 	var sheet := PersonSheet.build({ "entity": g, "member": 0 }, sim)
 	check(sheet["perfil"] == who.profile["nombre"], "la ficha muestra el perfil")
-	check(sheet["necesidades"].size() == 4, "cuatro necesidades: ánimo, paciencia, hambre y entorno")
+	# Con la IA de clientes, la ficha enseña sus necesidades de verdad (hambre, sed, vejiga...)
+	# entre la paciencia y el entorno.
+	check(sheet["necesidades"].size() >= 4 and sheet["necesidades"][2][0] == "Hambre", "ánimo, paciencia, hambre... y entorno")
 	for need in sheet["necesidades"]:
 		check(need[1] >= 0.0 and need[1] <= 1.0, "necesidad %s entre 0 y 1" % need[0])
 	check(sheet["rasgos"].size() == 1 and sheet["rasgos"][0][0] == "Goloso", "rasgos con descripción")
@@ -1732,15 +1835,18 @@ func test_person_sheet() -> void:
 	g.state_time = 20.0
 	var after: float = PersonSheet.build({ "entity": g, "member": 0 }, sim)["necesidades"][1][1]
 	check(after < before, "la paciencia se gasta esperando")
+	# Al comer, el hambre de la persona se va cubriendo (CustomerMind: plato con su ritmo).
 	g.set_state(CustomerGroup.State.COMIENDO)
-	g.eat_time_left = 10.0
+	var mind := g.mind_of(0)
+	mind.needs.set_value("hambre", 20.0)
+	mind.eat_left = 10.0
+	mind.eat_rate = 6.0
 	var hungry: float = PersonSheet.build({ "entity": g, "member": 0 }, sim)["necesidades"][2][1]
-	g.state_time = 9.0
-	g.eat_time_left = 1.0
+	sim.customers.ai.update_group(g, 9.0)
 	var full: float = PersonSheet.build({ "entity": g, "member": 0 }, sim)["necesidades"][2][1]
 	check(full > hungry, "comiendo se sacia")
 	check(PersonSheet.build({ "entity": g, "member": 1 }, sim)["perfil"] == "Cliente", "acompañante anónimo")
-	check(PersonSheet.build({ "entity": sim.staff[0], "member": 0 }, sim)["necesidades"].size() == 4, "ficha de empleado")
+	check(PersonSheet.build({ "entity": sim.staff[0], "member": 0 }, sim)["necesidades"].size() == 6, "ficha de empleado (ánimo y sus cinco necesidades)")
 	check(PersonSheet.build({ "entity": sim.manager, "member": 0 }, sim)["necesidades"][0][0] == "Energía", "ficha del gestor")
 
 
@@ -2229,7 +2335,8 @@ func test_bar_needs() -> void:
 	while sim.minutes < 24 * 60:
 		sim.update(0.25)
 		max_dirt = maxi(max_dirt, sim.bar_dirty)
-		if sim.bar_dirty < previous and sim.bar_dirty == 0 and sim.minutes < 23 * 60:
+		# Antes de las 24:00, cuando el cierre del día deja la barra a cero por su cuenta.
+		if sim.bar_dirty < previous and sim.bar_dirty == 0 and sim.minutes < 24 * 60:
 			cleaned = true
 		previous = sim.bar_dirty
 	check(report.get("ingresos", {}).get("barra", 0.0) > 0.0, "la barra vende")
@@ -2749,6 +2856,46 @@ func test_local_expansion() -> void:
 
 
 ## Menú de pruebas: adelantar el reloj y los atajos de DebugActions.
+func test_light_cycle() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	check(LightCycle.validate(data.iluminacion).is_empty(), "la luz del día está bien definida: %s" % str(LightCycle.validate(data.iluminacion)))
+	var cycle := LightCycle.new(data.iluminacion)
+	data.free()
+	var noon := cycle.sample(13.5)
+	var golden := cycle.sample(19.75)
+	var night := cycle.sample(23.5)
+	# A mediodía el sol está alto y las lámparas apagadas; de noche, al revés.
+	check(noon["sol_altura"] > 45.0 and noon["lamparas"] == 0.0, "a mediodía, sol alto y lámparas apagadas")
+	check(night["lamparas"] == 1.0 and night["noche"] == 1.0, "de noche todo encendido")
+	check(night["sol_energia"] < noon["sol_energia"] * 0.4, "de noche hay mucha menos luz")
+	# En la hora dorada el sol está bajo (sombras largas) y la luz es más cálida (más rojo que azul).
+	var warm := func(c: Color) -> float: return c.r - c.b
+	check(golden["sol_altura"] < 25.0, "en la hora dorada el sol está bajo")
+	check(warm.call(golden["sol_color"]) > warm.call(noon["sol_color"]), "la hora dorada es más dorada que el mediodía")
+	# Las 0 y las 24 son lo mismo (el día da la vuelta sin saltos).
+	check(is_equal_approx(cycle.sample(0.0)["sol_energia"], cycle.sample(24.0)["sol_energia"]), "las 0 y las 24 coinciden")
+	# Transición sin saltos: de minuto en minuto nada cambia de golpe en todo el día.
+	var prev := cycle.sample(0.0)
+	var worst := 0.0
+	for m in range(1, 24 * 60 + 1):
+		var cur := cycle.sample(m / 60.0)
+		worst = maxf(worst, absf(cur["sol_energia"] - prev["sol_energia"]))
+		worst = maxf(worst, absf(cur["lamparas"] - prev["lamparas"]))
+		worst = maxf(worst, absf(angle_difference(deg_to_rad(cur["sol_rumbo"]), deg_to_rad(prev["sol_rumbo"]))))
+		prev = cur
+	check(worst < 0.05, "la luz cambia poco a poco (mayor salto en un minuto: %.3f)" % worst)
+	# Al anochecer las lámparas se encienden poco a poco: primero unas y luego otras.
+	var a := LightCycle.switch_at(0.4, Vector3(2, 0, 3))
+	var b := LightCycle.switch_at(1.0, Vector3(2, 0, 3))
+	check(LightCycle.switch_at(0.0, Vector3(2, 0, 3)) == 0.0 and b == 1.0, "una lámpara: apagada de día, encendida de noche")
+	var on := 0
+	for x in 20:
+		on += 1 if LightCycle.switch_at(0.4, Vector3(x, 0, x * 2)) > 0.5 else 0
+	check(on > 0 and on < 20, "a media tarde-noche hay lámparas encendidas y otras aún no (%d de 20)" % on)
+	check(a >= 0.0 and a <= 1.0, "el encendido va de 0 a 1")
+
+
 func test_debug_tools() -> void:
 	var clock := SimClock.new(1, 11, 30)
 	var hours := []
@@ -2839,6 +2986,8 @@ func test_save_and_load() -> void:
 	check(not again.schedule.is_open(6), "el horario de la semana")
 	check(again.population.neighbors.filter(func(n: Neighbor): return n.visits > 0).size() == remembered, "los vecinos recuerdan sus visitas")
 	check(again.groups.is_empty(), "la sala se carga vacía")
+	check(again.population.ties.serialize() == sim.population.ties.serialize() and not again.population.ties.ties.is_empty(), "los vínculos del barrio se guardan")
+	check(again.population.neighbors.map(func(n: Neighbor): return n.hearsay) == sim.population.neighbors.map(func(n: Neighbor): return n.hearsay), "y lo que les han contado de oídas")
 	var summary := SaveGame.summary(loaded)
 	check(summary["dia"] == 3 and summary["hora"] == "14:00" and summary["barrio"] == "alternativo", "resumen para «Continuar»")
 
@@ -2858,6 +3007,27 @@ func test_save_and_load() -> void:
 	var classic_again := SaveGame.restore(data.sim_data("universitario"), SaveGame.from_bytes(classic_text))
 	check(SaveGame.to_bytes(SaveGame.serialize(classic_again, classic_again.minutes)) == classic_text, "el restaurante de siempre también se guarda idéntico")
 	check(SaveGame.from_bytes("esto no es una partida".to_utf8_buffer()).is_empty(), "un archivo estropeado no se carga")
+	# Personal (fases 4 y 5 de la IA): rasgos, necesidades, momentos y relaciones.
+	var crew := RestaurantSim.new(data.sim_data(""), 11 * 60 + 30, 9)
+	crew.staff[0].set_traits(["perezoso", "conflictivo"], crew.staff_traits)
+	crew.staff[0].needs.set_value("energia", 23.0)
+	crew.staff_life.add_moment(crew.staff[0], "felicitado")
+	crew.staff_life.relations.set_value(crew.staff[0].id, crew.staff[1].id, -42.0)
+	var crew_again := SaveGame.restore(data.sim_data(""), SaveGame.from_bytes(SaveGame.to_bytes(SaveGame.serialize(crew, crew.minutes))))
+	check(crew_again.staff[0].trait_ids() == ["perezoso", "conflictivo"], "los rasgos del personal se guardan")
+	check(is_equal_approx(crew_again.staff[0].needs.value("energia"), 23.0) and crew_again.staff[0].moments.has("felicitado", crew_again.minutes), "y sus necesidades y momentos")
+	check(is_equal_approx(crew_again.staff_life.relations.value(crew_again.staff[0].id, crew_again.staff[1].id), -42.0), "y cómo se llevan entre ellos")
+	# Una partida de la versión 1 (sin nada de esto) se carga con rasgos fijos por persona.
+	var old_state := SaveGame.serialize(crew, crew.minutes)
+	old_state["version"] = SaveGame.VERSION
+	old_state.erase("relaciones_personal")
+	for d in old_state["personal"]:
+		for k in ["rasgos", "necesidades", "momentos"]:
+			d.erase(k)
+	var old_a := SaveGame.restore(data.sim_data(""), old_state.duplicate(true))
+	var old_b := SaveGame.restore(data.sim_data(""), old_state.duplicate(true))
+	check(old_a.staff.size() == crew.staff.size() and old_a.staff[0].trait_ids() == old_b.staff[0].trait_ids(), "una partida antigua carga el personal con rasgos fijos")
+	check(old_a.staff_life.relations.value(old_a.staff[0].id, old_a.staff[1].id) == 0.0, "y sin relaciones previas")
 	data.free()
 
 

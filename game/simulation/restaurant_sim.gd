@@ -19,6 +19,9 @@ signal rooms_changed
 signal finishes_changed
 ## El local ha cambiado de tamaño (se ha ampliado): hay que rehacer el escenario entero.
 signal local_resized
+## Ha pasado algo en el servicio que se puede oír o ver (sonidos, efectos): "llegada",
+## "cobro", "plato_listo", "plato_caido", "plato_quemado". `cell`: dónde.
+signal service_event(kind: String, cell: Vector2i)
 
 const MINUTES_PER_DAY := 24 * 60
 ## Hora a la que llega el pedido diario de materia prima.
@@ -68,6 +71,8 @@ const GHOST_AFTER := 4.0
 ## Veces que alguien vuelve a la misma casilla de camino a su destino (cediendo el paso una y
 ## otra vez) tras las que pasa como en un cruce forzado.
 const LOOP_GHOST_AT := 8
+## Casillas de más que se acepta andar para rodear a alguien que viene de frente.
+const MAX_DETOUR := 8
 ## Lo que se recupera al vender un mueble (lo comprado en la misma reforma se devuelve entero).
 const RESALE_FRACTION := 0.5
 ## Habitaciones: lo que se paga por una copa en la barra, minutos en el ropero y en el baño.
@@ -81,11 +86,6 @@ const BAR_MAX_DIRT := 12
 const WC_CLEAN_AT := 4
 const WC_MAX_DIRT := 8
 const WC_CLEAN_TIME := 2.0
-## Minutos esperando un puesto libre en los baños antes de enfadarse.
-const WC_PATIENCE := 8.0
-const COAT_TIME := 0.5
-const WC_MIN_TIME := 1.2
-const WC_MAX_TIME := 2.4
 ## Horas de última entrada que puede elegir el gestor (24 = hasta medianoche).
 const CLOSING_OPTIONS: Array[int] = [21, 22, 23, 24]
 ## Lo que pesa el ruido (personas × minutos tras la hora de silencio) en las quejas.
@@ -103,6 +103,8 @@ var menu: Dictionary = {}
 var staff: Array[StaffMember] = []
 var manager: Manager
 var groups: Array[CustomerGroup] = []
+## La visita de los clientes y su IA (customers.gd, customer_ai.gd).
+var customers: Customers
 ## Platos pendientes de empezar: [{grupo, receta}]
 var kitchen_queue: Array[Dictionary] = []
 var inventory := Inventory.new()
@@ -126,7 +128,7 @@ var property_local: Dictionary = {}
 ## Licencia de obras para ampliar el local: {estado: "" | "tramite" | "aprobada" | "denegada",
 ## dia_respuesta, dia_reintento, motivo}.
 var license: Dictionary = { "estado": "" }
-## Gente que busca trabajo (se renueva cada día): {nombre, velocidad, trato, habilidad, salario_dia}.
+## Gente que busca trabajo (se renueva cada día): {nombre, velocidad, trato, habilidad, salario_dia, rasgos}.
 var candidates: Array[Dictionary] = []
 ## Suciedad de la barra (sube con cada copa servida) y quién la está limpiando.
 var bar_dirty := 0
@@ -156,6 +158,8 @@ var _yield_until := {}
 ## Barrio donde está el local ({} si la partida no usa barrios) y sus vecinos.
 var barrio: Dictionary = {}
 var population: Population = null
+## Quién pasa por la acera y si entra (null si la partida no usa barrios).
+var street: StreetCrowd = null
 ## Cuánto se paga normalmente en el barrio respecto al precio de mercado (1 = normal).
 var price_level := 1.0
 ## Restaurantes rivales del barrio (null si la partida no usa barrios).
@@ -185,6 +189,13 @@ var free_build := false
 ## Muebles comprados en la reforma actual (uid -> precio pagado): se devuelven enteros.
 var _bought_this_session := {}
 var _next_group_id := 1
+## IA del personal (docs/IA_PERSONAJES.md, fases 4 y 5): tareas de los camareros, vida propia
+## (necesidades, descansos, relaciones) y cocina. Datos en personal_ia.json y rasgos_personal.json.
+var staff_ai: StaffAI
+var staff_life: StaffLife
+var kitchen: Kitchen
+## Rasgos de carácter del personal: id -> datos.
+var staff_traits: Dictionary = {}
 
 
 ## data: {ingredients, recipes, start, demand} tal y como los carga GameData.
@@ -195,6 +206,7 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 		rng.randomize()
 	ingredients = data["ingredients"]
 	recipes = data["recipes"]
+	customers = Customers.new(self, data.get("clientes_ia", {}), data.get("acciones_clientes", []))
 	var start: Dictionary = data["start"]
 	layout = RestaurantLayout.new(start["local"], data.get("muebles", {}), data.get("acabados", {}))
 	demand = Demand.new(data["demand"])
@@ -208,7 +220,8 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 		demand = Demand.new(barrio)
 		fixed_costs["alquiler"] = float(barrio["alquiler_dia"])
 		price_level = float(barrio["nivel_precios"])
-		population = Population.new(barrio, data["perfiles"], data["rasgos"], rng)
+		population = Population.new(barrio, data["perfiles"], data["rasgos"], rng, data.get("vida_barrio", {}))
+		street = StreetCrowd.new(hash([rng.seed, "calle"]))
 		competition = Competition.new(barrio.get("competencia", []), data["perfiles"])
 		rules = barrio.get("normativa", {})
 		legal_last_entry = int(rules.get("ultima_entrada_max", 24))
@@ -228,8 +241,15 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 	stock_targets = start["stock_objetivo"].duplicate()
 	for item in start["carta"]:
 		menu[item["receta"]] = float(item["precio"])
+	staff_traits = data.get("rasgos_personal", {})
+	var staff_cfg: Dictionary = data.get("personal_ia", {})
+	staff_ai = StaffAI.new(self, staff_cfg.get("tareas", {}))
+	staff_life = StaffLife.new(self, staff_cfg)
+	kitchen = Kitchen.new(self, staff_cfg.get("cocina", {}))
 	for d in start["personal"]:
-		staff.append(StaffMember.new(d, staff.size() + 1, layout.waiter_homes[0]))
+		var member := StaffMember.new(d, staff.size() + 1, layout.waiter_homes[0])
+		staff_life.setup_member(member, d.get("rasgos", null))
+		staff.append(member)
 	assign_homes(true)
 	refresh_candidates()
 	manager = Manager.new(layout.manager_home)
@@ -523,7 +543,13 @@ func _walk(m: Mover, key: String, dt: float) -> void:
 		m.reset_visits()
 		forced_passes += 1
 	if m.pos != before:
-		m.wait_time = 0.0
+		# Avanzar hacia su destino cuenta como moverse; ir y venir en un pasillo (dos que se
+		# esquivan a la vez sin fin) sigue contando como espera, para que acabe cediendo.
+		var goal := Vector2(m.goal)
+		if m.pos.distance_to(goal) < before.distance_to(goal):
+			m.wait_time = 0.0
+		else:
+			m.wait_time += dt * 0.5
 		return
 	var previous := m.wait_time
 	m.wait_time += dt
@@ -550,9 +576,12 @@ func _unblock(m: Mover, key: String) -> void:
 		if m.path.is_empty():
 			m.go_to(layout, real)
 		m.ghost = true
+		# La paciencia vuelve a empezar: si no, al paso siguiente seguiría pasado de espera y
+		# volvería a colarse (y a contar como otro cruce forzado) por el mismo atasco.
+		m.wait_time = 0.0
 		forced_passes += 1
 		return
-	if m.try_go_to(layout, goal, others) and (m.path.is_empty() or cell_free_for(m.path[0], key)):
+	if _detour_is_sensible(m, key, goal, others) and m.try_go_to(layout, goal, others) and (m.path.is_empty() or cell_free_for(m.path[0], key)):
 		m.detour_to = real if goal != real else Mover.NO_DETOUR
 		return
 	# Cara a cara en un pasillo estrecho: uno cede el paso (si no, los dos retroceden y
@@ -587,6 +616,21 @@ func _unblock(m: Mover, key: String) -> void:
 				m.path.clear()
 				m.path.append(c)
 				return
+
+
+## ¿Merece la pena rodear a quien le corta el paso? Si viene alguien de frente y el rodeo es
+## mucho más largo que el camino directo, mejor esperar a que uno ceda: si no, los dos dan
+## la vuelta entera al comedor en sentidos contrarios y se vuelven a encontrar de frente en el
+## mismo pasillo, una y otra vez (se veía con dos camareros y el pasillo del pase).
+func _detour_is_sensible(m: Mover, key: String, goal: Vector2i, others: Array[Vector2i]) -> bool:
+	if m.path.is_empty():
+		return true
+	var blocker := _agent_in(m.path[0], key)
+	if blocker.is_empty() or not _head_on(m, blocker[0]):
+		return true
+	var direct := layout.find_path(m.last_cell, goal).size()
+	var around := layout.find_path(m.last_cell, goal, others).size()
+	return around > 0 and around <= direct + MAX_DETOUR
 
 
 ## Quién (de los demás) ocupa esa casilla: [mover, clave] o [].
@@ -963,6 +1007,8 @@ func set_role(s: StaffMember, rol: String) -> String:
 		return problem
 	if not s.task.is_empty():
 		_end_waiter_task(s)
+	staff_life.stop_personal(s)
+	s.kitchen_step = {}
 	if s.rol == "cocina":
 		# Lo que estaba cocinando vuelve a la cola.
 		for t in s.tickets:
@@ -1013,6 +1059,10 @@ func refresh_candidates() -> void:
 			"habilidad": _hiring_rng.randi_range(30, 90),
 		}
 		c["salario_dia"] = candidate_salary(c)
+		# Su carácter, con su propio azar (para no cambiar el resto del candidato).
+		var traits_rng := RandomNumberGenerator.new()
+		traits_rng.seed = hash([day(), i, name, "rasgos"])
+		c["rasgos"] = StaffLife.random_traits(traits_rng, staff_traits)
 		candidates.append(c)
 
 
@@ -1036,7 +1086,7 @@ func hire(index: int) -> String:
 	var member := StaffMember.new({ "nombre": c["nombre"], "puesto": StaffMember.ROLE_WAITER, "rol": rol, "velocidad": c["velocidad"],
 			"trato": c["trato"], "habilidad": c["habilidad"], "salario_dia": c["salario_dia"] }, _next_staff_id, layout.spawn_cell)
 	_next_staff_id += 1
-	member.now = minutes
+	staff_life.setup_member(member, c.get("rasgos", []))
 	staff.append(member)
 	candidates.remove_at(index)
 	assign_homes()
@@ -1050,10 +1100,12 @@ func fire(s: StaffMember) -> String:
 		return "Ya no trabaja aquí"
 	if not s.task.is_empty():
 		_end_waiter_task(s)
+	staff_life.stop_personal(s)
 	for t in s.tickets:
 		kitchen_queue.push_front({ "grupo": t["grupo"], "receta": t["receta"] })
 	finances.spend("personal", s.salario_dia)
 	staff.erase(s)
+	staff_life.relations.forget(s.id)
 	assign_homes()
 	return ""
 
@@ -1503,54 +1555,19 @@ func restore(snap: Dictionary) -> void:
 	finishes_changed.emit()
 
 
-## Casillas donde hay alguien parado o yendo (para no mandar a dos al mismo sitio).
+## Envoltorio: ver Customers.reserved_use_cells.
 func _reserved_use_cells() -> Dictionary:
-	var taken := {}
-	for g in groups:
-		if g.wc_cell != Vector2i(-999, -999) and g.wc_state != "":
-			taken[g.wc_cell] = true
-		if g.coat_cell != Vector2i(-999, -999) and g.coat_state in ["yendo", "dejando"]:
-			taken[g.coat_cell] = true
-		for c in g.bar_cells:
-			taken[c] = true
-	return taken
+	return customers.reserved_use_cells()
 
 
-## Esperan mesa: si hay una barra con sitio para todos, se sientan a tomar algo.
+## Envoltorio: ver Customers.update_bar.
 func _update_bar(g: CustomerGroup, dt: float) -> void:
-	if not g.at_bar:
-		# Solo van a la barra si no hay mesa para ellos todavía.
-		if g.state_time < 0.5 or free_table_for(g) != null or not bar_open():
-			return
-		var free: Array[Vector2i] = []
-		var reserved := _reserved_use_cells()
-		for c in layout.bar_stools():
-			if not reserved.has(c) and not cells_taken_by_others("").has(c):
-				free.append(c)
-		if free.size() < g.size:
-			return
-		var picked: Array[Vector2i] = []
-		for i in g.size:
-			picked.append(free[i])
-		var moved := true
-		for i in g.size:
-			moved = g.members[i].go_to(layout, picked[i]) and moved
-		if not moved:
-			return
-		g.at_bar = true
-		g.bar_cells = picked
-		g.queue_cell = Vector2i(-999, -999)
-		return
+	customers.update_bar(g, dt)
 
 
-## ¿Están todos los del grupo ya sentados en sus taburetes?
+## Envoltorio: ver Customers.seated_at_bar.
 func _seated_at_bar(g: CustomerGroup) -> bool:
-	if g.bar_cells.size() < g.size:
-		return false
-	for i in g.size:
-		if not g.members[i].arrived() or g.members[i].last_cell != g.bar_cells[i]:
-			return false
-	return true
+	return customers.seated_at_bar(g)
 
 
 ## ¿Funciona la barra? Hace falta alguien que la sirva, bebidas y que no esté hecha un asco.
@@ -1560,40 +1577,14 @@ func bar_open() -> bool:
 	return inventory.amount("bebidas") >= 2.0 and bar_dirty < BAR_MAX_DIRT
 
 
-## El camarero de la barra sirve las copas: dinero en caja, menos bebidas, más suciedad
-## y más paciencia mientras esperan mesa.
+## Envoltorio: ver Customers.serve_bar.
 func _serve_bar(g: CustomerGroup) -> void:
-	g.bar_paid = true
-	if inventory.amount("bebidas") < float(g.size):
-		g.mood_bonus -= 0.03
-		if not _warned_no_drinks:
-			_warned_no_drinks = true
-			announcement.emit("¡Se han acabado las bebidas de la barra!", g.bar_cells[0])
-		return
-	inventory.stock["bebidas"] = inventory.amount("bebidas") - float(g.size)
-	finances.earn("barra", BAR_DRINK_PRICE * g.size * price_level)
-	bar_dirty += g.size
-	g.patience_bonus += CustomerGroup.PATIENCE[CustomerGroup.State.EN_COLA] * 0.8
-	g.mood_bonus += 0.03
+	customers.serve_bar(g)
 
 
-## Quien deja los abrigos: va al ropero, tarda un momento y se une al grupo en la mesa.
+## Envoltorio: ver Customers.update_coat.
 func _update_coat(g: CustomerGroup, dt: float) -> void:
-	var leader := g.members[0]
-	match g.coat_state:
-		"yendo":
-			if leader.arrived() and leader.last_cell == g.coat_cell:
-				g.coat_state = "dejando"
-				g.coat_timer = COAT_TIME
-		"dejando":
-			g.coat_timer -= dt
-			if g.coat_timer <= 0.0:
-				leader.go_to(layout, g.table.seats[0])
-				g.coat_state = "volviendo"
-		"volviendo":
-			if leader.arrived() and leader.last_cell == g.table.seats[0]:
-				g.coat_state = ""
-				g.mood_bonus += 0.05
+	customers.update_coat(g, dt)
 
 
 ## Baños que se pueden usar: funcionan (tienen inodoro y lavabo) y no están hechos un asco.
@@ -1632,71 +1623,9 @@ func _bathroom_cell(room_id: int, from: Vector2i) -> Vector2i:
 	return from
 
 
-## Uno del grupo necesita ir al baño mientras esperan o comen: va a un puesto libre, tarda
-## un rato y vuelve. Si los puestos están ocupados espera (y se impacienta); sin baños
-## utilizables se queja, y eso cuenta en la valoración. Cada uso ensucia los baños.
+## Envoltorio: ver Customers.update_wc.
 func _update_wc(g: CustomerGroup, dt: float) -> void:
-	if g.table == null or g.wc_member >= g.members.size():
-		return
-	var member := g.members[g.wc_member]
-	var seat: Vector2i = g.table.seats[g.wc_member]
-	match g.wc_state:
-		"":
-			if not g.wc_need or g.wc_done or g.coat_state != "":
-				return
-			if g.state != CustomerGroup.State.ESPERANDO_COMIDA and g.state != CustomerGroup.State.COMIENDO:
-				return
-			if g.state_time < 2.0 or not member.arrived() or member.last_cell != seat:
-				return
-			var rooms := usable_bathrooms()
-			if rooms.is_empty():
-				g.wc_done = true
-				g.wc_denied = true
-				g.mood_bonus -= 0.15
-				day_stats["sin_banos"] += 1
-				var broken := not layout.rooms_of("aseos").is_empty()
-				announcement.emit("Los baños están fuera de servicio" if broken else "Alguien pregunta por los baños… ¡y no hay!", seat)
-				return
-			var reserved := _reserved_use_cells()
-			var taken := cells_taken_by_others("")
-			var options: Array = []
-			for room in rooms:
-				for c in layout.stall_cells(room):
-					if not reserved.has(c) and not taken.has(c):
-						options.append([c, room["id"]])
-			if options.is_empty():
-				# Todos los puestos ocupados: esperan su turno, pero no eternamente.
-				g.wc_wait += dt
-				if g.wc_wait > WC_PATIENCE and not g.wc_denied:
-					g.wc_denied = true
-					g.mood_bonus -= 0.06
-					announcement.emit("Hay cola para el baño", seat)
-				return
-			var pick: Array = options[rng.randi() % options.size()]
-			if member.go_to(layout, pick[0]):
-				g.wc_state = "yendo"
-				g.wc_cell = pick[0]
-				g.wc_room = pick[1]
-		"yendo":
-			if member.arrived() and member.last_cell == g.wc_cell:
-				g.wc_state = "dentro"
-				g.wc_timer = rng.randf_range(WC_MIN_TIME, WC_MAX_TIME)
-		"dentro":
-			g.wc_timer -= dt
-			if g.wc_timer <= 0.0:
-				member.go_to(layout, seat)
-				g.wc_state = "volviendo"
-				var before: int = wc_dirt.get(g.wc_room, 0)
-				wc_dirt[g.wc_room] = before + 1
-				if before + 1 == WC_CLEAN_AT or before + 1 == WC_MAX_DIRT:
-					rooms_changed.emit()
-		"volviendo":
-			if member.arrived() and member.last_cell == seat:
-				g.wc_state = ""
-				g.wc_done = true
-				g.wc_cell = Vector2i(-999, -999)
-				if not g.wc_denied:
-					g.mood_bonus += 0.03
+	customers.update_wc(g, dt)
 
 
 # --- Horario y normativa del barrio -------------------------------------------------
@@ -1824,13 +1753,14 @@ func _spawn_customers(dt: float) -> void:
 	# Quien vive cerca conoce el sitio aunque esté escondido; aun así, verlo ayuda.
 	var neighbor_rate := multiplier * (1.0 - visitor_base_share()) * lerpf(1.0, street_visibility(), 0.3) * float(near["factor"])
 	for i in demand.arrivals(hour(), dt, neighbor_rate, rng):
-		# Quien viene son vecinos de verdad (si a nadie le apetece venir, no viene nadie).
-		var neighbors := population.pick_group(demand.random_size(rng), day(), rng, near["accept"])
-		if not neighbors.is_empty():
-			_add_group(neighbors.size(), neighbors)
+		# Quien viene son vecinos de verdad (si a nadie le apetece venir, no viene nadie): los
+		# que a esta hora suelen salir, casi siempre con su pareja, su familia o sus amigos.
+		var outing := population.form_group(demand.random_size(rng), day(), hour(), rng, near["accept"])
+		if not outing["personas"].is_empty():
+			_add_group(outing["personas"].size(), outing["personas"], outing)
 	var far: Dictionary = market["de_paso"]
 	for i in demand.arrivals(hour(), dt, multiplier * visitor_rate() * float(far["rate"]), rng):
-		var visitors := population.visitor_group(demand.random_size(rng), rng, far["accept"])
+		var visitors := population.visitor_group(demand.random_size(rng), rng, far["accept"], day(), hour())
 		if not visitors.is_empty():
 			_add_group(visitors.size(), visitors)
 
@@ -1881,11 +1811,21 @@ func clientele_mix() -> Dictionary:
 	return { "vecinos": near, "de_paso": far, "parte_de_paso": far / maxf(near + far, 0.001) }
 
 
-func _add_group(size: int, people: Array) -> void:
+## people: Neighbor de cada miembro (null para niños o anónimos). outing: lo que devuelve
+## Population.form_group ({vinculo, nino}) si vienen con un vínculo.
+func _add_group(size: int, people: Array, outing: Dictionary = {}) -> void:
 	var g := CustomerGroup.new()
 	g.id = _next_group_id
 	_next_group_id += 1
 	g.size = size
+	g.tie_id = int(outing.get("vinculo", -1))
+	if outing.get("nino", "") != "":
+		# El hijo de la familia: siempre el mismo, en el sitio que le guardan (el último).
+		g.child_member = people.rfind(null)
+		g.child_name = outing["nino"]
+	for p in people:
+		if p != null:
+			p.outing_day = day()
 	if not people.is_empty():
 		g.people.assign(people)
 		g.patience_factor = g.factor("paciencia") * rng.randf_range(0.85, 1.15)
@@ -1897,11 +1837,15 @@ func _add_group(size: int, people: Array) -> void:
 		g.members.append(member)
 	_give_personality(g)
 	groups.append(g)
+	service_event.emit("llegada", layout.spawn_cell)
 
 
 ## Algunos grupos son especiales: habituales, críticos, cumpleaños, familias con niños.
 func _give_personality(g: CustomerGroup) -> void:
-	if g.size >= 3 and rng.randf() < 0.45:
+	# Con barrio, los niños vienen con su familia (form_group); sin él, en cualquier grupo grande.
+	var head_profile: String = g.person(0).profile.get("id", "") if g.person(0) != null else ""
+	var may_bring_child := g.child_member < 0 and (population == null or head_profile == "familia")
+	if may_bring_child and g.size >= 3 and rng.randf() < 0.45:
 		g.child_member = g.size - 1
 		if g.child_member < g.people.size():
 			g.people[g.child_member] = null
@@ -1922,118 +1866,72 @@ func _give_personality(g: CustomerGroup) -> void:
 		announcement.emit("Ha llegado %s, cliente habitual" % g.regular_name, layout.spawn_cell)
 
 
+## Al cerrar el día, quien vino se lo cuenta a sus allegados (WordOfMouth). Va al informe.
+func _word_of_mouth() -> void:
+	if population != null:
+		day_stats["boca_a_boca"] = WordOfMouth.spread(population, day() - 1, rng)
+
+
+## Lo que ve desde la acera quien se para a mirar el local (para StreetCrowd).
+func street_view() -> Dictionary:
+	var queue := 0
+	for g in groups:
+		if g.table == null:
+			queue += 1
+	return { "abierto": is_open_for_new_customers(), "dia": day(), "hora": hour(), "cola": queue,
+			"precio": menu_price_ratio() if not menu.is_empty() else 1.0 }
+
+
+## Alguien de la calle se ha parado a mirar: ¿entra? Si entra, llega como cualquier grupo.
+## La escena de la calle lo pregunta; la decisión es de StreetCrowd (lógica pura).
+func consider_entering(people: Array) -> bool:
+	if street == null or population == null:
+		return false
+	if not street.decide(people, street_view(), population.social.get("calle", {})):
+		return false
+	return walk_in(people)
+
+
+## Entran en el local unos vecinos que pasaban por la calle (por la misma vía que el resto
+## de grupos). false si está cerrado o no hay nadie.
+func walk_in(people: Array) -> bool:
+	if people.is_empty() or not is_open_for_new_customers():
+		return false
+	_add_group(people.size(), people)
+	day_stats["de_la_calle"] = int(day_stats.get("de_la_calle", 0)) + 1
+	var head: Neighbor = people[0]
+	announcement.emit("%s pasaba por la calle y ha entrado" % head.nombre, layout.spawn_cell)
+	return true
+
+
+## Envoltorio: ver Customers.update.
 func _update_groups(dt: float) -> void:
-	_update_queue_positions()
-	for g in groups:
-		g.state_time += dt
-		for m in g.members:
-			_walk(m, "g%d" % g.id, dt)
-		match g.state:
-			CustomerGroup.State.LLEGANDO:
-				if g.all_arrived():
-					g.set_state(CustomerGroup.State.EN_COLA)
-			CustomerGroup.State.EN_COLA:
-				_update_bar(g, dt)  # Esperan mesa (en la calle o sentados en la barra).
-			CustomerGroup.State.YENDO_A_MESA:
-				_update_coat(g, dt)
-				if g.all_arrived() and g.coat_state == "":
-					g.set_state(CustomerGroup.State.ESPERANDO_PEDIR)
-					_bother_neighbors_if_noisy(g)
-			CustomerGroup.State.COMIENDO:
-				g.eat_time_left -= dt
-				if g.eat_time_left <= 0.0:
-					g.set_state(CustomerGroup.State.ESPERANDO_CUENTA)
-			CustomerGroup.State.SALIENDO:
-				if g.all_arrived():
-					g.set_state(CustomerGroup.State.FUERA)
-		_update_wc(g, dt)
-		if g.is_fed_up():
-			_leave_angry(g, _fed_up_reason(g))
+	customers.update(dt)
 
 
-## Un niño que se aburre esperando la comida se levanta a corretear y luego vuelve.
+## Envoltorio: ver Customers.update_child.
 func _update_child(g: CustomerGroup, dt: float) -> void:
-	if g.child_member < 0 or g.table == null:
-		return
-	var kid := g.members[g.child_member]
-	var seat := g.table.seats[g.child_member]
-	var waiting_food := g.state == CustomerGroup.State.ESPERANDO_COMIDA
-	match g.child_state:
-		"":
-			if waiting_food and kid.arrived() and kid.last_cell == seat:
-				g.child_timer += dt
-				if g.child_timer > 6.0 and rng.randf() < dt * 0.15:
-					var spot := _random_free_cell_near(g.table.cell, 3)
-					if spot != Vector2i(-999, -999):
-						kid.go_to(layout, spot)
-						g.child_state = "jugando"
-						g.child_timer = 0.0
-		"jugando":
-			g.child_timer += dt
-			if not waiting_food or (kid.arrived() and g.child_timer > 2.5):
-				kid.go_to(layout, seat)
-				g.child_state = "volviendo"
-		"volviendo":
-			if kid.arrived() and kid.last_cell == seat:
-				g.child_state = ""
-				g.child_timer = 0.0
+	customers.update_child(g, dt)
 
 
+## Envoltorio: ver Customers.random_free_cell_near.
 func _random_free_cell_near(center: Vector2i, radius: int) -> Vector2i:
-	var options: Array[Vector2i] = []
-	var taken := cells_taken_by_others("")
-	for dx in range(-radius, radius + 1):
-		for dy in range(-radius, radius + 1):
-			var c := center + Vector2i(dx, dy)
-			if c.x >= 0 and layout.can_stand(c) and not taken.has(c) and not stains.has(c):
-				options.append(c)
-	return options[rng.randi() % options.size()] if not options.is_empty() else Vector2i(-999, -999)
+	return customers.random_free_cell_near(center, radius)
 
 
-## Un grupo muy enfadado se queja en voz alta y molesta a las mesas de al lado.
+## Envoltorio: ver Customers.maybe_complain.
 func _maybe_complain(g: CustomerGroup) -> void:
-	if g.complained or g.table == null or not CustomerGroup.PATIENCE.has(g.state):
-		return
-	# Se quejan cuando la espera pasa de vez y media su paciencia (poco antes de irse).
-	if g.state_time < 1.5 * g.patience_limit() and g.mood() > 0.3:
-		return
-	g.complained = true
-	# La gente educada casi nunca monta un numerito.
-	if rng.randf() > g.factor("quejas"):
-		return
-	g.shout_until = minutes + 4.0
-	for other in groups:
-		if other != g and other.table != null and Vector2(other.table.cell).distance_to(Vector2(g.table.cell)) <= 3.5:
-			other.mood_bonus -= 0.04
+	customers.maybe_complain(g)
 
 
-## Un grupo ruidoso molesta un poco a las mesas de al lado mientras está sentado.
+## Envoltorio: ver Customers.bother_neighbors_if_noisy.
 func _bother_neighbors_if_noisy(g: CustomerGroup) -> void:
-	if not g.has_trait("ruidoso") or g.table == null:
-		return
-	for other in groups:
-		if other != g and other.table != null and Vector2(other.table.cell).distance_to(Vector2(g.table.cell)) <= 3.0:
-			other.mood_bonus -= 0.03
+	customers.bother_neighbors_if_noisy(g)
 
 
-## Los grupos que esperan mesa forman cola en la calle, en orden de llegada.
+## Envoltorio: ver Customers.update_queue_positions.
 func _update_queue_positions() -> void:
-	var index := 0
-	var seated_people := 0
-	for g in groups:
-		if g.state != CustomerGroup.State.LLEGANDO and g.state != CustomerGroup.State.EN_COLA:
-			continue
-		if g.at_bar:
-			continue
-		# Los primeros que caben en los bancos y sofás de espera esperan sentados (más a gusto).
-		seated_people += g.size
-		g.waiting_seated = seated_people <= layout.waiting_seats
-		var target := layout.queue_cells[mini(index, layout.queue_cells.size() - 1)]
-		index += 1
-		if g.queue_cell != target:
-			g.queue_cell = target
-			for m in g.members:
-				m.go_to(layout, target)
+	customers.update_queue_positions()
 
 
 ## Mesa libre, limpia y del tamaño justo para el grupo (o null si no hay).
@@ -2078,27 +1976,9 @@ func first_in_queue() -> CustomerGroup:
 	return null
 
 
-## Lleva al grupo a su mesa (ya reservada en g.table).
+## Envoltorio: ver Customers.seat.
 func _seat(g: CustomerGroup) -> void:
-	if g.birthday:
-		announcement.emit("¡Hay un cumpleaños en una mesa!", g.table.cell)
-	g.at_bar = false
-	g.waiting_seated = false
-	g.bar_cells.clear()
-	g.comfort = g.table.comfort
-	for i in g.members.size():
-		g.members[i].go_to(layout, g.table.seats[i])
-	# A veces hace falta ir al baño durante la comida (un miembro del grupo).
-	g.wc_need = rng.randf() < (0.3 if g.size == 1 else 0.5)
-	g.wc_member = rng.randi() % g.size
-	# Quien lidera el grupo pasa antes por el ropero a dejar los abrigos.
-	var coat_spots := layout.working_use_cells("ropero")
-	if not coat_spots.is_empty() and rng.randf() < 0.7:
-		var spot := coat_spots[rng.randi() % coat_spots.size()]
-		if g.members[0].go_to(layout, spot):
-			g.coat_state = "yendo"
-			g.coat_cell = spot
-	g.set_state(CustomerGroup.State.YENDO_A_MESA)
+	customers.seat(g)
 
 
 ## Limpieza que perciben los clientes: baja con las manchas y las mesas sin recoger.
@@ -2123,44 +2003,19 @@ func _add_stain_near(cell: Vector2i) -> void:
 		stains[options[rng.randi() % options.size()]] = null
 
 
+## Envoltorio: ver Customers.fed_up_reason.
 func _fed_up_reason(g: CustomerGroup) -> String:
-	match g.state:
-		CustomerGroup.State.EN_COLA: return "No había mesa"
-		CustomerGroup.State.ESPERANDO_PEDIR: return "Nadie les tomó nota"
-		CustomerGroup.State.ESPERANDO_COMIDA: return "La comida tardó demasiado"
-		CustomerGroup.State.ESPERANDO_CUENTA: return "Se fueron sin pagar"
-	return "Se cansaron de esperar"
+	return customers.fed_up_reason(g)
 
 
+## Envoltorio: ver Customers.leave_angry.
 func _leave_angry(g: CustomerGroup, reason: String) -> void:
-	g.left_angry = true
-	g.leave_reason = reason
-	g.satisfaction = rng.randf_range(5.0, 15.0)
-	day_stats["grupos_perdidos"] += 1
-	day_stats["motivos_perdida"][reason] = day_stats["motivos_perdida"].get(reason, 0) + 1
-	_update_reputation(g.satisfaction)
-	_remember_visit(g, "Se fue sin comer: %s" % reason.to_lower())
-	_leave(g)
+	customers.leave_angry(g, reason)
 
 
+## Envoltorio: ver Customers.leave.
 func _leave(g: CustomerGroup) -> void:
-	if g.table != null:
-		# Si han llegado a comer, dejan la mesa con platos sucios (y a veces alguna mancha).
-		if not g.dishes.is_empty():
-			g.table.dirty = true
-			if rng.randf() < 0.25:
-				_add_stain_near(g.table.cell)
-		g.table.group = null
-		g.table = null
-	kitchen_queue = kitchen_queue.filter(func(t: Dictionary): return t["grupo"] != g)
-	g.wc_state = ""
-	g.coat_state = ""
-	g.at_bar = false
-	g.bar_cells.clear()
-	g.set_state(CustomerGroup.State.SALIENDO)
-	for m in g.members:
-		m.go_to(layout, layout.spawn_cell)
-	group_left.emit(g)
+	customers.leave(g)
 
 
 func _update_reputation(satisfaction: float) -> void:
@@ -2168,618 +2023,167 @@ func _update_reputation(satisfaction: float) -> void:
 
 
 # --- Camareros (y el gestor cuando echa una mano) ---------------------------------
+# La lógica está en StaffAI (staff_ai.gd); aquí quedan los nombres de siempre.
 
 func _update_waiters(dt: float) -> void:
-	for w in waiters():
-		if w.talking:
-			continue
-		_walk(w.mover, "s%d" % w.id, dt)
-		if w.task.is_empty():
-			_assign_waiter_task(w, _allowed_for(w))
-		else:
-			_preempt_cleaning(w)
-		if w.task.is_empty():
-			# Vuelve a su sitio, si no se lo ha ocupado nadie.
-			if w.mover.arrived() and w.mover.last_cell != w.home and cell_free_for(w.home, "s%d" % w.id):
-				w.mover.go_to(layout, w.home)
-		else:
-			_progress_waiter_task(w, dt)
+	staff_ai.update_waiters(dt)
 
 
 ## Busca la tarea más urgente para `w` (camarero o gestor). `allowed`: si no está vacío,
 ## solo esas tareas. Devuelve si ha cogido alguna.
 func _assign_waiter_task(w, allowed: Array = []) -> bool:
-	var best := _find_task(allowed)
-	if best.is_empty():
-		return false
-	start_task(w, best)
-	return true
+	return staff_ai.assign_task(w, allowed)
 
 
 ## La tarea pendiente más urgente (sin cogerla todavía), o vacío si no hay.
 func _find_task(allowed: Array = []) -> Dictionary:
-	var best := {}
-	var queue_head := first_in_queue()
-	for g in groups:
-		if g.waiter != null:
-			continue
-		var kind := ""
-		if g.is_food_ready():
-			kind = "servir"
-		elif g.state == CustomerGroup.State.ESPERANDO_CUENTA:
-			kind = "cobrar"
-		elif g.state == CustomerGroup.State.ESPERANDO_PEDIR:
-			kind = "pedido"
-		elif g.state == CustomerGroup.State.EN_COLA and free_table_for(g) != null:
-			kind = "acomodar"
-		elif g.state == CustomerGroup.State.EN_COLA and g.at_bar and not g.bar_paid and _seated_at_bar(g):
-			kind = "barra"
-		if kind != "":
-			best = _better_task(best, { "tipo": kind, "grupo": g, "edad": g.state_time }, allowed)
-	if allowed.has("cocinar"):
-		if manager.ready_count() > 0:
-			# Un plato terminado se pasa si no se recoge: tiene prisa.
-			best = _better_task(best, { "tipo": "cocinar", "edad": manager.longest_wait(), "prioridad": 0.5 }, allowed)
-		elif not kitchen_queue.is_empty() and manager_free_slots() > 0:
-			best = _better_task(best, { "tipo": "cocinar", "edad": 0.0 }, allowed)
-	if bar_dirty >= BAR_CLEAN_AT and bar_cleaner == null and not layout.bar_posts().is_empty():
-		var urgent_bar := bar_dirty >= BAR_MAX_DIRT
-		best = _better_task(best, { "tipo": "limpiar_barra", "edad": float(bar_dirty), "prioridad": 1.5 if urgent_bar else 6.0 }, allowed)
-	for room in layout.rooms_of("aseos"):
-		var dirt: int = wc_dirt.get(room["id"], 0)
-		if dirt >= WC_CLEAN_AT and not wc_cleaning.has(room["id"]) and layout.room_ready(room):
-			best = _better_task(best, { "tipo": "limpiar_bano", "sala_id": room["id"], "edad": float(dirt),
-					"prioridad": 1.5 if dirt >= WC_MAX_DIRT else 5.5 }, allowed)
-	# Si hay gente esperando mesa, recoger las mesas sucias corre prisa.
-	var queue_waiting := queue_head != null and free_table_for(queue_head) == null
-	for table in layout.tables:
-		if table.dirty and table.cleaner == null:
-			var cleanup := { "tipo": "recoger_mesa", "mesa": table, "edad": 0.0 }
-			if queue_waiting and table.capacity() >= queue_head.size:
-				cleanup["prioridad"] = 1.5
-			best = _better_task(best, cleanup, allowed)
-	for cell in stains:
-		if stains[cell] == null:
-			best = _better_task(best, { "tipo": "fregar", "celda": cell, "edad": 0.0 }, allowed)
-	return best
+	return staff_ai.find_task(allowed)
 
 
-## Si está limpiando y un cliente necesita algo, lo deja y atiende al cliente.
-## Con un plato listo esperando en el fuego, deja lo que esté yendo a hacer (menos servir
-## o cobrar, que ya lleva en la mano) y va a recogerlo.
 func _preempt_for_dishes(w) -> void:
-	if w.task.is_empty() or w.task["tipo"] in ["cocinar", "servir", "cobrar"] or w.task["fase"] == "atender":
-		return
-	if w.longest_wait() < 1.0:
-		return
-	_end_waiter_task(w)
-	start_task(w, { "tipo": "cocinar", "edad": w.longest_wait(), "prioridad": 0.5 })
+	staff_ai.preempt_for_dishes(w)
 
 
 func _preempt_cleaning(w) -> void:
-	if w.task.is_empty() or not CLEANING_TASKS.has(w.task["tipo"]) or w.task.get("prioridad", 9.0) < 2.0:
-		return
-	if w.task["fase"] == "atender":
-		return
-	var urgent_kinds := ["servir", "cobrar", "acomodar", "pedido"]
-	var mine := _allowed_for(w)
-	if not mine.is_empty():
-		urgent_kinds = urgent_kinds.filter(func(k: String): return mine.has(k))
-	if urgent_kinds.is_empty():
-		return
-	var urgent := _find_task(urgent_kinds)
-	if not urgent.is_empty():
-		_end_waiter_task(w)
-		start_task(w, urgent)
+	staff_ai.preempt_cleaning(w)
 
 
 func _better_task(current: Dictionary, candidate: Dictionary, allowed: Array) -> Dictionary:
-	if not allowed.is_empty() and not allowed.has(candidate["tipo"]):
-		return current
-	if current.is_empty():
-		return candidate
-	var a: float = candidate.get("prioridad", WAITER_PRIORITY[candidate["tipo"]])
-	var b: float = current.get("prioridad", WAITER_PRIORITY[current["tipo"]])
-	if a < b or (a == b and candidate["edad"] > current["edad"]):
-		return candidate
-	return current
+	return staff_ai.better_task(current, candidate, allowed)
 
 
 ## Empieza una tarea {tipo, grupo|mesa|celda} para un camarero o el gestor.
 func start_task(w, task: Dictionary) -> void:
-	w.task = task
-	w.task["tiempo"] = 0.0
-	match task["tipo"]:
-		"servir":
-			task["grupo"].waiter = w
-			task["fase"] = "ir_pase"
-			w.mover.go_to(layout, layout.pass_cell)
-		"cobrar", "pedido":
-			task["grupo"].waiter = w
-			task["fase"] = "ir_mesa"
-			w.mover.go_to(layout, task["grupo"].table.service_cell)
-		"acomodar":
-			var g: CustomerGroup = task["grupo"]
-			g.waiter = w
-			g.table = free_table_for(g)
-			g.table.group = g
-			task["fase"] = "ir_recepcion"
-			w.mover.go_to(layout, layout.reception_cell)
-		"cocinar":
-			task["fase"] = "ir_cocina"
-			w.mover.go_to(layout, manager_cook_cell())
-		"recoger_mesa":
-			task["mesa"].cleaner = w
-			task["fase"] = "ir_mesa"
-			w.mover.go_to(layout, task["mesa"].service_cell)
-		"fregar":
-			stains[task["celda"]] = w
-			task["fase"] = "ir_mesa"
-			w.mover.go_to(layout, task["celda"])
-		"limpiar_bano":
-			wc_cleaning[task["sala_id"]] = w
-			task["fase"] = "ir_bano"
-			w.mover.go_to(layout, _bathroom_cell(task["sala_id"], w.mover.last_cell))
-		"barra", "limpiar_barra":
-			if task["tipo"] == "barra":
-				task["grupo"].waiter = w
-			else:
-				bar_cleaner = w
-			task["fase"] = "ir_barra"
-			var posts := layout.bar_posts()
-			# El gestor (cuando cubre la barra) no tiene puesto propio: va al primero de la barra.
-			var home: Vector2i = w.home if w is StaffMember else layout.manager_home
-			w.mover.go_to(layout, home if posts.has(home) or posts.is_empty() else posts[0])
+	staff_ai.start_task(w, task)
 
 
 func _progress_waiter_task(w, dt: float) -> void:
-	var g: CustomerGroup = w.task.get("grupo")
-	if g != null and (g.state == CustomerGroup.State.SALIENDO or g.state == CustomerGroup.State.FUERA):
-		_end_waiter_task(w)
-		return
-	if w.task["tipo"] == "fregar" and not stains.has(w.task["celda"]):
-		_end_waiter_task(w)
-		return
-	if w.task["tipo"] == "barra" and (not g.at_bar or layout.bar_posts().is_empty()):
-		_end_waiter_task(w)
-		return
-	if w.task["tipo"] == "limpiar_barra" and layout.bar_posts().is_empty():
-		_end_waiter_task(w)
-		return
-	if w.task["tipo"] == "cocinar" and kitchen_queue.is_empty() and manager.ready_count() == 0:
-		_end_waiter_task(w)
-		return
-	match w.task["fase"]:
-		"ir_cocina":
-			if w.mover.arrived():
-				_manager_collect_ready()
-				if not _manager_next_prep(w):
-					_end_waiter_task(w)
-		"ir_pase":
-			if w.mover.arrived():
-				w.task["fase"] = "recoger"
-				w.task["tiempo"] = WAITER_ACTION_TIME["recoger"] / w.speed_factor()
-		"recoger":
-			w.task["tiempo"] -= dt
-			if w.task["tiempo"] <= 0.0:
-				w.task["fase"] = "ir_mesa"
-				w.mover.go_to(layout, g.table.service_cell)
-		"ir_barra":
-			if w.mover.arrived():
-				w.task["fase"] = "atender"
-				w.task["tiempo"] = (BAR_SERVE_TIME if w.task["tipo"] == "barra" else BAR_CLEAN_TIME) / w.speed_factor()
-		"ir_bano":
-			if w.mover.arrived():
-				w.task["fase"] = "atender"
-				w.task["tiempo"] = WC_CLEAN_TIME / w.speed_factor()
-		"ir_recepcion":
-			if w.mover.arrived():
-				w.task["fase"] = "atender"
-				w.task["tiempo"] = WAITER_ACTION_TIME["acomodar"] / w.speed_factor()
-		"ir_mesa":
-			if w.mover.arrived():
-				var action: String = w.task["tipo"]
-				if action == "recoger_mesa":
-					action = "limpiar_mesa"
-				w.task["fase"] = "atender"
-				w.task["tiempo"] = WAITER_ACTION_TIME[action] / w.speed_factor()
-		"atender":
-			w.task["tiempo"] -= dt
-			if w.task["tiempo"] <= 0.0:
-				_finish_task(w)
-		"llevar":
-			if w.mover.arrived():
-				_end_waiter_task(w)
+	staff_ai.progress(w, dt)
 
 
 func _finish_task(w) -> void:
-	var g: CustomerGroup = w.task.get("grupo")
-	match w.task["tipo"]:
-		"pedido":
-			g.service_scores.append(w.effective_trato())
-			_take_order(g)
-		"servir":
-			if _drops_plate(w):
-				# Se repite el plato: vuelve a la cocina y el suelo queda manchado.
-				var who: String = w.nombre if w is StaffMember else "ti"
-				announcement.emit("¡A %s se le ha caído un plato!" % who if who != "ti" else "¡Se te ha caído un plato!", w.mover.last_cell)
-				g.food_quality_sum -= g.food_quality_sum / maxf(1.0, float(g.dishes_ready))
-				g.dishes_ready -= 1
-				kitchen_queue.append({ "grupo": g, "receta": g.dishes[0] })
-				g.mood_bonus -= 0.08
-				_add_stain_near(w.mover.last_cell)
-			else:
-				g.service_scores.append(w.effective_trato())
-				_serve(g)
-		"cobrar":
-			g.service_scores.append(w.effective_trato())
-			_charge(g)
-		"acomodar":
-			g.service_scores.append(w.effective_trato())
-			_seat(g)
-		"recoger_mesa":
-			w.task["mesa"].dirty = false
-		"fregar":
-			stains.erase(w.task["celda"])
-		"cocinar":
-			_manager_put_on_fire()
-			if _manager_next_prep(w):
-				return
-		"barra":
-			g.service_scores.append(w.effective_trato())
-			_serve_bar(g)
-		"limpiar_barra":
-			bar_dirty = 0
-		"limpiar_bano":
-			wc_dirt[w.task["sala_id"]] = 0
-			rooms_changed.emit()
-	_end_waiter_task(w)
+	staff_ai.finish(w)
 
 
 func _end_waiter_task(w) -> void:
-	var g: CustomerGroup = w.task.get("grupo")
-	if g != null and g.waiter == w:
-		g.waiter = null
-		# Si iba a acompañarles y no llegó a hacerlo, la mesa vuelve a quedar libre.
-		if w.task["tipo"] == "acomodar" and g.state in [CustomerGroup.State.LLEGANDO, CustomerGroup.State.EN_COLA] and g.table != null:
-			g.table.group = null
-			g.table = null
-	if bar_cleaner == w:
-		bar_cleaner = null
-	for room_id in wc_cleaning.keys():
-		if wc_cleaning[room_id] == w:
-			wc_cleaning.erase(room_id)
-	var table = w.task.get("mesa")
-	if table != null and table.cleaner == w:
-		table.cleaner = null
-	var cell = w.task.get("celda")
-	if cell != null and stains.has(cell) and stains[cell] == w:
-		stains[cell] = null
-	w.task = {}
+	staff_ai.end_task(w)
 
 
+## Envoltorio: ver Customers.take_order.
 func _take_order(g: CustomerGroup) -> void:
-	var longest_prep := 0.0
-	for i in g.size:
-		var recipe_id := _choose_dish(g.person(i))
-		if recipe_id == "":
-			_leave_angry(g, "No quedaba comida")
-			return
-		var recipe: Dictionary = recipes[recipe_id]
-		inventory.consume(recipe)
-		g.dishes.append(recipe_id)
-		g.bill += menu[recipe_id]
-		g.fair_bill += float(recipe["precio_sugerido"]) * price_level
-		longest_prep = maxf(longest_prep, float(recipe["tiempo_prep_min"]))
-		kitchen_queue.append({ "grupo": g, "receta": recipe_id })
-	g.food_patience_extra = longest_prep
-	g.set_state(CustomerGroup.State.ESPERANDO_COMIDA)
+	customers.take_order(g)
 
 
-## Elige un plato de la carta. Los platos caros respecto a su valor se piden menos; cada
-## vecino además prefiere sus platos favoritos y evita lo que se sale de su presupuesto.
+## Envoltorio: ver Customers.choose_dish.
 func _choose_dish(who: Neighbor = null) -> String:
-	var options: Array[String] = []
-	var weights: Array[float] = []
-	var total := 0.0
-	for recipe_id in menu:
-		if not can_cook(recipe_id) or not inventory.can_make(recipes[recipe_id]):
-			continue
-		var value: float = float(recipes[recipe_id]["precio_sugerido"]) * price_level / menu[recipe_id]
-		var sensitivity := 2.0
-		if who != null:
-			sensitivity *= who.factor("sensibilidad_precio")
-		var weight := pow(clampf(value, 0.3, 2.0), sensitivity)
-		if who != null:
-			if who.favorites.has(recipe_id):
-				weight *= 3.0
-			if menu[recipe_id] > who.budget:
-				weight *= pow(who.budget / menu[recipe_id], 3.0)
-		options.append(recipe_id)
-		weights.append(weight)
-		total += weight
-	if options.is_empty():
-		return ""
-	var roll := rng.randf() * total
-	for i in options.size():
-		roll -= weights[i]
-		if roll <= 0.0:
-			return options[i]
-	return options[-1]
+	return customers.choose_dish(who)
 
 
-## ¿Se le cae el plato a quien sirve? Más probable con prisa o desanimado.
+## ¿Se le cae el plato a quien sirve? (StaffAI.drops_plate)
 func _drops_plate(w) -> bool:
-	var chance := 0.03
-	if w is StaffMember:
-		if w.now < w.rushed_until:
-			chance += 0.05
-		if w.moral < 40.0:
-			chance += 0.03
-	return rng.randf() < chance
+	return staff_ai.drops_plate(w)
 
 
+## Envoltorio: ver Customers.serve.
 func _serve(g: CustomerGroup) -> void:
-	g.eat_time_left = (rng.randf_range(20.0, 35.0) + 2.0 * g.size) * g.factor("estancia")
-	g.set_state(CustomerGroup.State.COMIENDO)
+	customers.serve(g)
 
 
+## Envoltorio: ver Customers.charge.
 func _charge(g: CustomerGroup) -> void:
-	g.set_state(CustomerGroup.State.SALIENDO)
-	var service := 50.0
-	if not g.service_scores.is_empty():
-		service = 0.0
-		for s in g.service_scores:
-			service += s
-		service /= g.service_scores.size()
-	g.satisfaction = Satisfaction.score(satisfaction_parts(g, service))
-	# Lo que haya hecho el gestor por ellos (disculpas, invitaciones...) cuenta.
-	g.satisfaction = clampf(g.satisfaction + g.mood_bonus * 40.0, 0.0, 100.0)
-	if g.is_critic:
-		# La reseña de un crítico pesa como la de muchos clientes.
-		reputation = clampf(reputation + (g.satisfaction / 100.0 - reputation) * 0.3, 0.0, 1.0)
-		announcement.emit("¡Era un crítico gastronómico! Su reseña: %.1f/5" % (1.0 + g.satisfaction / 25.0), g.members[0].last_cell)
-	# Las propinas son del personal, no entran en la caja del restaurante.
-	var tip := g.bill * maxf(0.0, (g.satisfaction - 70.0) / 300.0) * g.factor("propina")
-	finances.earn("ventas", g.bill)
-	day_stats["propinas_personal"] += tip
-	day_stats["grupos_servidos"] += 1
-	day_stats["clientes_servidos"] += g.size
-	day_stats["satisfaccion_total"] += g.satisfaction
-	_update_reputation(g.satisfaction)
-	var note := _visit_note(g, satisfaction_parts(g, service))
-	if g.wc_denied and g.satisfaction < 80.0:
-		note = "No había baños"
-	_remember_visit(g, note)
-	_leave(g)
+	customers.charge(g)
 
 
-## Cómo valora cada parte de la visita este grupo: lo exigente que es con la comida, lo
-## que le importa el ambiente o la limpieza y lo que mira el precio dependen de quiénes son.
+## Envoltorio: ver Customers.satisfaction_parts.
 func satisfaction_parts(g: CustomerGroup, service: float) -> Dictionary:
-	var food := g.food_quality_sum / maxi(1, g.dishes.size())
-	return {
-		"comida": food - (g.factor("exigencia") - 1.0) * 30.0,
-		"tiempo": clampf(100.0 - g.wait_penalty * 50.0, 0.0, 100.0),
-		"trato": service,
-		"ambiente": ambience_score(g),
-		"limpieza": 100.0 - (100.0 - cleanliness()) * g.factor("limpieza"),
-		"calidad_precio": Satisfaction.value_for_money(g.bill, g.fair_bill, g.factor("sensibilidad_precio")),
-	}
+	return customers.satisfaction_parts(g, service)
 
 
-## Cómo valora el grupo el sitio donde se ha sentado: el ambiente de su mesa (70 %) y lo
-## cómodas que son las sillas (30 %), más o menos según lo que le importe y si le gusta el
-## estilo que domina alrededor.
+## Envoltorio: ver Customers.ambience_score.
 func ambience_score(g: CustomerGroup) -> float:
-	var amb := layout.ambiente
-	var comfort := g.comfort
-	var style := ""
-	if g.table != null:
-		amb = g.table.ambience
-		comfort = g.table.comfort
-		style = g.table.style
-	var place := 0.7 * amb + 0.3 * comfort
-	var weight := g.factor("valor_ambiente") * style_affinity(g, style)
-	return clampf(50.0 + (place - 50.0) * weight, 0.0, 100.0)
+	return customers.ambience_score(g)
 
 
-## ×1,15 si al grupo le gusta la colección, ×0,9 si no (media de sus miembros).
+## Envoltorio: ver Customers.style_affinity.
 func style_affinity(g: CustomerGroup, style: String) -> float:
-	var col: Dictionary = layout.collections.get(style, {})
-	if col.is_empty():
-		return 1.0
-	var total := 0.0
-	var count := 0
-	for p in g.people:
-		if p == null:
-			continue
-		var id: String = p.profile.get("id", "")
-		total += 1.15 if col.get("gusta", []).has(id) else (0.9 if col.get("disgusta", []).has(id) else 1.0)
-		count += 1
-	return total / count if count > 0 else 1.0
+	return customers.style_affinity(g, style)
 
 
-## Lo que se lleva en la memoria: lo mejor o lo peor de la visita.
+## Envoltorio: ver Customers.visit_note.
 func _visit_note(g: CustomerGroup, parts: Dictionary) -> String:
-	const PHRASES := {
-		"comida": ["La comida estaba floja", "La comida, buenísima"],
-		"tiempo": ["Esperó demasiado", "Le atendieron rápido"],
-		"trato": ["El servicio fue frío", "Le trataron de maravilla"],
-		"ambiente": ["El local no tenía ambiente", "Le encantó el ambiente"],
-		"limpieza": ["El local estaba sucio", "Todo estaba muy limpio"],
-		"calidad_precio": ["Le pareció caro", "Muy buen precio"],
-	}
-	var worst := ""
-	var best := ""
-	for k in parts:
-		if worst == "" or parts[k] < parts[worst]:
-			worst = k
-		if best == "" or parts[k] > parts[best]:
-			best = k
-	if g.satisfaction < 55.0 or parts[worst] < 35.0:
-		return PHRASES[worst][0]
-	return PHRASES[best][1]
+	return customers.visit_note(g, parts)
 
 
-## Cada vecino del grupo recuerda cómo le fue (y eso decide si vuelve).
+## Envoltorio: ver Customers.remember_visit.
 func _remember_visit(g: CustomerGroup, note: String) -> void:
-	for p in g.people:
-		if p != null:
-			p.remember(day(), g.satisfaction, note)
+	customers.remember_visit(g, note)
 
 
 # --- Ánimo del personal ------------------------------------------------------------
 
-## El trabajo continuo cansa y desanima poco a poco; los ratos tranquilos lo recuperan.
+## Necesidades, momentos, moral, relaciones y descansos del personal (StaffLife).
 func _update_staff_mood(dt: float) -> void:
-	for s in staff:
-		s.now = minutes
-		s.mover.speed = Mover.BASE_SPEED * s.speed_factor()
-		if s.is_busy():
-			s.moral = maxf(0.0, s.moral - dt * 0.015)
-		else:
-			s.moral = minf(100.0, s.moral + dt * 0.02)
+	staff_life.update(dt)
 
 
 # --- Cocina -----------------------------------------------------------------
+# La lógica está en Kitchen (kitchen.gd); aquí quedan los nombres de siempre.
 
 func _update_cooks(dt: float) -> void:
-	for c in cooks():
-		_walk(c.mover, "s%d" % c.id, dt)
-		if c.mover.arrived() and c.mover.last_cell != c.home and cell_free_for(c.home, "s%d" % c.id):
-			c.mover.go_to(layout, c.home)
-		while c.tickets.size() < c.cooking_capacity() + layout.kitchen_capacity and not kitchen_queue.is_empty():
-			var ticket: Dictionary = kitchen_queue.pop_front()
-			ticket["tiempo"] = _cooking_time(recipes[ticket["receta"]], c.velocidad)
-			c.tickets.append(ticket)
-		for ticket in c.tickets:
-			ticket["tiempo"] -= dt
-		for ticket in c.tickets.filter(func(t: Dictionary): return t["tiempo"] <= 0.0):
-			_finish_dish(c, ticket)
-		c.tickets = c.tickets.filter(func(t: Dictionary): return t["tiempo"] > 0.0)
+	kitchen.update_cooks(dt)
 
 
 ## Minutos que tarda en hacerse un plato: según lo rápido que sea quien cocina y el equipo.
 func _cooking_time(recipe: Dictionary, velocidad: float) -> float:
-	return float(recipe["tiempo_prep_min"]) * lerpf(1.4, 0.7, velocidad / 100.0) * (1.0 - minf(layout.kitchen_speed, MAX_KITCHEN_SPEED))
+	return kitchen.cooking_time(recipe, velocidad)
 
 
 ## ¿Hay en la cocina el equipo que pide este plato?
 func can_cook(recipe_id: String) -> bool:
-	return layout.has_equipment(recipes[recipe_id].get("equipo", []))
+	return kitchen.can_cook(recipe_id)
 
 
 ## Platos de la carta que no se pueden hacer por falta de equipo: [{receta, falta}].
 func dishes_without_equipment() -> Array[Dictionary]:
-	var list: Array[Dictionary] = []
-	for recipe_id in menu:
-		var missing := layout.missing_equipment(recipes[recipe_id].get("equipo", []))
-		if not missing.is_empty():
-			list.append({ "receta": recipe_id, "falta": missing })
-	return list
+	return kitchen.dishes_without_equipment()
 
 
 ## Cuántos platos más puede tener el gestor al fuego a la vez (según habilidad y equipo).
 func manager_free_slots() -> int:
-	return manager.cooking_capacity() + layout.kitchen_capacity - manager.tickets.size()
+	return kitchen.manager_free_slots()
 
 
-## Minutos que le lleva preparar un plato (con el mismo plato seguido, menos).
 func _prep_time(recipe_id: String, batch: bool) -> float:
-	var recipe: Dictionary = recipes[recipe_id]
-	var t := maxf(0.5, float(recipe["tiempo_prep_min"]) * PREP_SHARE * lerpf(1.4, 0.7, manager.velocidad / 100.0))
-	return t * (BATCH_PREP_FACTOR if batch else 1.0) / manager.speed_factor()
+	return kitchen.prep_time(recipe_id, batch)
 
 
-## Si hay algo que preparar y sitio al fuego, empieza a preparar el siguiente plato.
 func _manager_next_prep(w) -> bool:
-	if kitchen_queue.is_empty() or manager_free_slots() <= 0:
-		return false
-	var recipe_id: String = kitchen_queue[0]["receta"]
-	w.task["fase"] = "atender"
-	w.task["tiempo"] = _prep_time(recipe_id, recipe_id == manager.last_prepared)
-	w.task["texto"] = "Preparando " + String(recipes[recipe_id]["nombre"]).to_lower()
-	return true
+	return kitchen.manager_next_prep(w)
 
 
-## Termina de preparar el plato que tenía entre manos y lo pone en el fuego.
 func _manager_put_on_fire() -> void:
-	if kitchen_queue.is_empty() or manager_free_slots() <= 0:
-		return
-	var ticket: Dictionary = kitchen_queue.pop_front()
-	var recipe: Dictionary = recipes[ticket["receta"]]
-	ticket["tiempo"] = _cooking_time(recipe, manager.velocidad) * (1.0 - PREP_SHARE)
-	ticket["listo"] = false
-	ticket["espera"] = 0.0
-	manager.last_prepared = ticket["receta"]
-	manager.tickets.append(ticket)
+	kitchen.manager_put_on_fire()
 
 
-## Los platos se hacen solos; al terminar esperan a que el gestor los recoja (si pasa cerca
-## los recoge él), y si se dejan mucho se pasan y acaban quemándose.
 func _update_manager_dishes(dt: float) -> void:
-	if manager.tickets.is_empty():
-		return
-	for ticket in manager.tickets:
-		if ticket["listo"]:
-			ticket["espera"] += dt
-			if ticket["espera"] >= COOK_GRACE and not ticket.get("avisado", false):
-				ticket["avisado"] = true
-				announcement.emit("¡Se te pasa un plato en la cocina!", manager_cook_cell())
-		else:
-			ticket["tiempo"] -= dt
-			if ticket["tiempo"] <= 0.0:
-				ticket["listo"] = true
-				ticket["espera"] = 0.0
-	for ticket in manager.tickets.filter(func(t: Dictionary): return t["listo"] and t["espera"] >= BURN_AFTER):
-		_burn_dish(ticket)
-	if Vector2(manager.mover.last_cell).distance_to(Vector2(manager_cook_cell())) <= COLLECT_DISTANCE:
-		_manager_collect_ready()
+	kitchen.update_manager_dishes(dt)
 
 
-## El gestor saca del fuego los platos terminados: los que se han pasado salen peor.
 func _manager_collect_ready() -> void:
-	for ticket in manager.tickets.filter(func(t: Dictionary): return t["listo"]):
-		var late := maxf(0.0, float(ticket["espera"]) - COOK_GRACE)
-		_finish_dish(manager, ticket, late * OVERDONE_PENALTY)
-		manager.tickets.erase(ticket)
+	kitchen.manager_collect_ready()
 
 
-## Un plato olvidado en el fuego se quema: se tira (y se pierde la comida) y hay que repetirlo.
 func _burn_dish(ticket: Dictionary) -> void:
-	manager.tickets.erase(ticket)
-	day_stats["platos_tirados"] += 1
-	var g: CustomerGroup = ticket["grupo"]
-	announcement.emit("¡Se te ha quemado un plato!", manager_cook_cell())
-	if g.state != CustomerGroup.State.ESPERANDO_COMIDA:
-		return
-	var recipe: Dictionary = recipes[ticket["receta"]]
-	if inventory.can_make(recipe):
-		inventory.consume(recipe)
-		kitchen_queue.push_front({ "grupo": g, "receta": ticket["receta"] })
-	else:
-		g.mood_bonus -= 0.1  # Sin ingredientes para repetirlo: el plato no llega.
+	kitchen.burn_dish(ticket)
 
 
 ## Fogón donde cocina el gestor: uno que no sea el puesto de un cocinero, si hay.
 func manager_cook_cell() -> Vector2i:
-	for c in layout.cook_stations:
-		if not cooks().any(func(s: StaffMember): return s.home == c):
-			return c
-	return layout.cook_stations[0] if not layout.cook_stations.is_empty() else layout.manager_home
+	return kitchen.manager_cook_cell()
 
 
 func _finish_dish(cook, ticket: Dictionary, penalty := 0.0) -> void:
-	var g: CustomerGroup = ticket["grupo"]
-	var recipe_id: String = ticket["receta"]
-	if g.state != CustomerGroup.State.ESPERANDO_COMIDA:
-		day_stats["platos_tirados"] += 1
-		return
-	var difficulty := float(recipes[recipe_id]["dificultad"])
-	g.food_quality_sum += clampf(cook.effective_skill() + 15.0 - difficulty * 5.0 + rng.randf_range(-8.0, 8.0) - penalty, 0.0, 100.0)
-	g.dishes_ready += 1
-	day_stats["platos"][recipe_id] = day_stats["platos"].get(recipe_id, 0) + 1
+	kitchen.finish_dish(cook, ticket, penalty)
 
 
 # --- Día --------------------------------------------------------------------
@@ -2967,6 +2371,7 @@ func _close_day() -> void:
 	_apply_today_schedule()
 	_plan_inspection()
 	_resolve_license()
+	_word_of_mouth()
 	var report := finances.close_day()
 	var served: int = day_stats["grupos_servidos"]
 	report.merge(day_stats)

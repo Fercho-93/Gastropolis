@@ -10,8 +10,21 @@ const THOUGHTS := {
 	CustomerGroup.State.ESPERANDO_PEDIR: "?",
 	CustomerGroup.State.ESPERANDO_COMIDA: "cubiertos",
 	CustomerGroup.State.ESPERANDO_CUENTA: "€",
+	CustomerGroup.State.PAGANDO: "€",
 }
+## Necesidad más urgente de un cliente -> icono del bocadillo.
+const NEED_THOUGHTS := { "hambre": "cubiertos", "sed": "copa", "vejiga": "WC", "diversion": "Zz", "comodidad": "!" }
+## Como mucho, tantos bocadillos de la IA (lo que hacen o necesitan) a la vez en el local, para
+## no llenar la pantalla del móvil; los del estado del grupo (esperar, pagar...) van aparte.
+const MAX_AI_THOUGHTS := 6
 const WOOD := Color("a0673a")
+## Lado de los trozos del césped y la calzada (ver _build_surroundings).
+const CHUNK := 6.0
+## Ancho de la calzada de delante del local.
+const ROAD_WIDTH := 4.0
+## Césped que se deja a la derecha y delante del local (sitio para ampliar) y acera de atrás.
+const PLOT_MARGIN := 3.0
+const PLOT_MARGIN_BACK := 2.8
 ## Hacia dónde se mira para "mirar a la cámara".
 const TOWARDS_CAMERA := Vector3(1, 0, 1)
 
@@ -20,6 +33,10 @@ var sim: RestaurantSim
 var _bots := {}
 var _gestor: Bot
 var _wave_left := 0.0
+## Bocadillos de la IA ya puestos en este fotograma (ver MAX_AI_THOUGHTS).
+var _ai_thoughts := 0
+## Rótulos del menú de pruebas «Ver IA de clientes»: clave del bot -> Label3D.
+var _ai_labels := {}
 var _last_group_id := 0
 var _selection: MeshInstance3D
 ## Platos sucios de cada mesa (se ven mientras está sin recoger): mesa -> Node3D
@@ -30,8 +47,6 @@ var _stain_marks := {}
 var _furniture_root: Node3D
 ## Suelos, paredes, ventanas, cuadros y luces del local.
 var finishes: RoomFinishes
-## Edificios del fondo (detrás de la pared del fondo).
-var _backdrop: Node3D
 
 
 func setup(restaurant_sim: RestaurantSim) -> void:
@@ -41,6 +56,7 @@ func setup(restaurant_sim: RestaurantSim) -> void:
 	finishes.setup(sim)
 	_build_floor()
 	_build_furniture()
+	_build_ceiling_lights()
 	_furniture_root = Node3D.new()
 	add_child(_furniture_root)
 	_rebuild_placed_furniture()
@@ -91,6 +107,7 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	var seen := {}
+	_ai_thoughts = 0
 	for g in sim.groups:
 		for i in g.members.size():
 			var key := "g%d_%d" % [g.id, i]
@@ -111,8 +128,6 @@ func _process(delta: float) -> void:
 	_update_gestor(delta)
 	_face_conversation()
 	_sync_dirt()
-	if _backdrop != null:
-		_backdrop.visible = not finishes.side_hidden("N")
 	# Marca en el suelo el destino del gestor mientras camina.
 	var path := sim.manager.mover.path
 	_selection.visible = not path.is_empty()
@@ -127,7 +142,16 @@ func _sync_customer(bot: Bot, g: CustomerGroup, member_index: int) -> void:
 	bot.entity = g
 	bot.position = to_world(m.pos if seated else m.pos + m.jitter)
 	bot.pose = Bot.Pose.SENTADO if seated else (Bot.Pose.ANDANDO if moving else Bot.Pose.DE_PIE)
+	var mind := g.mind_of(member_index)
 	bot.eating = seated and g.state == CustomerGroup.State.COMIENDO
+	if mind != null:
+		# Come de verdad mientras le queda plato; con el café o una bebida, bebe.
+		bot.eating = seated and mind.eat_left > 0.0 and mind.eat_kind == "plato"
+		var gesture := mind.gesture if sim.minutes < mind.activity_until else ""
+		if gesture == "" and seated and (mind.eat_kind == "cafe" or (mind.drink_left > 0.0 and not bot.eating and int(sim.minutes + member_index * 3) % 4 == 0)):
+			gesture = "beber"
+		bot.activity = gesture if gesture != "" else "reposo"
+	_sync_ai_label(bot, g, member_index)
 	if seated:
 		bot.face_direction(to_world(Vector2(g.table.cell)) - bot.position)
 	elif moving:
@@ -154,15 +178,58 @@ func _thought_for(g: CustomerGroup, member_index: int) -> String:
 		return "lapiz"
 	if g.birthday and member_index == 1 and g.state in [CustomerGroup.State.ESPERANDO_COMIDA, CustomerGroup.State.COMIENDO]:
 		return "tarta"
-	if member_index != 0:
-		return ""
 	if g.state == CustomerGroup.State.SALIENDO:
+		if member_index != 0:
+			return ""
 		if g.left_angry:
 			return "!"
 		return "corazon" if g.satisfaction >= 80.0 else ""
+	# Lo que piensa por la IA (cada persona la suya); si no, solo el primero del grupo.
+	var ai := _ai_thought(g, member_index)
+	if ai != "":
+		return ai
+	if member_index != 0:
+		return ""
 	if g.state == CustomerGroup.State.COMIENDO:
 		return "corazon" if g.mood() > 0.85 and g.state_time < 6.0 else ""
 	return THOUGHTS.get(g.state, "")
+
+
+## Lo que dice el bocadillo por la IA: el icono de lo que hace (móvil, foto, copa...) o, si
+## algo le aprieta mucho, su necesidad más urgente. Con un tope para todo el local.
+func _ai_thought(g: CustomerGroup, member_index: int) -> String:
+	var mind := g.mind_of(member_index)
+	if mind == null or _ai_thoughts >= MAX_AI_THOUGHTS or g.state == CustomerGroup.State.SALIENDO:
+		return ""
+	var icon := mind.icon if sim.minutes < mind.activity_until else ""
+	if icon == "":
+		var need := mind.needs.most_urgent()
+		if need != "" and mind.needs.urgency(need) > 0.55 and NEED_THOUGHTS.has(need):
+			icon = NEED_THOUGHTS[need]
+	if icon != "":
+		_ai_thoughts += 1
+	return icon
+
+
+## Menú de pruebas: encima de cada cliente, lo que hace y sus tres mejores opciones.
+func _sync_ai_label(bot: Bot, g: CustomerGroup, member_index: int) -> void:
+	var key := "g%d_%d" % [g.id, member_index]
+	var label: Label3D = _ai_labels.get(key)
+	if not DebugActions.show_customer_ai:
+		if label != null:
+			label.queue_free()
+			_ai_labels.erase(key)
+		return
+	if label == null or not is_instance_valid(label):
+		label = Label3D.new()
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.font_size = 22
+		label.outline_size = 6
+		label.position = Vector3(0, 1.6, 0)
+		label.no_depth_test = true
+		bot.add_child(label)
+		_ai_labels[key] = label
+	label.text = sim.customers.ai.debug_label(g, member_index)
 
 
 static func _mood_color(mood: float) -> Color:
@@ -176,9 +243,26 @@ func _sync_staff(bot: Bot, s: StaffMember) -> void:
 	bot.position = to_world(s.mover.pos)
 	bot.carrying = s.is_carrying_food()
 	bot.eyes = Bot.Eyes.FELIZ if s.moral >= 40.0 else Bot.Eyes.NORMAL
+	# Vida propia (StaffLife): el gesto de lo que hace por su cuenta y, como mucho unos pocos
+	# a la vez, su bocadillo («Zzz», «café», «!», un corazón...).
+	var moving := s.mover.is_moving() and not s.mover.blocked
+	bot.activity = "" if moving else s.activity
+	bot.set_thought(s.bubble, Color("ffcdd2") if s.bubble == "!" else Color.WHITE)
+	if s.activity == "discutir":
+		bot.eyes = Bot.Eyes.ENFADADO
+	elif s.activity == "bostezar":
+		bot.eyes = Bot.Eyes.CERRADOS
 	if s.puesto == StaffMember.ROLE_COOK:
-		bot.pose = Bot.Pose.TRABAJANDO if not s.tickets.is_empty() else Bot.Pose.DE_PIE
-		bot.face_direction(Vector3(1, 0, 0))
+		if moving:
+			bot.pose = Bot.Pose.ANDANDO
+			bot.face_direction(to_world(s.mover.facing))
+			return
+		bot.pose = Bot.Pose.TRABAJANDO if not s.tickets.is_empty() and s.activity == "" else Bot.Pose.DE_PIE
+		# Mira al mueble que usa en este paso de la receta (en su fogón, a los fuegos).
+		var look: Vector2i = s.kitchen_step.get("mira", Vector2i(1, 0))
+		if s.mover.last_cell != s.kitchen_step.get("celda", s.home):
+			look = Vector2i(1, 0)
+		bot.face_direction(Vector3(look.x, 0, look.y))
 		return
 	_pose_for_task(bot, s.mover, s.task)
 
@@ -382,7 +466,10 @@ func _build_furniture() -> void:
 		for side in [-1.0, 1.0]:
 			for i in 5:
 				_box(Vector3(0.03, 0.72, 0.06), p + Vector3(side * 0.46, 0.42, -0.4 + i * 0.2), Color("94633a"))
-			_emit(_box(Vector3(0.03, 0.04, 1.0), p + Vector3(side * 0.47, 0.05, 0), Color("ffd59a")), Color("ffc36b"), 1.6)
+			var strip := _emit(_box(Vector3(0.03, 0.04, 1.0), p + Vector3(side * 0.47, 0.05, 0), Color("ffd59a")), Color("ffc36b"), 1.6)
+			strip.set_meta("base", 2.2)
+			strip.set_meta("dia", 0.5)
+			strip.add_to_group("brillo")
 		_box(Vector3(1.1, 0.06, 1.0), p + Vector3(0, 0.85, 0), Color("f5f3ee"))
 	_bar_items()
 	_build_partitions()
@@ -520,47 +607,89 @@ func _build_storage(rect: Rect2i) -> void:
 				_cyl(0.16, 0.18, 0.34, p + Vector3(-0.25, 0.17, 0.3), Color("efe6cf"))
 
 
-## Fuera del local: suelo, calzada, árboles, farolas y edificios al
-## fondo, para que el restaurante no flote en el vacío.
+## Fuera del local, como una maqueta: el local sobre una parcela de césped con su trozo de
+## calle delante (calzada, bordillo y farolas), la acera de atrás, unos pocos árboles y
+## arriates de flores. La parcela acaba en un corte limpio de tierra y alrededor solo queda el
+## cielo, para que la vista se centre en el restaurante (y haya pocas piezas que dibujar).
 func _build_surroundings() -> void:
-	var layout := sim.layout
-	var w := float(layout.size.x)
-	var h := float(layout.size.y)
-	var street_x := float(layout.region.position.x)
-	# Césped grande debajo de todo y la calzada a la izquierda.
-	var lawn := _box(Vector3(120, 0.1, 120), Vector3(w / 2.0, -0.2, h / 2.0), Color("93c47d"))
-	lawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_box(Vector3(4.0, 0.1, 120), Vector3(street_x - 2.5, -0.17, h / 2.0), Color("8d959b"))
-	_box(Vector3(0.25, 0.14, 120), Vector3(street_x - 0.62, -0.12, h / 2.0), Color("d9dcdc"))
-	for z in range(-30, 40, 3):
-		_box(Vector3(0.12, 0.02, 1.4), Vector3(street_x - 2.5, -0.115, z), Color("f3f3ee"))
-	# Acera detrás y a los lados abiertos (con sitio para ampliar).
-	_box(Vector3(w + 12.0, 0.1, 1.6), Vector3(w / 2.0 - 1.0, -0.16, -1.6), Color("d5d8d6"))
-	# Árboles a lo largo de la calle y en el césped, lejos de donde el local puede crecer.
-	for z in range(-1, int(h) + 4, 4):
-		_tree(Vector3(street_x - 4.8, 0, z + 1.0), 1.0 + 0.15 * (z % 3))
-		_street_lamp(Vector3(street_x - 0.45, 0, z + 3.0))
-	for i in 6:
-		_tree(Vector3(w + 6.0 + (i % 2) * 2.0, 0, -1.0 + i * 3.2), 0.9 + 0.1 * (i % 3))
-		_tree(Vector3(-1.0 + i * 3.4, 0, h + 6.0 + (i % 2) * 1.6), 0.9 + 0.1 * ((i + 1) % 3))
-	# Edificios del barrio al fondo, con ventanas (se esconden si la cámara mira desde detrás).
-	_backdrop = Node3D.new()
-	add_child(_backdrop)
-	var palette := [Color("f1d9c4"), Color("dfe7ef"), Color("f4e8c8"), Color("e8d0d6"), Color("d7e4d4")]
-	var x := street_x - 6.0
-	var i2 := 0
-	while x < w + 12.0:
-		var bw := 3.0 + float(i2 % 3)
-		var bh := 3.0 + float((i2 * 7) % 4) * 0.8
-		var color: Color = palette[i2 % palette.size()]
-		_box(Vector3(bw - 0.2, bh, 3.0), Vector3(x + bw / 2.0, bh / 2.0 - 0.15, -5.0), color, _backdrop)
-		_box(Vector3(bw, 0.14, 3.2), Vector3(x + bw / 2.0, bh - 0.08, -5.0), color.darkened(0.15), _backdrop)
-		for row in range(1, int(bh / 1.0)):
-			for col in int(bw / 1.0):
-				_box(Vector3(0.42, 0.5, 0.04), Vector3(x + 0.6 + col * 0.95, row * 1.0 - 0.1, -3.48), Color("9fc3e0"), _backdrop)
-		x += bw
-		i2 += 1
+	var plot := plot_rect()
+	var street_x := float(sim.layout.region.position.x)
+	var road_x := street_x - 0.5 - ROAD_WIDTH / 2.0
+	# Bloque de tierra bajo todo: se ve en los bordes, como el corte de una maqueta.
+	var soil := _box(Vector3(plot.size.x, 0.7, plot.size.y), Vector3(plot.get_center().x, -0.6, plot.get_center().y), Color("6f5c4c"))
+	soil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Césped en trozos: cada pieza recibe un número limitado de luces y así cada farola
+	# ilumina su trozo.
+	var gx := plot.position.x
+	while gx < plot.end.x - 0.01:
+		var sx := minf(CHUNK, plot.end.x - gx)
+		var gz := plot.position.y
+		while gz < plot.end.y - 0.01:
+			var sz := minf(CHUNK, plot.end.y - gz)
+			var piece := _box(Vector3(sx, 0.1, sz), Vector3(gx + sx / 2.0, -0.2, gz + sz / 2.0), Color("93c47d"))
+			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			gz += sz
+		gx += sx
+	# Calzada delante del local, de punta a punta de la parcela, con bordillo y rayas.
+	var gz2 := plot.position.y
+	while gz2 < plot.end.y - 0.01:
+		var sz2 := minf(CHUNK, plot.end.y - gz2)
+		var road := _box(Vector3(ROAD_WIDTH, 0.1, sz2), Vector3(road_x, -0.17, gz2 + sz2 / 2.0), Color("8d959b"))
+		road.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gz2 += sz2
+	_box(Vector3(0.25, 0.14, plot.size.y), Vector3(street_x - 0.62, -0.12, plot.get_center().y), Color("d9dcdc"))
+	var z := plot.position.y + 1.0
+	while z < plot.end.y - 1.0:
+		_box(Vector3(0.12, 0.02, 1.4), Vector3(road_x, -0.115, z + 0.7), Color("f3f3ee")).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		z += 3.0
+	# Al otro lado de la calzada, un seto bajo que cierra la calle.
+	_box(Vector3(0.5, 0.4, plot.size.y - 0.3), Vector3(plot.position.x + 0.35, 0.05, plot.get_center().y), Color("5f9a48"))
+	# Acera detrás del local.
+	var w := float(sim.layout.size.x)
+	var h := float(sim.layout.size.y)
+	_box(Vector3(plot.end.x - street_x - 0.5, 0.1, 1.6), Vector3((street_x + 0.5 + plot.end.x) / 2.0, -0.16, -1.6), Color("d5d8d6"))
+	# Farolas a lo largo del bordillo (de noche alumbran la calle).
+	for lz in range(-1, int(h) + 2, 4):
+		_street_lamp(Vector3(street_x - 0.45, 0, lz + 3.0))
+	# Pocos árboles, en las esquinas de la parcela, y arriates de flores junto al local.
+	_tree(Vector3(w + 1.6, 0, 0.6), 1.0)
+	_tree(Vector3(w + 1.8, 0, h + 1.4), 0.9)
+	_tree(Vector3(1.2, 0, h + 1.8), 0.95)
+	_flower_bed(Vector3(w * 0.45, 0, h + 1.2), 2.4)
+	_flower_bed(Vector3(w + 1.4, 0, h * 0.5), 2.0, true)
 	# Lo de la fachada lo pone el jugador: lo dibuja FacadeView (ver Facade).
+
+
+## Parcela que se dibuja alrededor del local (en casillas): el local, la calle de delante,
+## la acera de atrás y un margen de césped para ampliar.
+func plot_rect() -> Rect2:
+	var street_x := float(sim.layout.region.position.x)
+	var x0 := street_x - 0.5 - ROAD_WIDTH - 0.8
+	var z0 := -PLOT_MARGIN_BACK
+	return Rect2(x0, z0, float(sim.layout.size.x) + PLOT_MARGIN - x0, float(sim.layout.size.y) + PLOT_MARGIN - z0)
+
+
+## Arriate: un marco de madera con tierra y matas de flores de colores.
+func _flower_bed(at: Vector3, length: float, along_z := false) -> void:
+	var size := Vector3(0.6, 0.22, length) if along_z else Vector3(length, 0.22, 0.6)
+	_box(size, at + Vector3(0, 0.0, 0), Color("b98858"))
+	_box(size - Vector3(0.12, 0.0, 0.12), at + Vector3(0, 0.02, 0), Color("6b4a32"))
+	var colors := [Color("f2a6b8"), Color("fff1a8"), Color("c9a6f2"), Color("ffffff")]
+	var n := int(length / 0.45)
+	for i in n:
+		var t := -length / 2.0 + 0.25 + i * (length - 0.5) / maxf(1.0, n - 1.0)
+		var p := at + (Vector3(0, 0.2, t) if along_z else Vector3(t, 0.2, 0))
+		var bush := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.2
+		mesh.height = 0.32
+		mesh.radial_segments = 10
+		mesh.rings = 5
+		bush.mesh = mesh
+		bush.material_override = _mat(Color("6aa84f") if i % 2 == 0 else colors[(i / 2) % colors.size()])
+		bush.position = p
+		bush.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(bush)
 
 
 func _tree(at: Vector3, size: float) -> void:
@@ -580,11 +709,46 @@ func _tree(at: Vector3, size: float) -> void:
 		add_child(leaf)
 
 
+## Farola: de día apagada; al anochecer se enciende y alumbra la acera y la calzada.
 func _street_lamp(at: Vector3) -> void:
 	_cyl(0.03, 0.04, 1.9, at + Vector3(0, 0.95, 0), Color("2f3236"))
 	_cyl(0.08, 0.1, 0.06, at + Vector3(0, 0.03, 0), Color("2f3236"))
-	_emit(_cyl(0.08, 0.06, 0.18, at + Vector3(0, 1.98, 0), Color("fff1cf")), Color("ffd59a"), 0.8)
+	var head := _emit(_cyl(0.08, 0.06, 0.18, at + Vector3(0, 1.98, 0), Color("fff1cf")), Color("ffc978"), 0.8)
+	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	head.set_meta("base", 3.0)
+	head.set_meta("dia", 0.0)
+	head.add_to_group("brillo")
 	_cyl(0.0, 0.12, 0.08, at + Vector3(0, 2.11, 0), Color("2f3236"))
+	var light := OmniLight3D.new()
+	light.light_color = Color("ffc47a")
+	light.omni_range = 5.0
+	light.omni_attenuation = 1.3
+	light.position = at + Vector3(0, 1.75, 0)
+	light.set_meta("base", 3.0)
+	light.set_meta("dia", 0.0)
+	light.add_to_group("luz_ambiente")
+	add_child(light)
+
+
+## Luces del techo del local (no se ven: el local no tiene techo). Focos que miran hacia
+## abajo, para que alumbren la sala y no se salgan al césped de fuera. De día dan un poco de
+## calidez; de noche son las que alumbran la sala, en una rejilla de uno cada 3 casillas.
+func _build_ceiling_lights() -> void:
+	var layout := sim.layout
+	for x in range(1, layout.size.x - 1, 3):
+		for y in range(1, layout.size.y - 1, 3):
+			var light := SpotLight3D.new()
+			light.light_color = Color("ffd29a")
+			light.spot_range = 4.0
+			light.spot_angle = 42.0
+			light.spot_angle_attenuation = 0.6
+			light.spot_attenuation = 0.8
+			light.position = Vector3(minf(x + 0.5, layout.size.x - 2.0), 2.4, minf(y + 0.5, layout.size.y - 2.0))
+			light.rotation_degrees = Vector3(-90, 0, 0)
+			light.set_meta("base", 2.2)
+			light.set_meta("dia", 0.12)
+			light.add_to_group("luz_ambiente")
+			add_child(light)
 
 
 ## Cafetera sobre la barra, con su lucecita y una taza.

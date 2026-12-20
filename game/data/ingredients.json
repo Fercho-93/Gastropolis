@@ -14,5 +14,10 @@
 	{ "id": "pan", "nombre": "Pan", "unidad": "ud", "precio_base": 0.6, "caducidad_dias": 1, "almacenaje": "seco" },
 	{ "id": "harina", "nombre": "Harina", "unidad": "kg", "precio_base": 0.8, "caducidad_dias": 180, "almacenaje": "seco" },
 	{ "id": "leche", "nombre": "Leche", "unidad": "l", "precio_base": 1.0, "caducidad_dias": 10, "almacenaje": "refrigerado" },
-	{ "id": "bebidas", "nombre": "Bebidas de la barra", "unidad": "ud", "precio_base": 0.9, "caducidad_dias": 60, "almacenaje": "seco" }
+	{ "id": "bebidas", "nombre": "Bebidas de la barra", "unidad": "ud", "precio_base": 0.9, "caducidad_dias": 60, "almacenaje": "seco" },
+	{ "id": "agua", "nombre": "Agua mineral", "unidad": "ud", "precio_base": 0.25, "caducidad_dias": 365, "almacenaje": "seco" },
+	{ "id": "refresco", "nombre": "Refrescos", "unidad": "ud", "precio_base": 0.45, "caducidad_dias": 180, "almacenaje": "seco" },
+	{ "id": "cerveza", "nombre": "Cerveza de barril", "unidad": "l", "precio_base": 1.6, "caducidad_dias": 60, "almacenaje": "refrigerado" },
+	{ "id": "vino", "nombre": "Vino de la casa", "unidad": "l", "precio_base": 3.5, "caducidad_dias": 365, "almacenaje": "seco" },
+	{ "id": "cafe", "nombre": "Café en grano", "unidad": "kg", "precio_base": 16.0, "caducidad_dias": 120, "almacenaje": "seco" }
 ]

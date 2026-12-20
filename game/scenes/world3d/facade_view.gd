@@ -460,5 +460,8 @@ func _light(pos: Vector3, color: Color, energy: float, reach: float) -> void:
 	light.omni_range = reach
 	light.light_energy = energy
 	light.position = pos
+	# Luces de la fachada: de día, casi apagadas (ver DayLight).
+	light.set_meta("base", energy * 1.3)
+	light.set_meta("dia", 0.1)
+	light.add_to_group("luz_ambiente")
 	_wall.add_child(light)
-	_f._lights.append([light, energy])

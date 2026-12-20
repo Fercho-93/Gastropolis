@@ -82,3 +82,166 @@ static func stats(sim: RestaurantSim) -> Array[String]:
 	lines.append("Limpieza: %.0f %% · manchas: %d · energía del gestor: %.0f %%" % [sim.cleanliness(), sim.stains.size(), sim.manager.energy])
 	lines.append("Hoy: %d grupos servidos, %d perdidos" % [int(sim.day_stats.get("grupos_servidos", 0)), int(sim.day_stats.get("grupos_perdidos", 0))])
 	return lines
+
+
+# --- Barrio vivo ------------------------------------------------------------------------
+
+## Llega ya un grupo de vecinos de los que salen a esta hora, con su vínculo si lo tienen
+## (pareja, familia con su niño, pandilla, compañeros). null si no sale nadie.
+static func spawn_tie_group(sim: RestaurantSim, size: int = 3) -> CustomerGroup:
+	if sim.population == null:
+		return null
+	sim._update_market(true)
+	var outing := sim.population.form_group(size, sim.day(), sim.hour(), sim.rng)
+	if outing["personas"].is_empty():
+		return null
+	sim._add_group(outing["personas"].size(), outing["personas"], outing)
+	return sim.groups.back()
+
+
+## Corre ya el boca a boca de las visitas de hoy (normalmente, al cerrar el día).
+static func word_of_mouth_now(sim: RestaurantSim) -> String:
+	if sim.population == null:
+		return "Esta partida no tiene barrio"
+	var s := WordOfMouth.spread(sim.population, sim.day(), sim.rng)
+	return "Boca a boca: %d visitas contadas a %d allegados (%d opinan mejor, %d peor)" % [s["contadas"], s["oyentes"], s["mejor"], s["peor"]]
+
+
+## Alguien que pasa por la calle entra ya (si está abierto).
+static func walk_in_now(sim: RestaurantSim) -> String:
+	if sim.street == null:
+		return "Esta partida no tiene barrio"
+	for i in 20:
+		var people := sim.street.passersby(sim.population, sim.day(), sim.hour())
+		if not people.is_empty():
+			return "Entra %s, que pasaba por la calle" % people[0].nombre if sim.walk_in(people) else "Está cerrado: no entra nadie"
+	return "No pasa ningún vecino ahora"
+
+
+## Resumen de los vínculos del barrio y del último grupo con vínculo que hay en la sala.
+static func ties_summary(sim: RestaurantSim) -> String:
+	if sim.population == null:
+		return "Esta partida no tiene barrio"
+	var kinds := sim.population.ties.count_by_type()
+	var parts: Array[String] = []
+	for k in kinds:
+		parts.append("%s %d" % [SocialTies.TYPE_NAMES.get(k, k), kinds[k]])
+	var text := "Vínculos: " + ", ".join(parts)
+	var shown := 0
+	for g in sim.groups:
+		if g.tie_id >= 0 and shown < 3:
+			shown += 1
+			var names: Array[String] = []
+			for p in g.people:
+				if p != null:
+					names.append(p.first_name())
+			if g.child_name != "":
+				names.append(g.child_name + " (niño/a)")
+			text += "\n%s en la sala: %s" % [SocialTies.TYPE_NAMES.get(sim.population.ties.get_tie(g.tie_id)["tipo"], ""), ", ".join(names)]
+	return text
+
+
+# --- IA de los clientes ----------------------------------------------------------------------
+
+## Ver encima de cada cliente qué hace y sus tres mejores opciones (UtilityAI.ranking).
+static var show_customer_ai := false
+
+
+static func toggle_customer_ai(sim: RestaurantSim) -> bool:
+	show_customer_ai = not show_customer_ai
+	sim.customers.ai.keep_ranking = show_customer_ai
+	return show_customer_ai
+
+
+## Sienta un grupo en cada mesa libre, ya en `state` (de sobremesa o comiendo), como si
+## hubieran llegado hace rato. Devuelve cuántos grupos ha sentado.
+static func fill_tables(sim: RestaurantSim, state: CustomerGroup.State) -> int:
+	var count := 0
+	for t in sim.layout.tables:
+		if t.group != null or t.dirty or t.seats.size() < 2:
+			continue
+		var g := spawn_group(sim, mini(t.seats.size(), 2 + sim.rng.randi() % 3))
+		g.table = t
+		t.group = g
+		g.comfort = t.comfort
+		for i in g.size:
+			g.members[i] = Mover.new(t.seats[i])
+		sim.customers.ai.ensure(g)
+		g.door_checked = true
+		g.served_any = true
+		g.rounds_done = ["comida"]
+		g.round = "comida"
+		g.meal_quality_sum = 75.0 * g.size
+		g.meal_quality_count = g.size
+		g.bill = 14.0 * g.size
+		g.fair_bill = g.bill
+		for mind in g.minds:
+			mind.needs.set_value("hambre", 85.0)
+		if state == CustomerGroup.State.SOBREMESA:
+			g.sobremesa_left = sim.rng.randf_range(20.0, 40.0)
+			g.wants_another_round = sim.rng.randf() < 0.3
+		else:
+			for mind in g.minds:
+				mind.eat_left = sim.rng.randf_range(15.0, 30.0)
+				mind.eat_kind = "plato"
+				mind.eat_rate = 1.0
+		g.set_state(state)
+		count += 1
+	return count
+
+
+## Situación «sobremesa de domingo»: todas las mesas de charla tras comer y alguien
+## esperando mesa (los educados acortan la sobremesa al ver la cola).
+static func sunday_sobremesa(sim: RestaurantSim) -> String:
+	var n := fill_tables(sim, CustomerGroup.State.SOBREMESA)
+	spawn_group(sim, 2)
+	spawn_group(sim, 4)
+	return "%d mesas de sobremesa y dos grupos esperando" % n
+
+
+## Situación «cola que asusta»: mesas llenas comiendo y grupos que llegan sin parar; desde la
+## puerta, muchos se dan la vuelta («Mucha cola»).
+static func scary_queue(sim: RestaurantSim) -> String:
+	var n := fill_tables(sim, CustomerGroup.State.COMIENDO)
+	for i in 6:
+		spawn_group(sim, 2 + i % 3)
+	return "%d mesas llenas y seis grupos llegando" % n
+
+
+# --- Personal (fases 4 y 5 de la IA) -------------------------------------------------------
+
+## Todo el personal, agotado y con hambre y sed: para ver descansos, bostezos y «Zzz».
+static func tire_staff(sim: RestaurantSim) -> String:
+	for s in sim.staff:
+		s.needs.set_value("energia", 12.0)
+		s.needs.set_value("hambre", 30.0)
+		s.needs.set_value("sed", 25.0)
+		s.needs.set_value("social", 40.0)
+		s.refresh_speed()
+	return "Personal agotado: irán a descansar en cuanto haya calma"
+
+
+## Dos empleados que no se soportan (uno conflictivo) y discuten ya, delante de todos.
+static func staff_feud(sim: RestaurantSim) -> String:
+	if sim.staff.size() < 2:
+		return "Hace falta al menos dos empleados"
+	var a: StaffMember = sim.staff[0]
+	var b: StaffMember = sim.staff[1]
+	if not a.has_trait("conflictivo"):
+		var ids := a.trait_ids()
+		ids.append("conflictivo")
+		a.set_traits(ids, sim.staff_traits)
+	sim.staff_life.relations.set_value(a.id, b.id, -55.0)
+	sim.staff_life.start_fight(a, b)
+	return "%s y %s no se soportan: habla con uno para mediar" % [a.nombre, b.nombre]
+
+
+## Lo que cada empleado está haciendo y sus tres mejores opciones (con puntos).
+static func staff_decisions(sim: RestaurantSim) -> String:
+	return "\n".join(sim.staff_life.decision_lines())
+
+
+## Enseña (o quita) en el bocadillo de cada empleado la opción que acaba de elegir.
+static func toggle_staff_debug() -> String:
+	StaffAI.debug_show = not StaffAI.debug_show
+	return "Decisiones del personal en bocadillos: %s" % ("sí" if StaffAI.debug_show else "no")

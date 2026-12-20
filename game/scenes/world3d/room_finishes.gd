@@ -2,12 +2,14 @@ class_name RoomFinishes
 extends Node3D
 ## Acabados del local en 3D: suelos con textura, paredes con ventanas, cuadros y luces.
 ## Se rehace entero cuando cambian los suelos o las paredes (es barato). La luz de las
-## lámparas y el brillo de los cristales cambian con la hora (de día / de noche).
+## cristales cambian con la hora (set_night); las lámparas las enciende DayLight.
 
 const STREET_COLOR := Color("9aa3a8")
 const FRAME_COLOR := Color("f4f1ea")
 const WARM := Color("ffd9a0")
 const THICKNESS := 0.2
+## Lado (en casillas) de cada trozo del suelo.
+const FLOOR_CHUNK := 4
 const H := RestaurantLayout.WALL_HEIGHT
 
 var sim: RestaurantSim
@@ -20,9 +22,6 @@ var _floor_mats := {}
 var _glass_mat: StandardMaterial3D
 var _frame_mat: StandardMaterial3D
 var _highlight: MeshInstance3D
-## Luces de pared: [OmniLight3D, energía de base]
-var _lights: Array = []
-var _glows: Array = []
 ## Paredes de cada grupo ("N" fondo, "O" fachada, "I" interiores), enteras y bajadas (cuando
 ## tapan la vista se ve solo un murete bajo, como en los Sims; ver wall_mode).
 var _side_full := {}
@@ -64,8 +63,6 @@ func rebuild() -> void:
 	for n in [_floor_root, _wall_root]:
 		for child in n.get_children():
 			child.queue_free()
-	_lights.clear()
-	_glows.clear()
 	for side in ["N", "O", "E", "S", "I"]:
 		_side_full[side] = Node3D.new()
 		_wall_root.add_child(_side_full[side])
@@ -88,28 +85,22 @@ func _build_floors() -> void:
 	for x in range(r.position.x, r.end.x):
 		for y in range(r.position.y, r.end.y):
 			var cell := Vector2i(x, y)
-			var key := "calle"
+			var style := "calle"
 			if x >= 0:
-				key = layout.floors.get(cell, "zona")
+				style = layout.floors.get(cell, "zona")
+			# En trozos de FLOOR_CHUNK casillas: cada pieza recibe un número limitado de
+			# luces, y de noche cada lámpara tiene que alumbrar su trozo de suelo.
+			var key := [style, Vector2i(floori(float(x) / FLOOR_CHUNK), floori(float(y) / FLOOR_CHUNK))]
 			if not groups.has(key):
 				groups[key] = []
 			groups[key].append(cell)
-	for key in groups:
-		var cells: Array = groups[key]
-		var mat := StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo = true
-		if layout.floor_catalog.has(key):
-			# Textura continua en coordenadas del mundo: el suelo es una sola pieza, sin
-			# cuadrícula de casillas; cada textura cubre 2 × 2 casillas.
-			mat.albedo_texture = FinishTextures.floor_texture(key)
-			mat.uv1_triplanar = true
-			mat.uv1_world_triplanar = true
-			mat.uv1_scale = Vector3(0.5, 0.5, 0.5)
-			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-			mat.roughness = clampf(0.85 - 0.5 * float(layout.floor_catalog[key].get("brillo", 0.4)), 0.35, 0.9)
-			mat.metallic_specular = 0.6
-		else:
-			mat.roughness = 0.85
+	var mats := {}
+	for group in groups:
+		var key: String = group[0]
+		var cells: Array = groups[group]
+		if not mats.has(key):
+			mats[key] = _floor_material(key)
+		var mat: StandardMaterial3D = mats[key]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
@@ -130,6 +121,26 @@ func _build_floors() -> void:
 		node.material_override = mat
 		_floor_root.add_child(node)
 	_wall_shade()
+
+
+## Material de un estilo de suelo (lo comparten todos sus trozos).
+func _floor_material(key: String) -> StandardMaterial3D:
+	var layout := sim.layout
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	if layout.floor_catalog.has(key):
+		# Textura continua en coordenadas del mundo: el suelo es una sola pieza, sin
+		# cuadrícula de casillas; cada textura cubre 2 × 2 casillas.
+		mat.albedo_texture = FinishTextures.floor_texture(key)
+		mat.uv1_triplanar = true
+		mat.uv1_world_triplanar = true
+		mat.uv1_scale = Vector3(0.5, 0.5, 0.5)
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		mat.roughness = clampf(0.85 - 0.5 * float(layout.floor_catalog[key].get("brillo", 0.4)), 0.35, 0.9)
+		mat.metallic_specular = 0.6
+	else:
+		mat.roughness = 0.85
+	return mat
 
 
 ## Sombra suave en el suelo al pie de las paredes (como la oclusión ambiental).
@@ -578,8 +589,9 @@ func _wall_light(e: Vector2i, v: float, w: float, color: Color, energy: float, r
 	light.omni_range = reach
 	light.light_energy = energy
 	light.position = _wpos(e, 0.0, v, w)
+	light.set_meta("base", energy)
+	light.add_to_group("luz_ambiente")
 	_full_node(e).add_child(light)
-	_lights.append([light, energy])
 
 
 ## "N" (pared del fondo), "O" (fachada), "E" (lado derecho), "S" (lado de abajo) o "I"
@@ -676,6 +688,9 @@ func _glow(m: MeshInstance3D, color: Color) -> void:
 	mat.emission = color
 	mat.emission_energy_multiplier = 1.3
 	m.material_override = mat
+	m.set_meta("base", 1.8)
+	m.set_meta("dia", 0.3)
+	m.add_to_group("brillo")
 
 
 ## El estilo de un tramo de pared (para la esquina y el dintel, que van a juego), o el de serie.
@@ -702,18 +717,15 @@ func _style_mat(id: String) -> StandardMaterial3D:
 
 # --- Día y noche, paredes subidas o bajadas, selección de tramos -------------------------
 
-## 0 = de día, 1 = de noche: apaga o enciende los cristales y las luces.
+## 0 = de día, 1 = de noche: de día los cristales reflejan el cielo; de noche se oscurecen
+## y cogen un poco del calor de dentro (el local encendido visto desde la calle).
 func set_night(value: float) -> void:
 	night = value
 	if _glass_mat == null:
 		return
-	_glass_mat.albedo_color = Color(0.72, 0.87, 0.97, 0.32).lerp(Color(0.1, 0.14, 0.28, 0.6), night)
+	_glass_mat.albedo_color = Color(0.78, 0.88, 0.95, 0.3).lerp(Color(0.12, 0.12, 0.2, 0.5), night)
 	_glass_mat.emission_enabled = night > 0.05
-	_glass_mat.emission = Color(0.12, 0.17, 0.35) * night
-	for entry in _lights:
-		var light: OmniLight3D = entry[0]
-		if is_instance_valid(light):
-			light.light_energy = float(entry[1]) * lerpf(0.35, 1.0, night)
+	_glass_mat.emission = Color(1.0, 0.72, 0.4) * 0.22 * night
 
 
 ## Cambia cómo se ven las paredes (subidas, cortadas o bajadas) y devuelve el modo nuevo.

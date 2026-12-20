@@ -1,0 +1,96 @@
+{
+	"_comentario": "IA del personal (docs/IA_PERSONAJES.md, fases 4 y 5). Minutos de juego; necesidades de 0 a 100.",
+	"pensar_cada": [0.5, 1.0],
+	"necesidades_iniciales": { "energia": 95, "hambre": 85, "sed": 85, "vejiga": 90, "social": 75 },
+	"gasto": {
+		"_comentario": "Puntos que pierde cada necesidad por minuto de turno. La energía según lo que hace.",
+		"energia": { "trabajando": 0.1, "andando": 0.06, "libre": 0.025 },
+		"hambre": 0.1,
+		"sed": 0.12,
+		"vejiga": 0.08,
+		"social": 0.06
+	},
+	"fuera_de_turno": {
+		"_comentario": "Fuera del horario (en casa) se recuperan: puntos por minuto.",
+		"recupera": 0.6
+	},
+	"moral": {
+		"_comentario": "La moral tiende a base + bienestar × (bienestar de las necesidades, 0-1) + momentos, en unos 'respuesta' minutos.",
+		"base": 30,
+		"bienestar": 60,
+		"respuesta": 30
+	},
+	"_cuidarse": "Cuándo pide cada cosa (umbral con calma), cuándo ya no puede más (aunque haya lío), cuánto tarda y cuánto recupera en total.",
+	"cuidarse": {
+		"descanso": { "necesidad": "energia", "pide": 70, "urgente": 15, "minutos": 12, "cubre": { "energia": 36, "social": 10, "sed": 20 }, "texto": "Descansando", "actividad": "cafe" },
+		"comer": { "necesidad": "hambre", "pide": 50, "urgente": 12, "minutos": 6, "cubre": { "hambre": 70, "energia": 6 }, "texto": "Comiendo algo", "actividad": "comer" },
+		"beber": { "necesidad": "sed", "pide": 45, "urgente": 12, "minutos": 1, "cubre": { "sed": 65 }, "texto": "Bebiendo agua", "actividad": "beber" },
+		"bano": { "necesidad": "vejiga", "pide": 35, "urgente": 10, "minutos": 1.5, "cubre": { "vejiga": 90 }, "texto": "En el baño", "actividad": "" }
+	},
+	"sin_sala_de_personal": { "_comentario": "Sin sala de personal descansan en un rincón: recuperan menos.", "recupera": 0.6 },
+	"descansos_a_la_vez": 0.34,
+	"_rato_libre": "Lo que hacen sin trabajo. base: costumbre; cubre: necesidades; minutos [mín, máx]; roles: solo esos.",
+	"rato_libre": {
+		"puesto": { "texto": "Esperando en su sitio", "base": 0.25, "cubre": { "energia": 0.3 }, "minutos": [2, 4], "actividad": "" },
+		"servilletas": { "texto": "Doblando servilletas", "base": 0.5, "cubre": {}, "minutos": [3, 6], "actividad": "servilletas", "roles": ["sala", "acomodador"] },
+		"cubiertos": { "texto": "Repasando los cubiertos", "base": 0.4, "cubre": {}, "minutos": [3, 5], "actividad": "cubiertos", "roles": ["sala", "barra"] },
+		"sillas": { "texto": "Colocando las sillas", "base": 0.3, "cubre": {}, "minutos": [1.5, 3], "actividad": "sillas", "roles": ["sala", "limpieza", "acomodador"] },
+		"charlar": { "texto": "Charlando", "base": 0.1, "cubre": { "social": 1.4 }, "minutos": [2, 4], "actividad": "charlar" },
+		"movil": { "texto": "Mirando el móvil", "base": 0.12, "cubre": { "social": 0.25 }, "minutos": [3, 5], "actividad": "movil" },
+		"fogon": { "texto": "Limpiando el fogón", "base": 0.4, "cubre": {}, "minutos": [3, 6], "actividad": "remover", "roles": ["cocina"] }
+	},
+	"charla_social": 4.0,
+	"tareas": {
+		"_comentario": "Elegir tarea: urgencia (10 − prioridad + espera) × gusto − distancia − cansancio.",
+		"coste_distancia": 0.22,
+		"coste_cansancio": 2.0,
+		"espera_max": 10,
+		"peso_espera": 0.15,
+		"companero_mas_cerca": 2,
+		"esfuerzo": { "fregar": 1.0, "limpiar_bano": 1.0, "recoger_mesa": 0.7, "limpiar_barra": 0.7 }
+	},
+	"escaqueo": { "distancia_jefe": 6, "pillado": 3 },
+	"momentos": {
+		"felicitado": { "texto": "El jefe me felicitó", "valor": 10, "minutos": 180 },
+		"felicitado_otra_vez": { "texto": "El jefe me felicitó", "valor": 2, "minutos": 180 },
+		"prisa": { "texto": "Me metieron prisa", "valor": -8, "minutos": 60 },
+		"turno_largo": { "texto": "Turno muy largo", "valor": -6, "minutos": 30, "a_partir_de": 540 },
+		"cliente_enfadado": { "texto": "Un cliente se fue enfadado", "valor": -3, "minutos": 90, "maximo": 9 },
+		"plato_caido": { "texto": "Se me cayó un plato", "valor": -5, "minutos": 60 },
+		"descanso": { "texto": "Descanso merecido", "valor": 6, "minutos": 120 },
+		"descanso_cortado": { "texto": "Me cortaron el descanso", "valor": -4, "minutos": 60 },
+		"sin_sala": { "texto": "No hay sitio para descansar", "valor": -3, "minutos": 90 },
+		"pillado_movil": { "texto": "Me pilló el jefe con el móvil", "valor": -6, "minutos": 90 },
+		"amigo": { "texto": "Trabajo con %s", "valor": 5, "minutos": 5 },
+		"roces": { "texto": "Roces con %s", "valor": -5, "minutos": 5 },
+		"discusion": { "texto": "He discutido con %s", "valor": -8, "minutos": 120 },
+		"mediacion": { "texto": "El jefe me escuchó", "valor": 5, "minutos": 120 },
+		"buen_ambiente": { "texto": "Buen ambiente con %s", "valor": 3, "minutos": 5 },
+		"cocina_desbordada": { "texto": "La cocina no da abasto", "valor": -4, "minutos": 30 }
+	},
+	"relaciones": {
+		"_comentario": "Afinidad de −100 a 100 por pareja: cambia por minuto según lo que pasa.",
+		"trabajando_juntos": 0.05,
+		"distancia_juntos": 5,
+		"charlando": 0.6,
+		"escaqueo_ajeno": -0.08,
+		"amigos": 35,
+		"roces": -35,
+		"discusion_por_minuto": 0.01,
+		"discusion_cada": 120,
+		"discusion_minutos": 3,
+		"discusion_afinidad": -6,
+		"mediar": 30
+	},
+	"cocina": {
+		"_comentario": "Por dónde se mueve el cocinero según cómo va el plato (fracción hecha) y cuándo está desbordada (platos en cola por cocinero).",
+		"pasos": [
+			{ "hasta": 0.15, "sitio": "nevera", "actividad": "nevera" },
+			{ "hasta": 0.4, "sitio": "encimera", "actividad": "cortar" },
+			{ "hasta": 0.9, "sitio": "fuego", "actividad": "remover" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "pase" }
+		],
+		"desbordada": 2.5
+	},
+	"bocadillos_max": 3
+}
