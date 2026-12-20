@@ -816,7 +816,14 @@ luces, plantas y adornos. Una pieza pertenece a una colección (o a ninguna: neu
 ## 7. Arte y rendimiento en el móvil
 
 - **Construcción**: modelos con piezas simples (cajas, cilindros, esferas) como ahora, con
-  materiales compartidos por color. Cada modelo nuevo es una función en `FurnitureModels`.
+  **mallas y materiales compartidos** (hecho: una malla por forma y medidas, un material por
+  color, acabado y fantasma). Cada modelo nuevo es una función en `FurnitureModels`. Un
+  material compartido no se cambia nunca: lo que brilla o cambia pide uno propio
+  (`_emissive`, `_glow`) y un acabado distinto se pide con `_set_finish`.
+- **Acabados** (hecho, `data/acabados.json`): cada ranura de color (`madera`, `tela`, `metal`,
+  `piedra`, `maceta`, `borde`, `acento`) tiene metálico, rugosidad y especular, y los colores
+  fijos de los modelos (latón, acero, cromo, mármol, porcelana…) dicen el suyo en `colores`.
+  Lo que no aparece es mate. Las piezas más pequeñas que `sin_sombra_bajo` no hacen sombra.
 - **Ranuras de color**: los modelos piden colores por nombre (`madera`, `tela`, `metal`,
   `acento`) en vez de constantes, para que las variantes salgan solas.
 - **Presupuesto por mueble**: ≤ 30 piezas en gama B/E, ≤ 60 en P. Al construir el modelo, se
@@ -824,8 +831,10 @@ luces, plantas y adornos. Una pieza pertenece a una colección (o a ninguna: neu
   cuesta 2-5 llamadas de dibujo en vez de 20-60. Esto es importante con 40-80 muebles en un
   local grande.
 - **Luces**: máximo 8 luces dinámicas visibles (ver 4.9); el resto, solo brillo.
-- **Sombras**: los muebles pequeños (< 0,3 m) no proyectan sombra; usan la sombra de contacto.
-- **Miniaturas**: se generan con el mismo modelo (ya se hace) y se cachean por variante.
+- **Sombras**: las piezas pequeñas (< 0,16 m, en `acabados.json`) no proyectan sombra; el
+  mueble entero usa la sombra de contacto. El fantasma del modo construir no hace sombra.
+- **Miniaturas**: se generan con el mismo modelo, se dibujan **una sola vez** y se guardan como
+  imagen por mueble (hecho; antes se redibujaban en cada fotograma).
 - **Animaciones baratas**: girar un nodo (ventilador), escalar en bucle (llama de la chimenea),
   cambiar el color de emisión (gramola). Nada de esqueletos para muebles.
 - **Desgaste visual**: oscurecer el material un 15 % y añadir una calca de mancha.

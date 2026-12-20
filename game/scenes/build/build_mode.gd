@@ -10,6 +10,9 @@ extends Node3D
 ## las flechas de sus paredes (con licencia de obras).
 
 signal changed
+## Una obra hecha que se ve: "mueble_colocado", "mueble_quitado" o "acabado_cambiado", en
+## un punto del mundo (la escena lanza ahí su efecto). `uid`: el mueble colocado, o -1.
+signal built(kind: String, at: Vector3, uid: int)
 
 enum Mode { NADA, COLOCANDO, PINTANDO, PARED, HABITACION, TABIQUE, AMPLIAR, PUERTA }
 
@@ -104,9 +107,24 @@ var problem := ""
 ## Lo último que ha pasado (compra, venta...), para enseñarlo en la interfaz.
 var message := ""
 var _speed_before := 1
+## El fantasma: un soporte que se desliza hasta la casilla y gira suave (el modelo va dentro,
+## sin girar) y su sombra, que se queda en el suelo mientras el mueble flota.
 var _ghost: Node3D
+var _ghost_shadow: Node3D
+## Qué mueble y color enseña el fantasma (si no cambian, se mueve el mismo, no se rehace).
+var _ghost_key := ""
+var _ghost_target := Vector3.ZERO
+var _ghost_yaw := 0.0
+## Tiempo desde que salió el fantasma (aparece con un pequeño salto) y temblor de «no cabe».
+var _ghost_age := 0.0
+var _shake := 0.0
+var _time := 0.0
+var _hover := 0.0
 var _tiles: Node3D
-var _area: Node3D
+var _area: MultiMeshInstance3D
+## Materiales y malla de las casillas marcadas, compartidos (antes uno por casilla).
+var _tile_mats := {}
+var _tile_mesh: PlaneMesh
 
 
 func setup(restaurant_sim: RestaurantSim, iso_camera: IsoCamera, room_finishes: RoomFinishes = null) -> void:
@@ -115,14 +133,13 @@ func setup(restaurant_sim: RestaurantSim, iso_camera: IsoCamera, room_finishes: 
 	finishes = room_finishes
 	_tiles = Node3D.new()
 	add_child(_tiles)
-	_area = Node3D.new()
+	_area = MultiMeshInstance3D.new()
 	_area.visible = false
+	_area.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_area)
-	for c in sim.layout.buildable:
-		_area.add_child(_tile(c, AREA_COLOR, 0.012))
-	for c in sim.layout.kitchen_buildable:
-		_area.add_child(_tile(c, KITCHEN_AREA_COLOR, 0.012))
 	sim.layout_changed.connect(func():
+		if active:
+			_build_area()
 		if not carrying:
 			_refresh())
 
@@ -135,6 +152,7 @@ func enter() -> void:
 	Game.clock.set_speed(0)
 	sim.begin_build_session()
 	sim.stop_manager()
+	_build_area()
 	_area.visible = true
 	_undo.clear()
 	message = "Toca un mueble para cogerlo o elige uno abajo para comprarlo."
@@ -969,6 +987,7 @@ func _tap_floor(screen_pos: Vector2) -> void:
 		message = result["problema"]
 	else:
 		_commit(snap)
+		built.emit("acabado_cambiado", Vector3(c.x, 0.05, c.y), -1)
 		var cost: float = result["coste"]
 		message = "Pintado: %d casillas%s." % [result["casillas"], "" if cost <= 0.0 else " (−%d €)" % int(cost)]
 	_refresh()
@@ -1001,6 +1020,8 @@ func _tap_wall(screen_pos: Vector2) -> void:
 		message = first_problem if first_problem != "" else "Ahí no se puede."
 	else:
 		_commit(wall_snap)
+		var at := EdgeGrid.world_center(key)
+		built.emit("acabado_cambiado", Vector3(at.x, 0.9, at.y), -1)
 		message = "Hecho en %d tramo%s%s." % [done, "" if done == 1 else "s", "" if spent <= 0.0 else " (−%d €)" % int(spent)]
 	if finishes != null:
 		finishes.highlight_wall(key)
@@ -1049,10 +1070,12 @@ func confirm() -> void:
 		var result := sim.buy_furniture(tipo, cell, rot, variant)
 		if result == "":
 			_commit(snap)
+			built.emit("mueble_colocado", Vector3(cell.x, 0, cell.y), int(sim.layout.furniture.back()["uid"]))
 			message = "Comprado: %s%s. Toca otro sitio para poner otro igual." % [_name(tipo), "" if price == 0.0 else " (−%d €)" % int(price)]
 		else:
 			message = result
 			_sound("error")
+			_shake = 1.0
 		_refresh()
 		return
 	if not _moved():
@@ -1064,10 +1087,13 @@ func confirm() -> void:
 	if result2 == "":
 		_commit(snap2)
 		message = "%s colocado." % _name(tipo)
+		var moved_uid := uid
 		_set_mode(Mode.NADA)
+		built.emit("mueble_colocado", Vector3(cell.x, 0, cell.y), moved_uid)
 	else:
 		message = result2
 		_sound("error")
+		_shake = 1.0
 		_refresh()
 
 
@@ -1084,6 +1110,7 @@ func remove() -> void:
 	var result := sim.sell_furniture(uid)
 	if result == "":
 		_commit(snap, "quitar")
+		built.emit("mueble_quitado", Vector3(_ghost.position.x, 0, _ghost.position.z) if _ghost != null else Vector3(cell.x, 0, cell.y), -1)
 		message = "Vendido: %s%s." % [_name(tipo), "" if value == 0.0 else " (+%d €)" % int(value)]
 		_set_mode(Mode.NADA)
 	else:
@@ -1265,12 +1292,11 @@ func set_show_ambience(on: bool) -> void:
 
 ## Vuelve a dibujar el fantasma y las casillas, y comprueba si se puede colocar.
 func _refresh() -> void:
-	if _ghost != null:
-		_ghost.queue_free()
-		_ghost = null
 	for child in _tiles.get_children():
 		child.queue_free()
 	problem = ""
+	if not active or mode != Mode.COLOCANDO:
+		_drop_ghost()
 	if not active:
 		changed.emit()
 		return
@@ -1278,9 +1304,7 @@ func _refresh() -> void:
 		_draw_table_ambience()
 	if mode == Mode.COLOCANDO:
 		problem = sim.build_problem(tipo, cell, rot) if uid == -1 else sim.move_problem(uid, cell, rot)
-		_ghost = FurnitureModels.build(sim.layout.catalog[tipo], rot, true, variant)
-		_ghost.position = Vector3(cell.x, 0.02, cell.y)
-		add_child(_ghost)
+		_show_ghost()
 		_draw_reach()
 		_draw_footprint(OK_COLOR if problem == "" else BAD_COLOR)
 	elif mode == Mode.TABIQUE or mode == Mode.HABITACION:
@@ -1392,16 +1416,11 @@ func _draw_footprint(color: Color) -> void:
 ## si es la puerta).
 func _edge_bar(e: Vector2i, color: Color, door := false) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
-	var box := BoxMesh.new()
 	var length := 0.5 if door else 1.0
 	var tall := 0.08 if door else 0.45
-	box.size = Vector3(length, tall, 0.12) if EdgeGrid.runs_along_x(e) else Vector3(0.12, tall, length)
-	m.mesh = box
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(color, maxf(color.a, 0.7))
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.material_override = mat
+	m.mesh = RoomFinishes.box_mesh(Vector3(length, tall, 0.12) if EdgeGrid.runs_along_x(e) else Vector3(0.12, tall, length))
+	m.material_override = _flat_mat(Color(color, maxf(color.a, 0.7)), false)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var at := EdgeGrid.world_center(e)
 	m.position = Vector3(at.x, tall / 2.0 + 0.01, at.y)
 	return m
@@ -1410,31 +1429,147 @@ func _edge_bar(e: Vector2i, color: Color, door := false) -> MeshInstance3D:
 ## Marca de un vértice (esquina de la rejilla) donde empieza o acaba una pared.
 func _vertex_dot(v: Vector2i, color: Color) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.16
-	mesh.bottom_radius = 0.16
-	mesh.height = 0.05
-	m.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.material_override = mat
+	if not _tile_mats.has("punto"):
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.16
+		mesh.bottom_radius = 0.16
+		mesh.height = 0.05
+		mesh.radial_segments = 16
+		mesh.rings = 1
+		_tile_mats["punto"] = mesh
+	m.mesh = _tile_mats["punto"]
+	m.material_override = _flat_mat(color, false)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.position = Vector3(v.x / 2.0, 0.04, v.y / 2.0)
 	return m
 
 
+## Una casilla marcada: un cuadrado de esquinas redondeadas con el borde más marcado.
 func _tile(c: Vector2i, color: Color, height: float) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(0.94, 0.94)
-	m.mesh = plane
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.material_override = mat
+	if _tile_mesh == null:
+		_tile_mesh = PlaneMesh.new()
+		_tile_mesh.size = Vector2(0.96, 0.96)
+	m.mesh = _tile_mesh
+	m.material_override = _flat_mat(color, true)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.position = Vector3(c.x, height, c.y)
 	return m
+
+
+## Material sin luces de un color (con la textura de casilla o liso), compartido.
+func _flat_mat(color: Color, tile: bool) -> StandardMaterial3D:
+	var key := "%s%s" % [color.to_html(), "c" if tile else ""]
+	if not _tile_mats.has(key):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		if tile:
+			mat.albedo_texture = FinishTextures.tile_mark_texture()
+		mat.set_meta("alfa", color.a)
+		_tile_mats[key] = mat
+	return _tile_mats[key]
+
+
+## La rejilla de casillas donde se puede construir (blancas en la sala, naranjas en la
+## cocina): una sola pieza con una instancia por casilla, en vez de un nodo por casilla.
+func _build_area() -> void:
+	var cells: Array = []
+	var colors: Array[Color] = []
+	for c in sim.layout.buildable:
+		cells.append(c)
+		colors.append(AREA_COLOR)
+	for c in sim.layout.kitchen_buildable:
+		cells.append(c)
+		colors.append(KITCHEN_AREA_COLOR)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(0.96, 0.96)
+	mm.mesh = plane
+	mm.instance_count = cells.size()
+	for i in cells.size():
+		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(cells[i].x, 0.012, cells[i].y)))
+		mm.set_instance_color(i, colors[i])
+	_area.multimesh = mm
+	if _area.material_override == null:
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_texture = FinishTextures.tile_mark_texture()
+		_area.material_override = mat
+
+
+# --- El fantasma ---------------------------------------------------------------------------
+
+## Pone el fantasma del mueble que se coloca (o lo lleva a su casilla nueva si ya estaba).
+func _show_ghost() -> void:
+	var def: Dictionary = sim.layout.catalog[tipo]
+	var key := "%s|%s" % [tipo, variant]
+	var target := Vector3(cell.x, 0.0, cell.y)
+	if _ghost == null or key != _ghost_key:
+		var keep := _ghost != null and _ghost_key.get_slice("|", 0) == tipo
+		var from := _ghost.position if _ghost != null else target
+		var yaw := _ghost.rotation.y if _ghost != null else -rot * PI / 2.0
+		_drop_ghost()
+		_ghost = Node3D.new()
+		_ghost.add_child(FurnitureModels.build(def, 0, true, variant))
+		_ghost.position = from if keep else target
+		_ghost.rotation.y = yaw if keep else -rot * PI / 2.0
+		add_child(_ghost)
+		_ghost_shadow = Node3D.new()
+		FurnitureModels._contact_shadow(_ghost_shadow, def)
+		add_child(_ghost_shadow)
+		_ghost_key = key
+		# Un mueble nuevo aparece con un salto; uno del local se levanta (sube suave desde el
+		# suelo); un color nuevo del mismo mueble no hace nada.
+		if not keep:
+			_ghost_age = 0.0 if uid == -1 else 1.0
+			_hover = 0.0
+	_ghost_target = target
+	_ghost_yaw = -rot * PI / 2.0
+	# Si no cabe, el fantasma se tiñe de rojo (además de sus casillas).
+	var overlay: Material = null if problem == "" else _flat_mat(Color(1.0, 0.25, 0.2, 0.35), false)
+	for m in _ghost.find_children("*", "MeshInstance3D", true, false):
+		(m as MeshInstance3D).material_overlay = overlay
+
+
+func _drop_ghost() -> void:
+	if _ghost != null:
+		_ghost.queue_free()
+		_ghost = null
+	if _ghost_shadow != null:
+		_ghost_shadow.queue_free()
+		_ghost_shadow = null
+	_ghost_key = ""
+
+
+## El fantasma no salta de casilla en casilla: se desliza, gira suave, flota un poco (más
+## mientras se lleva con el dedo) y aparece con un pequeño rebote (ver GhostMotion). Las
+## casillas verdes o rojas laten.
+func _process(delta: float) -> void:
+	if not active:
+		return
+	_time += delta
+	for key in _tile_mats:
+		var mat = _tile_mats[key]
+		if mat is StandardMaterial3D and (key.begins_with(OK_COLOR.to_html()) or key.begins_with(BAD_COLOR.to_html())):
+			mat.albedo_color.a = float(mat.get_meta("alfa", 0.5)) * (0.82 + 0.18 * sin(_time * 5.0))
+	if _ghost == null:
+		return
+	_ghost_age += delta
+	_shake = maxf(0.0, _shake - delta * GhostMotion.SHAKE_FADE)
+	var flat := Vector3(_ghost.position.x, 0.0, _ghost.position.z).lerp(_ghost_target, GhostMotion.approach(GhostMotion.FOLLOW, delta))
+	_hover = lerpf(_hover, GhostMotion.hover_target(carrying), GhostMotion.approach(GhostMotion.HOVER_SPEED, delta))
+	var wobble := GhostMotion.wobble(_shake, _time)
+	_ghost.position = flat + Vector3(wobble, _hover + GhostMotion.BOB * sin(_time * GhostMotion.BOB_SPEED), -wobble)
+	_ghost.rotation.y = lerp_angle(_ghost.rotation.y, _ghost_yaw, GhostMotion.approach(GhostMotion.TURN, delta))
+	_ghost.scale = Vector3.ONE * GhostMotion.pop_scale(_ghost_age)
+	_ghost_shadow.position = flat + Vector3(0, 0.004, 0)
+	_ghost_shadow.rotation.y = _ghost.rotation.y
 
 
 ## La casilla más cercana a `c` donde cabe el mueble que se va a colocar (o `c` si no hay).

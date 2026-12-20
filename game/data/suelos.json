@@ -6,6 +6,7 @@
 		"ambiente": 0,
 		"limpieza": 3,
 		"brillo": 0.5,
+		"relieve": 0,
 		"descripcion": "Vinilo continuo crema, liso y sin juntas. Barato, cómodo y fácil de limpiar."
 	},
 	{
@@ -15,6 +16,7 @@
 		"ambiente": 5,
 		"limpieza": -2,
 		"brillo": 0.45,
+		"relieve": 1.0,
 		"descripcion": "Tablas de madera con veta. Cálida y elegante, pero cuesta más mantenerla."
 	},
 	{
@@ -24,6 +26,7 @@
 		"ambiente": 3,
 		"limpieza": -1,
 		"brillo": 0.4,
+		"relieve": 0.8,
 		"descripcion": "Tarima clara que imita al roble. Bonita y a buen precio."
 	},
 	{
@@ -33,6 +36,7 @@
 		"ambiente": 3,
 		"limpieza": 1,
 		"brillo": 0.7,
+		"relieve": 0.3,
 		"descripcion": "Gris continuo y moderno, sin juntas."
 	},
 	{
@@ -42,6 +46,7 @@
 		"ambiente": 3,
 		"limpieza": 4,
 		"brillo": 0.3,
+		"relieve": 0.7,
 		"descripcion": "Baldosa grande con vetas de mármol. Resistente y fácil de limpiar."
 	},
 	{
@@ -51,6 +56,7 @@
 		"ambiente": -3,
 		"limpieza": 6,
 		"brillo": 0.35,
+		"relieve": 0.9,
 		"descripcion": "Baldosín antideslizante: lo más higiénico, aunque nada acogedor."
 	},
 	{
@@ -60,6 +66,7 @@
 		"ambiente": -1,
 		"limpieza": -3,
 		"brillo": 0.95,
+		"relieve": 0.5,
 		"descripcion": "Moqueta en losetas. Silenciosa, pero se ensucia con facilidad."
 	},
 	{
@@ -69,6 +76,7 @@
 		"ambiente": -6,
 		"limpieza": -6,
 		"brillo": 0.15,
+		"relieve": 0.6,
 		"en_bruto": true,
 		"descripcion": "Hormigón sin acabar: así viene el local. Hay que poner un suelo encima."
 	},
@@ -79,6 +87,7 @@
 		"ambiente": -8,
 		"limpieza": -10,
 		"brillo": 0.05,
+		"relieve": 0.6,
 		"en_bruto": true,
 		"descripcion": "El solar tal como lo compras: hierba. Encima va la solera del edificio."
 	}

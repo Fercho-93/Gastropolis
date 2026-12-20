@@ -26,6 +26,11 @@ calle. Casi todo lo que **sí** aporta se puede **imitar barato** (los 🔧).
 **Lo que ya está bien hecho:** ciclo de luz del día con hora dorada y noche, tonemap ACES,
 resplandor, sombras de los muebles, suelo con MultiMesh, cámara con inercia y giros de 45°,
 gestos y movimiento secundario de los personajes, texturas dibujadas por código.
+Después de este análisis se ha hecho ya (ver GDD, apartado 10): sonido, medidor de
+rendimiento, efectos de partículas y, para suelos, paredes, muebles y el modo construir,
+acabados por material (metal, tela, madera…), relieve en juntas y tablas, mallas y
+materiales compartidos, miniaturas del catálogo dibujadas una sola vez y el fantasma que se
+desliza y cae con polvo.
 
 ## Lo más importante que han encontrado
 

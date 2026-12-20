@@ -155,6 +155,12 @@ func _build_panel() -> void:
 	_add(row, "Cobro (chispas)", func(): _say(DebugActions.fx_event(Game.sim, "cobro")), "")
 	_add(row, "Todos a la vez", func(): _say(DebugActions.fx_storm(Game.sim)), "")
 
+	row = _section(body, "Acabados (suelos y paredes, gratis)")
+	_add(row, "Madera y ladrillo", func(): _say(DebugActions.showcase_finishes(Game.sim, "madera_natural", ["ladrillo"])), "")
+	_add(row, "Gres y azulejo", func(): _say(DebugActions.showcase_finishes(Game.sim, "gres", ["azulejo", "crema"])), "")
+	_add(row, "Tarima y friso", func(): _say(DebugActions.showcase_finishes(Game.sim, "tarima", ["madera", "salvia"])), "")
+	_add(row, "Microcemento y bloque", func(): _say(DebugActions.showcase_finishes(Game.sim, "microcemento", ["obra"])), "")
+
 	row = _section(body, "Dinero y estado")
 	_add(row, "+1.000 €", func(): DebugActions.add_money(Game.sim, 1000), "1.000 € más en caja")
 	_add(row, "+10.000 €", func(): DebugActions.add_money(Game.sim, 10000), "10.000 € más en caja")

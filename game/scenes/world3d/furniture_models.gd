@@ -25,11 +25,46 @@ const WARM_LIGHT := Color("ffd9a0")
 ## Colores de la variante que se está construyendo: ranura ("madera", "tela", "metal"...)
 ## -> Color. Vacío = los colores de serie de cada modelo.
 static var _pal := {}
+## Acabado de cada color del mueble que se está construyendo (lo apunta _c): así la tela de
+## una variante sale mate y su metal, brillante, aunque el color sea cualquiera.
+static var _slot_of := {}
+
+## Acabados (brillo y metal de cada material): ver data/acabados.json.
+const FINISHES_PATH := "res://data/acabados.json"
+static var _finishes := {}
+## Mallas y materiales compartidos. Un local tiene miles de piezas, pero casi todas se
+## repiten (la misma pata, el mismo color): compartirlas ahorra memoria y deja que el motor
+## dibuje juntas las que son iguales. Clave: forma y medidas / color, acabado y fantasma.
+static var _meshes := {}
+static var _materials := {}
 
 
 ## Color de la ranura `slot` en la variante actual, o `fallback`.
 static func _c(slot: String, fallback: Color) -> Color:
-	return _pal[slot] if _pal.has(slot) else fallback
+	var color: Color = _pal[slot] if _pal.has(slot) else fallback
+	if not _slot_of.has(color):
+		_slot_of[color] = slot
+	return color
+
+
+## El contenido de acabados.json (se lee una sola vez).
+static func finishes() -> Dictionary:
+	if _finishes.is_empty():
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(FINISHES_PATH)) if FileAccess.file_exists(FINISHES_PATH) else null
+		_finishes = parsed if parsed is Dictionary else {"acabados": {}, "colores": {}}
+	return _finishes
+
+
+## Acabado de un color: el de su ranura en este mueble, el de la lista de colores fijos o mate.
+static func finish_of(color: Color) -> String:
+	if _slot_of.has(color):
+		return _slot_of[color]
+	return finishes().get("colores", {}).get(color.to_html(false), "mate")
+
+
+## Cuántas mallas y materiales distintos hay ya (para el medidor y las pruebas).
+static func cache_sizes() -> Vector2i:
+	return Vector2i(_meshes.size(), _materials.size())
 
 
 ## Colores de una variante del mueble (o de la primera si `variant` no existe).
@@ -51,12 +86,14 @@ static func variant_colors(def: Dictionary, variant: String) -> Dictionary:
 ## variante `variant`. Con `ghost`, es semitransparente y sin luces (para colocarlo).
 static func build(def: Dictionary, rot: int = 0, ghost: bool = false, variant: String = "") -> Node3D:
 	_pal = variant_colors(def, variant)
+	_slot_of = {}
 	var root := Node3D.new()
 	root.rotation.y = -rot * PI / 2.0
 	_build_style(root, def, ghost)
 	if not ghost and not def.get("techo", false):
 		_contact_shadow(root, def)
 	_pal = {}
+	_slot_of = {}
 	return root
 
 
@@ -98,10 +135,7 @@ static func _build_style(root: Node3D, def: Dictionary, ghost: bool) -> void:
 			_box(root, Vector3(1.8, 0.5, 0.5), c + Vector3(0, 0.25, 0), DARK_WOOD, ghost)
 			var glass := _box(root, Vector3(1.7, 0.6, 0.44), c + Vector3(0, 0.8, 0), Color(0.45, 0.75, 0.95, 0.45), true)
 			if not ghost:
-				var mat := glass.material_override as StandardMaterial3D
-				mat.emission_enabled = true
-				mat.emission = Color("3d8fd1")
-				mat.emission_energy_multiplier = 0.4
+				_emissive(glass, Color("3d8fd1"), 0.4)
 			_box(root, Vector3(1.7, 0.06, 0.44), c + Vector3(0, 0.53, 0), Color("e8d8a8"), ghost)
 			for i in 4:
 				var fish := Vector3(-0.55 + i * 0.36, 0.72 + (i % 2) * 0.14, -0.05 + (i % 3) * 0.06)
@@ -163,10 +197,7 @@ static func _build_style(root: Node3D, def: Dictionary, ghost: bool) -> void:
 			_box(root, Vector3(0.05, 0.3, 0.46), Vector3(0.12, 0.68, 0), Color("2a2d34"), ghost)
 			var screen := _box(root, Vector3(0.03, 0.25, 0.4), Vector3(0.095, 0.68, 0), Color("7fc8f0"), ghost)
 			if not ghost:
-				var mat := screen.material_override as StandardMaterial3D
-				mat.emission_enabled = true
-				mat.emission = Color("7fc8f0")
-				mat.emission_energy_multiplier = 0.8
+				_emissive(screen, Color("7fc8f0"), 0.8)
 			_box(root, Vector3(0.08, 0.16, 0.08), Vector3(0.12, 0.55, 0), Color("2a2d34"), ghost)
 			_box(root, Vector3(0.12, 0.02, 0.3), Vector3(-0.15, 0.5, 0), Color("dfe3e8"), ghost)
 			_box(root, Vector3(0.38, 0.06, 0.38), Vector3(-1, 0.16, 0), Color("3b4a63"), ghost)
@@ -266,9 +297,11 @@ static func _contact_shadow(root: Node3D, def: Dictionary) -> void:
 		size = Vector2(1.8, 1.8) if int(def.get("plazas", 2)) == 4 else Vector2(2.6, 1.3)
 		grow = 1.0
 	var m := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = size * 1.25 * grow
-	m.mesh = plane
+	var shadow_size := size * 1.25 * grow
+	m.mesh = _mesh("sombra%.2f,%.2f" % [shadow_size.x, shadow_size.y], func():
+		var plane := PlaneMesh.new()
+		plane.size = shadow_size
+		return plane)
 	m.material_override = _blob_material()
 	m.position = Vector3((lo.x + hi.x) / 2.0, 0.006, (lo.y + hi.y) / 2.0)
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -537,14 +570,10 @@ static func _chair(root: Node3D, s: Vector3, away: Vector3, kind: String, ghost:
 			var fabric := _c("tela", Color("b5443b"))
 			var chrome := Color("d8dde2")
 			legs.call(chrome, 0.13, 0.14, 0.03)
-			var seat := _cyl(root, 0.19, 0.19, 0.07, s + Vector3(0, 0.165, 0), fabric, ghost)
-			if not ghost:
-				(seat.material_override as StandardMaterial3D).roughness = 0.25
+			_set_finish(_cyl(root, 0.19, 0.19, 0.07, s + Vector3(0, 0.165, 0), fabric, ghost), "vinilo", ghost)
 			for a2 in [-1.0, 1.0]:
 				_box(root, Vector3(0.03, 0.3, 0.03), s + side * a2 * 0.15 + away * 0.15 + Vector3(0, 0.3, 0), chrome, ghost)
-			var back := _box(root, wide.call(0.34, 0.2, 0.07), s + away * 0.16 + Vector3(0, 0.42, 0), fabric, ghost)
-			if not ghost:
-				(back.material_override as StandardMaterial3D).roughness = 0.25
+			_set_finish(_box(root, wide.call(0.34, 0.2, 0.07), s + away * 0.16 + Vector3(0, 0.42, 0), fabric, ghost), "vinilo", ghost)
 		"chapa":
 			# Silla de chapa con respaldo de lamas.
 			var metal := _c("metal", Color("5b6168"))
@@ -629,38 +658,90 @@ static func _flower_bed(root: Node3D, at: Vector3, spread: float, count: int, gh
 		_sphere(root, 0.04 + 0.01 * (i % 2), p, FLOWERS[i % FLOWERS.size()], ghost)
 
 
-static func _material(color: Color, ghost: bool) -> StandardMaterial3D:
+## Material compartido de un color con su acabado. Nunca se cambia después: para una pieza
+## que brilla o cambia, ver _emissive y _glow (que le dan uno propio).
+static func _material(color: Color, ghost: bool, finish: String = "") -> StandardMaterial3D:
+	if finish == "":
+		finish = finish_of(color)
+	var key := "%s|%s|%s" % [color.to_html(true), finish, "f" if ghost else ""]
+	if _materials.has(key):
+		return _materials[key]
+	var f: Dictionary = finishes().get("acabados", {}).get(finish, {})
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.roughness = 0.7
-	if ghost or color.a < 1.0:
+	mat.roughness = float(f.get("rugosidad", 0.72))
+	mat.metallic = float(f.get("metalico", 0.0))
+	mat.metallic_specular = float(f.get("especular", 0.5))
+	if ghost:
+		# El fantasma: algo transparente y con un brillo propio para que se lea sobre
+		# cualquier suelo, también de noche. Escribe profundidad: así cada pieza tapa a las
+		# de detrás (si no, las patas y el respaldo se ven a través del tablero).
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		if ghost:
-			mat.albedo_color = Color(color, minf(color.a, 0.6))
+		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
+		mat.albedo_color = Color(color, minf(color.a, 0.86))
+		mat.emission_enabled = true
+		mat.emission = color.lerp(Color.WHITE, 0.6)
+		mat.emission_energy_multiplier = 0.4
+	elif color.a < 1.0:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_materials[key] = mat
 	return mat
 
 
+## Cambia el acabado de una pieza (p. ej. el vinilo brillante de las sillas de diner).
+static func _set_finish(m: MeshInstance3D, finish: String, ghost: bool) -> MeshInstance3D:
+	m.material_override = _material(m.get_meta("color", Color.WHITE), ghost, finish)
+	return m
+
+
+## Da a la pieza un material propio que brilla con su color (pantallas, bombillas, llamas).
+static func _emissive(m: MeshInstance3D, color: Color, energy: float) -> StandardMaterial3D:
+	var mat := (m.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = energy
+	m.material_override = mat
+	return mat
+
+
+static func _mesh(key: String, make: Callable) -> Mesh:
+	if not _meshes.has(key):
+		_meshes[key] = make.call()
+	return _meshes[key]
+
+
 static func _box(root: Node3D, size: Vector3, pos: Vector3, color: Color, ghost: bool) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
+	var mesh := _mesh("b%.3f,%.3f,%.3f" % [size.x, size.y, size.z], func():
+		var b := BoxMesh.new()
+		b.size = size
+		return b)
 	return _add(root, mesh, pos, color, ghost)
 
 
 static func _cyl(root: Node3D, top: float, bottom: float, height: float, pos: Vector3, color: Color, ghost: bool) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = top
-	mesh.bottom_radius = bottom
-	mesh.height = height
-	mesh.radial_segments = 16
+	# Las piezas finas (patas, varillas) no necesitan 16 caras: no se distinguen.
+	var widest := maxf(top, bottom)
+	var segments := 8 if widest < 0.05 else (12 if widest < 0.15 else 16)
+	var mesh := _mesh("c%.3f,%.3f,%.3f,%d" % [top, bottom, height, segments], func():
+		var c := CylinderMesh.new()
+		c.top_radius = top
+		c.bottom_radius = bottom
+		c.height = height
+		c.radial_segments = segments
+		c.rings = 1
+		return c)
 	return _add(root, mesh, pos, color, ghost)
 
 
 static func _sphere(root: Node3D, radius: float, pos: Vector3, color: Color, ghost: bool) -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	mesh.radial_segments = 16
-	mesh.rings = 8
+	var segments := 8 if radius < 0.05 else (12 if radius < 0.15 else 16)
+	var mesh := _mesh("s%.3f,%d" % [radius, segments], func():
+		var sp := SphereMesh.new()
+		sp.radius = radius
+		sp.height = radius * 2.0
+		sp.radial_segments = segments
+		sp.rings = segments / 2
+		return sp)
 	return _add(root, mesh, pos, color, ghost)
 
 
@@ -668,19 +749,23 @@ static func _add(root: Node3D, mesh: Mesh, pos: Vector3, color: Color, ghost: bo
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
 	m.material_override = _material(color, ghost)
+	m.set_meta("color", color)
 	m.position = pos
+	# El fantasma no hace sombra (es un plano de obra); las piezas pequeñas (flores, libros,
+	# tazas) tampoco: no se notaría y cada sombra es dibujar la pieza otra vez.
+	var size := mesh.get_aabb().size
+	if ghost or maxf(size.x, maxf(size.y, size.z)) < float(finishes().get("sin_sombra_bajo", 0.16)):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(m)
 	return m
 
 
-## Hace que una pieza brille (pantallas de lámpara, velas...).
+## Hace que una pieza brille (pantallas de lámpara, velas...), con su propio material: la
+## luz de cada lámpara la ajusta DayLight según la hora.
 static func _glow(m: MeshInstance3D, ghost: bool) -> void:
 	if ghost:
 		return
-	var mat := m.material_override as StandardMaterial3D
-	mat.emission_enabled = true
-	mat.emission = WARM_LIGHT
-	mat.emission_energy_multiplier = 1.2
+	_emissive(m, WARM_LIGHT, 1.2)
 	# De día brillan poco; de noche, a pleno (ver DayLight).
 	m.set_meta("base", 1.6)
 	m.set_meta("dia", 0.45)

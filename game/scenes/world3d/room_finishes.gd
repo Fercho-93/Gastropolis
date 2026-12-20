@@ -11,6 +11,12 @@ const THICKNESS := 0.2
 ## Lado (en casillas) de cada trozo del suelo.
 const FLOOR_CHUNK := 4
 const H := RestaurantLayout.WALL_HEIGHT
+## Suelos y paredes: textura en coordenadas del mundo con relieve (ver finish.gdshader).
+const FINISH_SHADER := preload("res://scenes/world3d/finish.gdshader")
+## Rugosidad de las juntas (las caras de las piezas brillan más según su acabado).
+const JOINT_ROUGHNESS := 0.92
+## Fuerza del relieve con "relieve" = 1 en suelos.json o paredes.json.
+const RELIEF_SCALE := 2.2
 
 var sim: RestaurantSim
 var night := 0.0
@@ -18,7 +24,6 @@ var _floor_root: Node3D
 var _wall_root: Node3D
 var _room_root: Node3D
 var _wall_mats := {}
-var _floor_mats := {}
 var _glass_mat: StandardMaterial3D
 var _frame_mat: StandardMaterial3D
 var _highlight: MeshInstance3D
@@ -38,6 +43,8 @@ func setup(restaurant_sim: RestaurantSim) -> void:
 	_glass_mat = StandardMaterial3D.new()
 	_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_glass_mat.roughness = 0.1
+	_glass_mat.metallic_specular = 0.8
+	_glass_mat.emission_enabled = true
 	_frame_mat = StandardMaterial3D.new()
 	_frame_mat.albedo_color = FRAME_COLOR
 	_frame_mat.roughness = 0.6
@@ -100,7 +107,7 @@ func _build_floors() -> void:
 		var cells: Array = groups[group]
 		if not mats.has(key):
 			mats[key] = _floor_material(key)
-		var mat: StandardMaterial3D = mats[key]
+		var mat: Material = mats[key]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
@@ -124,23 +131,39 @@ func _build_floors() -> void:
 
 
 ## Material de un estilo de suelo (lo comparten todos sus trozos).
-func _floor_material(key: String) -> StandardMaterial3D:
+func _floor_material(key: String) -> ShaderMaterial:
 	var layout := sim.layout
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
+	var mat := ShaderMaterial.new()
+	mat.shader = FINISH_SHADER
+	mat.set_shader_parameter("use_color", true)
 	if layout.floor_catalog.has(key):
 		# Textura continua en coordenadas del mundo: el suelo es una sola pieza, sin
 		# cuadrícula de casillas; cada textura cubre 2 × 2 casillas.
-		mat.albedo_texture = FinishTextures.floor_texture(key)
-		mat.uv1_triplanar = true
-		mat.uv1_world_triplanar = true
-		mat.uv1_scale = Vector3(0.5, 0.5, 0.5)
-		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		mat.roughness = clampf(0.85 - 0.5 * float(layout.floor_catalog[key].get("brillo", 0.4)), 0.35, 0.9)
-		mat.metallic_specular = 0.6
+		var def: Dictionary = layout.floor_catalog[key]
+		var surface := clampf(0.85 - 0.5 * float(def.get("brillo", 0.4)), 0.35, 0.9)
+		_finish_params(mat, "f", key, surface, float(def.get("relieve", 0.0)), 0.5)
+		mat.set_shader_parameter("specular", 0.6)
 	else:
-		mat.roughness = 0.85
+		mat.set_shader_parameter("roughness", 0.85)
 	return mat
+
+
+## Parámetros de finish.gdshader para un acabado con textura: `surface` es la rugosidad de
+## la cara de las piezas; las juntas son siempre mates (JOINT_ROUGHNESS).
+func _finish_params(mat: ShaderMaterial, kind: String, id: String, surface: float, relief: float, uv_scale: float) -> void:
+	var texture := FinishTextures.floor_texture(id) if kind == "f" else FinishTextures.wall_texture(id)
+	mat.set_shader_parameter("albedo_tex", texture)
+	mat.set_shader_parameter("has_texture", texture != null)
+	mat.set_shader_parameter("uv_scale", uv_scale)
+	mat.set_shader_parameter("roughness", surface)
+	var relief_tex: ImageTexture = null
+	if relief > 0.0:
+		relief_tex = FinishTextures.relief_texture(kind, id, surface / JOINT_ROUGHNESS)
+	if relief_tex != null:
+		mat.set_shader_parameter("relief_tex", relief_tex)
+		mat.set_shader_parameter("has_relief", true)
+		mat.set_shader_parameter("relief_strength", relief * RELIEF_SCALE)
+		mat.set_shader_parameter("roughness", JOINT_ROUGHNESS)
 
 
 ## Sombra suave en el suelo al pie de las paredes (como la oclusión ambiental).
@@ -557,12 +580,16 @@ func _decor(e: Vector2i, id: String) -> void:
 
 func _ball(pos: Vector3, radius: float, color: Color, e: Vector2i) -> void:
 	var m := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	mesh.radial_segments = 10
-	mesh.rings = 5
-	m.mesh = mesh
+	var key := "bola%.3f" % radius
+	if not _box_meshes.has(key):
+		var mesh := SphereMesh.new()
+		mesh.radius = radius
+		mesh.height = radius * 2.0
+		mesh.radial_segments = 10
+		mesh.rings = 5
+		_box_meshes[key] = mesh
+	m.mesh = _box_meshes[key]
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.material_override = _trim_mat("hoja_" + color.to_html(), color)
 	m.position = pos
 	_full_node(e).add_child(m)
@@ -573,11 +600,14 @@ func _art(e: Vector2i, id: String, u: float, v: float, w: float, width: float, h
 	var mesh := QuadMesh.new()
 	mesh.size = Vector2(width, height)
 	quad.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = FinishTextures.art_texture(id)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	mat.roughness = 0.6
-	quad.material_override = mat
+	if not _wall_mats.has("arte_" + id):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = FinishTextures.art_texture(id)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		mat.roughness = 0.2 if id == "espejo" else 0.6
+		_wall_mats["arte_" + id] = mat
+	quad.material_override = _wall_mats["arte_" + id]
+	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	quad.position = _wpos(e, u, v, w)
 	quad.rotation.y = _yaw(e)
 	_full_node(e).add_child(quad)
@@ -664,18 +694,27 @@ func _wbox(e: Vector2i, u: float, v: float, w: float, size_u: float, size_v: flo
 	return _box(size, _wpos(e, u, v, w), material, parent)
 
 
+## Cajas compartidas por medidas: las paredes repiten muchísimo las mismas piezas (tramos,
+## marcos, remates), y cada malla distinta es memoria y un envío más a la tarjeta gráfica.
+static var _box_meshes := {}
+
+
+static func box_mesh(size: Vector3) -> BoxMesh:
+	var key := "%.3f,%.3f,%.3f" % [size.x, size.y, size.z]
+	if not _box_meshes.has(key):
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		_box_meshes[key] = mesh
+	return _box_meshes[key]
+
+
 func _box(size: Vector3, pos: Vector3, material: Variant, parent: Node3D = null) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	m.mesh = mesh
+	m.mesh = box_mesh(size)
 	if material is Material:
 		m.material_override = material
 	else:
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = material
-		mat.roughness = 0.7
-		m.material_override = mat
+		m.material_override = _trim_mat("color_" + (material as Color).to_html(), material)
 	m.position = pos
 	(parent if parent != null else _wall_root).add_child(m)
 	return m
@@ -698,19 +737,17 @@ func _style_of(key: Vector2i) -> String:
 	return sim.layout.walls.get(key, {}).get("estilo", RestaurantLayout.DEFAULT_WALL)
 
 
-func _style_mat(id: String) -> StandardMaterial3D:
+func _style_mat(id: String) -> Material:
 	if _wall_mats.has(id):
 		return _wall_mats[id]
 	var def: Dictionary = sim.layout.wall_catalog.get("estilos", {}).get(id, {})
-	var mat := StandardMaterial3D.new()
-	mat.roughness = 0.85
-	var texture := FinishTextures.wall_texture(id)
-	if texture != null:
-		mat.albedo_texture = texture
-		mat.uv1_triplanar = true
-		mat.uv1_world_triplanar = true
+	var mat := ShaderMaterial.new()
+	mat.shader = FINISH_SHADER
+	if FinishTextures.wall_texture(id) != null:
+		_finish_params(mat, "w", id, float(def.get("rugosidad", 0.85)), float(def.get("relieve", 0.0)), 1.0)
 	else:
-		mat.albedo_color = Color(def.get("color", "f3e6d3"))
+		mat.set_shader_parameter("albedo", Color(def.get("color", "f3e6d3")))
+		mat.set_shader_parameter("roughness", 0.85)
 	_wall_mats[id] = mat
 	return mat
 
@@ -724,7 +761,8 @@ func set_night(value: float) -> void:
 	if _glass_mat == null:
 		return
 	_glass_mat.albedo_color = Color(0.78, 0.88, 0.95, 0.3).lerp(Color(0.12, 0.12, 0.2, 0.5), night)
-	_glass_mat.emission_enabled = night > 0.05
+	# La emisión va siempre encendida (a cero de día): encenderla y apagarla obliga a
+	# rehacer el sombreador y daba un tirón al anochecer.
 	_glass_mat.emission = Color(1.0, 0.72, 0.4) * 0.22 * night
 
 

@@ -70,7 +70,7 @@ func setup(restaurant_sim: RestaurantSim) -> void:
 	add_child(street)
 	street.setup(sim)
 	# Efectos visuales (vapor, humo, confeti...): escuchan a la simulación.
-	var fx := FxStage.new()
+	fx = FxStage.new()
 	add_child(fx)
 	fx.setup(sim)
 
@@ -302,6 +302,10 @@ func _pose_for_task(bot: Bot, mover: Mover, task: Dictionary) -> void:
 ## Platos sucios en las mesas sin recoger y manchas en el suelo.
 ## Mesas, sillas y decoración, según los muebles que hay ahora en el local.
 var _hidden_uid := -1
+## Efectos visuales (vapor, humo, confeti, el polvo de las obras...).
+var fx: FxStage
+## Desde qué altura cae un mueble al ponerlo (metros).
+const DROP_HEIGHT := 0.35
 
 
 func _rebuild_placed_furniture() -> void:
@@ -313,6 +317,21 @@ func _rebuild_placed_furniture() -> void:
 		model.set_meta("uid", f["uid"])
 		model.visible = f["uid"] != _hidden_uid
 		_furniture_root.add_child(model)
+
+
+## Un mueble recién puesto cae desde un poco más arriba, se aplasta al tocar el suelo y
+## recupera su forma (como si pesara), y levanta un poco de polvo.
+func drop_in(uid: int) -> void:
+	for model in _furniture_root.get_children():
+		if model.is_queued_for_deletion() or model.get_meta("uid", -2) != uid:
+			continue
+		var rest: Vector3 = model.position
+		model.position = rest + Vector3(0, DROP_HEIGHT, 0)
+		model.scale = Vector3(0.94, 1.08, 0.94)
+		var tw := model.create_tween()
+		tw.tween_property(model, "position", rest, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(model, "scale", Vector3(1.08, 0.88, 1.08), 0.07).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(model, "scale", Vector3.ONE, 0.28).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
 ## Esconde el mueble que se ha levantado en el modo construcción (-1: ninguno).
@@ -785,9 +804,7 @@ func _build_office() -> void:
 
 func _box(size: Vector3, pos: Vector3, color: Color, parent: Node3D = null) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	m.mesh = mesh
+	m.mesh = RoomFinishes.box_mesh(size)
 	m.material_override = _mat(color)
 	m.position = pos
 	(parent if parent != null else self).add_child(m)
@@ -808,17 +825,10 @@ func _cyl(top: float, bottom: float, height: float, pos: Vector3, color: Color) 
 	return m
 
 
-## Un material por color (se comparten: hay muchas piezas iguales).
-var _mats := {}
-
-
+## Un material por color, con su acabado (el acero de la cocina brilla, el mármol de la
+## barra también): los mismos que los de los muebles (FurnitureModels, data/acabados.json).
 func _mat(color: Color) -> StandardMaterial3D:
-	if not _mats.has(color):
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = color
-		mat.roughness = 0.7
-		_mats[color] = mat
-	return _mats[color]
+	return FurnitureModels._material(color, false)
 
 
 ## Hace que una pieza brille (con su propio material).
