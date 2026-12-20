@@ -655,7 +655,7 @@ Hito 1 en curso:
   (licencia, quejas por ruido e inspecciones). Nuevo módulo del ordenador, "Barrio y
   horario", para elegir la hora de cierre y ver rivales, clientela y previsión de la semana.
 - ✅ Pantallas de inicio con estilo editorial, sencillo y sobrio: menú principal, «Elige tu
-  barrio» y «Elige tu local». Papel claro, solo tipografía (Instrument Serif para nombres y
+  barrio», «Elige tu local» y «Cargar partida». Papel claro, solo tipografía (Instrument Serif para nombres y
   títulos, Inter para el texto, las dos con licencia OFL en `ui/fonts/`) y líneas finas, sin
   ilustraciones, iconos ni etiquetas de colores. Las piezas comunes (paleta, tipografías,
   cabecera, filas de lista, cifras con medidor, botón) están en `ui/editorial.gd`.
@@ -667,7 +667,9 @@ Hito 1 en curso:
   - Elige tu local: lista de locales con su precio (los que no llegan, en gris) y la ficha
     con el plano, tamaño, mesas, visibilidad, tasas y la cuenta presupuesto − local = lo que
     queda. Un doble toque en una fila confirma, en las dos pantallas.
-  - La lista de partidas guardadas (☰ y «Cargar partida») sigue con el estilo anterior.
+  - Cargar partida (desde el menú principal y desde ☰): a pantalla completa, la lista de
+    restaurantes a la izquierda y sus guardados a la derecha, cada uno con «Cargar» y
+    «Borrar» (borrar pide un segundo toque, en rojo).
 - ✅ Modo construcción, paso 1 (apartado 5.3): comprar, colocar, girar, mover y vender
   mesas y decoración, con avisos y sin poder tapar el paso. El ambiente del local sale de
   los muebles. Tráfico más robusto en pasillos estrechos.
