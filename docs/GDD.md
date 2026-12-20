@@ -654,12 +654,15 @@ Hito 1 en curso:
   estaciones, gente de fuera del barrio con locales más o menos visibles, y normativa
   (licencia, quejas por ruido e inspecciones). Nuevo módulo del ordenador, "Barrio y
   horario", para elegir la hora de cierre y ver rivales, clientela y previsión de la semana.
-- ✅ Pantalla «Elige tu barrio» optimizada: el fondo de ciudad se dibuja una sola vez y
-  luego solo se mueve (antes redibujaba ~1.000 rectángulos en cada fotograma); las barras
-  de las tarjetas salen de la misma escala que su palabra (un barrio «Barato» tiene la
-  barra corta); la barra de abajo enseña «Locales desde» del barrio elegido; la tarjeta
-  elegida se marca con el color de su barrio y un doble toque la confirma. El resumen de
-  cada barrio está en `simulation/district_summary.gd`, con sus pruebas.
+- ✅ Pantalla «Elige tu barrio» rediseñada, sencilla y editorial: papel claro, solo
+  tipografía (Instrument Serif para nombres y títulos, Inter para el texto, las dos con
+  licencia OFL en `ui/fonts/`) y líneas finas, sin ilustraciones, iconos ni etiquetas de
+  colores. A la izquierda la lista de barrios con su «desde»; a la derecha la ficha del
+  elegido: descripción, cuatro cifras (locales, afluencia, competencia, ticket medio) con un
+  medidor de rayas, horario, clientela, rivales y lo que cuesta el local más barato. Un
+  doble toque en un barrio lo confirma. El resumen de cada barrio sale de
+  `simulation/district_summary.gd`, con sus pruebas. El menú principal y «Elige tu local»
+  siguen con el estilo anterior.
 - ✅ Modo construcción, paso 1 (apartado 5.3): comprar, colocar, girar, mover y vender
   mesas y decoración, con avisos y sin poder tapar el paso. El ambiente del local sale de
   los muebles. Tráfico más robusto en pasillos estrechos.
