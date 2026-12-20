@@ -113,6 +113,19 @@ Bucle largo: local pequeño → reputación → reformas → segundo local → c
     largas y fuertes por la noche. Precios medios.
   - **Oficinas**: avalancha a mediodía de gente con prisa, casi nadie por la noche.
     Servir rápido es lo que más importa.
+  - **Casco histórico**: pocos vecinos (jubilados, artistas) y muchísimos turistas: más
+    de la mitad de la clientela viene de fuera, así que lo que más cuenta es lo visible que
+    sea el local. Locales caros, la licencia de obras casi nunca sale (Patrimonio) y hay
+    muchas inspecciones. Fuerte en Semana Santa y en verano.
+  - **Residencial**: familias y abuelos, grupos grandes. Entre semana flojo; las comidas del
+    sábado y, sobre todo, del domingo se llenan. Cenas tempranas: licencia hasta las 23:00,
+    silencio desde las 22:00 y vecinos quisquillosos. Poca competencia y casi nadie de fuera.
+  - **Paseo marítimo**: barrio de temporada. En julio y agosto viene más del doble de gente
+    que en primavera y en invierno el paseo se vacía (enero, ×0,35). La partida empieza en
+    septiembre, bajando: hay que guardar dinero para el invierno. Muchos turistas.
+  - **Obrero**: el más barato para empezar (alquiler ×0,6, precios ×0,85). Gente trabajadora
+    que come fuera a diario, menú del día a mediodía, estable todo el año, pero lleno de
+    bares de toda la vida que compiten en precio.
 - Cada barrio define (en `data/barrios.json`): su población por perfiles, la gente que
   sale a comer por la zona cada hora, el tamaño de los grupos, el nivel de precios
   "normal", el alquiler y lo animada que está la calle. Se pueden añadir barrios solo con
@@ -127,6 +140,8 @@ Bucle largo: local pequeño → reputación → reformas → segundo local → c
   - Universitario: lleno de bares baratos. Bajar precios un 20 % atrae bastante más gente.
   - Acomodado: dos rivales caros. Un restaurante normal se lleva la mitad.
   - Alternativo y oficinas: bastante saturados, sobre todo a mediodía en las oficinas.
+  - Casco histórico: un «atrapaturistas» flojo y dos buenos sitios caros.
+  - Residencial: solo una pizzería y un bar; obrero: tres rivales baratos.
 - **Días de la semana y estaciones** (`semana`, `meses`): la partida empieza el lunes 1 de
   septiembre y cada día de juego es un día del calendario (`Calendar`). Cada barrio tiene
   un multiplicador por día de la semana, separado para comidas y cenas, y otro por mes.
@@ -820,6 +835,11 @@ Hito 1 en curso:
     horario, permisos, vecinos con su memoria); los clientes que estaban en la sala no: al
     cargar se sigue a la misma hora con la sala vacía. La partida única de la versión
     anterior pasa sola a la lista.
+- ✅ Cuatro barrios nuevos (apartado 5.1), solo con datos: **casco histórico** (turistas y
+  locales a la vista), **residencial** (familias y fines de semana), **paseo marítimo**
+  (temporada de verano) y **obrero** (barato y estable). Ya son ocho; en la pantalla de
+  elegir barrio salen en dos filas y la tarjeta de la playa avisa «Lleno en verano, vacío en
+  invierno». Pendiente: sus ilustraciones de cabecera (de momento, un degradado de su color).
 - Siguiente: fases 4-7 del mobiliario (cocina por niveles, luz/ruido/temperatura,
   mantenimiento, terraza) y la gestión.
 

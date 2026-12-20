@@ -18,12 +18,20 @@ const DISTRICT_COLORS := {
 	"oficinas": UiStyle.PURPLE,
 	"alternativo": UiStyle.PINK,
 	"acomodado": UiStyle.ORANGE,
+	"casco_historico": UiStyle.YELLOW_DARK,
+	"residencial": UiStyle.GREEN,
+	"paseo_maritimo": Color("2fb0bf"),
+	"obrero": UiStyle.RED,
 }
 const DISTRICT_ICONS := {
 	"universitario": "cap",
 	"oficinas": "building",
 	"alternativo": "music",
 	"acomodado": "fork_knife",
+	"casco_historico": "eye",
+	"residencial": "home",
+	"paseo_maritimo": "sun",
+	"obrero": "soup",
 }
 const ART_PATH := "res://ui/art/barrio_%s.png"
 
@@ -581,7 +589,7 @@ static func _weekend_word(b: Dictionary) -> String:
 	return ""
 
 
-## El mes más flojo, si se nota mucho.
+## El mes más flojo, si se nota mucho (o el pico, si es un barrio de temporada).
 static func _season_word(b: Dictionary) -> String:
 	var months: Array = b.get("meses", [])
 	if months.is_empty():
@@ -590,6 +598,13 @@ static func _season_word(b: Dictionary) -> String:
 	for i in months.size():
 		if float(months[i]) < float(months[low]):
 			low = i
+	var high := 0
+	for i in months.size():
+		if float(months[i]) > float(months[high]):
+			high = i
+	# Un barrio de temporada (la playa) se define por su pico, no por su mes flojo.
+	if (high == 6 or high == 7) and float(months[high]) >= 1.6:
+		return "Lleno en verano, vacío en invierno" if float(months[low]) < 0.5 else "Lleno en verano"
 	if float(months[low]) > 0.7:
 		return "Estable todo el año"
 	if low == 6 or low == 7:

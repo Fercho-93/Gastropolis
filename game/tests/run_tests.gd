@@ -33,6 +33,7 @@ func _initialize() -> void:
 	test_barrios_play_differently()
 	test_calendar()
 	test_week_and_seasons()
+	test_new_districts()
 	test_competition()
 	test_visitors_and_visibility()
 	test_noise_and_inspections()
@@ -1257,6 +1258,32 @@ func test_week_and_seasons() -> void:
 			sim.update(0.25)
 		served[start_day] = count[0]
 	check(served[0] > 3 * maxi(1, served[5]), "en las oficinas, un lunes (%d grupos) frente a un sábado (%d)" % [served[0], served[5]])
+
+
+## Los barrios nuevos se juegan distinto: playa de temporada, casco turístico, residencial
+## de fin de semana y obrero barato.
+func test_new_districts() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var beach := RestaurantSim.new(load_data("paseo_maritimo"), 11 * 60, 5)
+	check(beach.demand.day_total(334) > 3.0 * beach.demand.day_total(122 + 17), "en el paseo marítimo, agosto (%.0f grupos) frente a enero (%.0f)" % [beach.demand.day_total(334), beach.demand.day_total(122 + 17)])
+	var old_town := RestaurantSim.new(data.sim_data("casco_historico", "alargado"), 11 * 60, 5)
+	var homes := RestaurantSim.new(data.sim_data("residencial", "alargado"), 11 * 60, 5)
+	check(old_town.clientele_mix()["parte_de_paso"] > 0.5, "en el casco histórico la mayoría viene de fuera (%.2f)" % old_town.clientele_mix()["parte_de_paso"])
+	check(homes.clientele_mix()["parte_de_paso"] < 0.1, "en el residencial casi todos son vecinos")
+	check(homes.demand.calendar_factor(6, 14) > 2.0 * homes.demand.calendar_factor(1, 14), "en el residencial, la comida del domingo dobla a la del martes")
+	check(homes.legal_last_entry == 23, "el residencial cierra a las 23:00")
+	for local_id in data.locales:
+		check(data.local_price(local_id, "obrero") <= data.local_price(local_id, "universitario"), "el obrero tiene los locales más baratos (%s)" % local_id)
+	# Todos los barrios funcionan: un día entero con gente.
+	for barrio_id in data.barrios:
+		var sim := RestaurantSim.new(data.sim_data(barrio_id), 11 * 60, 3)
+		var count := [0]
+		sim.group_left.connect(func(_g): count[0] += 1)
+		while sim.minutes < 23 * 60:
+			sim.update(0.25)
+		check(count[0] > 0, "en el barrio %s viene gente (%d grupos)" % [barrio_id, count[0]])
+	data.free()
 
 
 func test_competition() -> void:
