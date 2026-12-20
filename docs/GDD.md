@@ -923,6 +923,19 @@ Hito 1 en curso:
   (temporada de verano) y **obrero** (barato y estable). Ya son ocho; en «Elige tu barrio»
   la lista pasa a filas más bajas para que quepan todos con el botón a la vista, y la ficha
   de la playa avisa «Lleno en verano, vacío en invierno».
+- ✅ **Efectos visuales** (`scenes/fx/`; datos en `data/efectos.json`; ver
+  `conceptos/07_animacion_vfx_fisica.md`): biblioteca de partículas `CPUParticles3D` con
+  pocas partículas, hechas por código (nube suave y trozos), sin ficheros de imagen.
+  `FxLibrary` fabrica cada efecto desde su receta, `FxMix` decide cuándo y cuántos (lógica
+  probada) y `FxStage` los lanza con los sucesos de la simulación (`service_event`, la misma
+  señal del sonido: la simulación no sabe nada de esto). Salen: **humo negro** al quemarse un
+  plato, **vapor** al estar listo y mientras los cocineros cocinan (uno por cocinero),
+  **migas y polvo** al caerse un plato, **chispas doradas** al cobrar y **confeti** al darle
+  la tarta a un cumpleaños (suceso nuevo `tarta`). Siguen el tiempo real, a x8 y x16 no
+  salen, hay un máximo de 20 a la vez y un ajuste «Efectos: todos / pocos / ninguno» (se
+  guarda en el móvil, de momento solo en el menú de pruebas). Para añadir un efecto basta una
+  receta nueva en el JSON. Menú de pruebas → **Efectos visuales**: ajuste de calidad y un
+  botón por efecto, más «Todos a la vez» para ver que el límite aguanta.
 - Siguiente: fases 4-7 del mobiliario (cocina por niveles, luz/ruido/temperatura,
   mantenimiento, terraza) y la gestión.
 

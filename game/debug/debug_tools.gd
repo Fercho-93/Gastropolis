@@ -142,6 +142,19 @@ func _build_panel() -> void:
 	_add(row, "Música automática", func(): Audio.forced_music = "", "La música sigue a la partida", false)
 	_add(row, "Probar efectos", func(): Audio.play_all_effects(), "Suenan todos los efectos, uno tras otro", false)
 
+	row = _section(body, "Efectos visuales")
+	var quality_button := _add(row, "Efectos: %s" % FxMix.QUALITY_NAMES[FxSettings.quality()], func(): pass, "", false)
+	quality_button.pressed.connect(func():
+		FxSettings.set_quality(FxMix.next_quality(FxSettings.quality()))
+		quality_button.text = "Efectos: %s" % FxMix.QUALITY_NAMES[FxSettings.quality()]
+		_status.text = "Efectos: %s (vale para todas las partidas)" % FxMix.QUALITY_NAMES[FxSettings.quality()].to_lower())
+	_add(row, "Plato listo (vapor)", func(): _say(DebugActions.fx_event(Game.sim, "plato_listo")), "")
+	_add(row, "Quemar un plato", func(): _say(DebugActions.fx_event(Game.sim, "plato_quemado")), "")
+	_add(row, "Romper un plato", func(): _say(DebugActions.fx_event(Game.sim, "plato_caido")), "")
+	_add(row, "Lanzar confeti", func(): _say(DebugActions.fx_event(Game.sim, "tarta")), "")
+	_add(row, "Cobro (chispas)", func(): _say(DebugActions.fx_event(Game.sim, "cobro")), "")
+	_add(row, "Todos a la vez", func(): _say(DebugActions.fx_storm(Game.sim)), "")
+
 	row = _section(body, "Dinero y estado")
 	_add(row, "+1.000 €", func(): DebugActions.add_money(Game.sim, 1000), "1.000 € más en caja")
 	_add(row, "+10.000 €", func(): DebugActions.add_money(Game.sim, 10000), "10.000 € más en caja")
@@ -225,7 +238,7 @@ func _tie_group_text() -> String:
 
 
 ## Un botón del menú. done: lo que se cuenta al pulsarlo.
-func _add(parent: Control, text: String, action: Callable, done: String, needs_game := true) -> void:
+func _add(parent: Control, text: String, action: Callable, done: String, needs_game := true) -> Button:
 	var b := UiStyle.button(text, "blanco", func():
 		if needs_game and not Game.has_game():
 			return
@@ -234,6 +247,7 @@ func _add(parent: Control, text: String, action: Callable, done: String, needs_g
 	parent.add_child(b)
 	if needs_game:
 		_needs_game.append(b)
+	return b
 
 
 ## Vuelve a la partida guardada, como al abrir la app y pulsar «Continuar».

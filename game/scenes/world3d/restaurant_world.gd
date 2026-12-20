@@ -69,6 +69,10 @@ func setup(restaurant_sim: RestaurantSim) -> void:
 	var street := preload("res://scenes/world3d/street_life.gd").new()
 	add_child(street)
 	street.setup(sim)
+	# Efectos visuales (vapor, humo, confeti...): escuchan a la simulación.
+	var fx := FxStage.new()
+	add_child(fx)
+	fx.setup(sim)
 
 
 static func to_world(p: Vector2, y: float = 0.0) -> Vector3:
