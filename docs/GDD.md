@@ -654,15 +654,20 @@ Hito 1 en curso:
   estaciones, gente de fuera del barrio con locales más o menos visibles, y normativa
   (licencia, quejas por ruido e inspecciones). Nuevo módulo del ordenador, "Barrio y
   horario", para elegir la hora de cierre y ver rivales, clientela y previsión de la semana.
-- ✅ Pantalla «Elige tu barrio» rediseñada, sencilla y editorial: papel claro, solo
-  tipografía (Instrument Serif para nombres y títulos, Inter para el texto, las dos con
-  licencia OFL en `ui/fonts/`) y líneas finas, sin ilustraciones, iconos ni etiquetas de
-  colores. A la izquierda la lista de barrios con su «desde»; a la derecha la ficha del
-  elegido: descripción, cuatro cifras (locales, afluencia, competencia, ticket medio) con un
-  medidor de rayas, horario, clientela, rivales y lo que cuesta el local más barato. Un
-  doble toque en un barrio lo confirma. El resumen de cada barrio sale de
-  `simulation/district_summary.gd`, con sus pruebas. El menú principal y «Elige tu local»
-  siguen con el estilo anterior.
+- ✅ Pantallas de inicio con estilo editorial, sencillo y sobrio: menú principal, «Elige tu
+  barrio» y «Elige tu local». Papel claro, solo tipografía (Instrument Serif para nombres y
+  títulos, Inter para el texto, las dos con licencia OFL en `ui/fonts/`) y líneas finas, sin
+  ilustraciones, iconos ni etiquetas de colores. Las piezas comunes (paleta, tipografías,
+  cabecera, filas de lista, cifras con medidor, botón) están en `ui/editorial.gd`.
+  - Menú principal: «Gastrópolis» en grande y las opciones como una lista (Continuar con el
+    día, la hora y el dinero de la última partida; Nueva partida; Cargar partida).
+  - Elige tu barrio: lista de barrios con su «desde» y la ficha del elegido (cuatro cifras
+    con medidor de rayas, horario, clientela, rivales). El resumen sale de
+    `simulation/district_summary.gd`, con sus pruebas.
+  - Elige tu local: lista de locales con su precio (los que no llegan, en gris) y la ficha
+    con el plano, tamaño, mesas, visibilidad, tasas y la cuenta presupuesto − local = lo que
+    queda. Un doble toque en una fila confirma, en las dos pantallas.
+  - La lista de partidas guardadas (☰ y «Cargar partida») sigue con el estilo anterior.
 - ✅ Modo construcción, paso 1 (apartado 5.3): comprar, colocar, girar, mover y vender
   mesas y decoración, con avisos y sin poder tapar el paso. El ambiente del local sale de
   los muebles. Tráfico más robusto en pasillos estrechos.

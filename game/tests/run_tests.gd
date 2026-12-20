@@ -79,6 +79,7 @@ func _initialize() -> void:
 	load("res://tests/test_sonido_rendimiento.gd").run(self)
 	await test_camera_follows_fingers()
 	await test_camera_centers_layout()
+	await test_editorial_list_row()
 	print("\n%d comprobaciones, %d fallos" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -410,6 +411,29 @@ func _drag(cam: IsoCamera, index: int, from: Vector2, to: Vector2) -> void:
 	e.position = to
 	e.relative = to - from
 	cam._unhandled_input(e)
+
+
+## Fila de las listas de las pantallas de inicio (estilo editorial): un toque la elige, un
+## doble toque la confirma y una fila no disponible se queda en gris claro.
+func test_editorial_list_row() -> void:
+	var row := Editorial.ListRow.new(2, "Barrio alternativo", "desde 14.500 €", Color.RED)
+	root.add_child(row)
+	await process_frame
+	check(row._num.text == "03", "la fila numera desde 01")
+	var got := []
+	row.chosen.connect(func(i: int): got.append("elegida %d" % i))
+	row.confirmed.connect(func(i: int): got.append("confirmada %d" % i))
+	var tap := InputEventMouseButton.new()
+	tap.button_index = MOUSE_BUTTON_LEFT
+	tap.pressed = true
+	row._on_gui_input(tap)
+	tap.double_click = true
+	row._on_gui_input(tap)
+	check(got == ["elegida 2", "elegida 2", "confirmada 2"], "un toque elige la fila y un doble toque la confirma")
+	row.set_unavailable(true)
+	check(row._name.get_theme_color("font_color") == Editorial.FAINT, "una fila no disponible va en gris claro")
+	check(Editorial.sans(500) == Editorial.sans(500), "las tipografías se cargan una sola vez")
+	row.queue_free()
 
 
 ## Al entrar en el local, su centro queda en el centro del hueco libre entre las barras del HUD.
