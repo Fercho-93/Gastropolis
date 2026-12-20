@@ -42,7 +42,7 @@ En el móvil, gíralo en horizontal.
 Al abrir: menú principal con **Continuar**, **Nueva partida** y **Cargar partida**.
 La partida se guarda sola (cada hora de juego, al empezar cada día y al salir); el botón ☰
 de arriba a la izquierda guarda a mano, carga otra partida o vuelve al menú. Al cargar se
-sigue donde se dejó, con la sala vacía. En una partida nueva se elige el barrio (universitario, acomodado, alternativo u oficinas): cada
+sigue donde se dejó, con la sala vacía. En una partida nueva se elige el barrio (universitario, acomodado, alternativo, oficinas, casco histórico, residencial, paseo marítimo u obrero): cada
 uno tiene su gente, sus precios, su alquiler y sus horas fuertes.
 
 Botón **Construir** (arriba): con el tiempo parado se compran, colocan, giran, mueven y

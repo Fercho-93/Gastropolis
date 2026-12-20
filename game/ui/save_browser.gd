@@ -3,22 +3,20 @@ extends Control
 ## «Cargar partida»: a la izquierda, las partidas (cada restaurante); a la derecha, los
 ## guardados de la elegida (autoguardado, inicios de día y manuales), cada uno con su día,
 ## hora, dinero y cuándo se guardó. Se abre desde el menú principal y desde el menú de la
-## partida. Borrar pide un segundo toque.
+## partida, a pantalla completa. Borrar pide un segundo toque.
+## Estilo editorial (ver Editorial), como las pantallas de inicio.
 
 signal closed
-
-## Tipo de guardado -> [texto, icono, color].
-const KINDS := {
-	SaveLibrary.TYPE_AUTO: ["Autoguardado", "clock", UiStyle.BLUE],
-	SaveLibrary.TYPE_DAY: ["Inicio del día %d", "sun", UiStyle.ORANGE],
-	SaveLibrary.TYPE_MANUAL: ["Guardado manual", "save", UiStyle.GREEN],
-}
 
 var _games: Array[Dictionary] = []
 var _selected := 0
 var _game_list: VBoxContainer
+var _count: Label
+var _detail: VBoxContainer
+var _d_kicker: Label
+var _d_name: Label
+var _d_line: Label
 var _save_list: VBoxContainer
-var _save_title: Label
 ## Botón de borrar que espera el segundo toque.
 var _armed: Button
 
@@ -26,52 +24,55 @@ var _armed: Button
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var dim := ColorRect.new()
-	dim.color = Color(0.09, 0.14, 0.24, 0.55)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	panel.offset_left = 70
-	panel.offset_right = -70
-	panel.offset_top = 50
-	panel.offset_bottom = -50
-	panel.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.CREAM, 34, 30, true, UiStyle.LINE, 2))
-	add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 18)
-	panel.add_child(column)
+	Editorial.add_paper(self)
+	var page := Editorial.add_page(self)
+	Editorial.add_header(page, "Volver", close, "")
+	# El dato de la derecha de la cabecera: cuántas partidas hay.
+	var top := page.get_child(0) as HBoxContainer
+	_count = top.get_child(top.get_child_count() - 1) as Label
 
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 16)
-	column.add_child(head)
-	head.add_child(UiStyle.icon_badge("save", UiStyle.BLUE_SOFT, UiStyle.BLUE_DARK, 64))
-	var title := UiStyle.label("Cargar partida", 44, UiStyle.NAVY, 900)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
-	head.add_child(UiStyle.button("Volver", "blanco", close, Vector2(200, 66), 26, "close"))
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 0)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(columns)
 
-	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 26)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(body)
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(560, 0)
-	left.add_theme_constant_override("separation", 10)
-	body.add_child(left)
-	left.add_child(UiStyle.label("Tus restaurantes", 24, UiStyle.MUTED, 800))
+	left.custom_minimum_size = Vector2(520, 0)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 0.8
+	left.add_theme_constant_override("separation", 0)
+	columns.add_child(left)
+	left.add_child(Editorial.caps("Tus restaurantes"))
+	Editorial.space(left, 10)
+	left.add_child(Editorial.label("Cargar partida", Editorial.serif(), 104, Editorial.INK))
+	Editorial.space(left, 34)
+	left.add_child(Editorial.hairline())
 	_game_list = _scroll_list(left)
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 10)
-	body.add_child(right)
-	_save_title = UiStyle.label("", 24, UiStyle.MUTED, 800)
-	right.add_child(_save_title)
-	_save_list = _scroll_list(right)
+
+	Editorial.space(columns, 0, 100)
+	columns.add_child(Editorial.hairline(Editorial.LINE, true))
+	Editorial.space(columns, 0, 90)
+
+	_detail = VBoxContainer.new()
+	_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_detail.add_theme_constant_override("separation", 0)
+	columns.add_child(_detail)
+	_d_kicker = Editorial.caps("")
+	_detail.add_child(_d_kicker)
+	Editorial.space(_detail, 8)
+	_d_name = Editorial.label("", Editorial.serif(), 72, Editorial.INK)
+	_d_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_detail.add_child(_d_name)
+	_d_line = Editorial.label("", Editorial.sans(400), 22, Editorial.MUTED)
+	_detail.add_child(_d_line)
+	Editorial.space(_detail, 30)
+	_detail.add_child(Editorial.hairline())
+	_save_list = _scroll_list(_detail)
 
 
 func _ready() -> void:
 	refresh()
+	Editorial.fade_in(self, 0.3)
 
 
 func close() -> void:
@@ -84,6 +85,7 @@ func refresh() -> void:
 	_games = Game.library.games()
 	_selected = clampi(_selected, 0, maxi(_games.size() - 1, 0))
 	_armed = null
+	_count.text = "%d %s" % [_games.size(), "partida" if _games.size() == 1 else "partidas"]
 	_fill_games()
 	_fill_saves()
 
@@ -95,7 +97,7 @@ func _scroll_list(parent: Control) -> VBoxContainer:
 	parent.add_child(scroll)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 12)
+	list.add_theme_constant_override("separation", 0)
 	scroll.add_child(list)
 	return list
 
@@ -104,98 +106,80 @@ func _fill_games() -> void:
 	for child in _game_list.get_children():
 		child.queue_free()
 	if _games.is_empty():
-		var empty := UiStyle.label("Aún no hay partidas guardadas. Empieza una con «Nueva partida»: se guarda sola.", 24, UiStyle.MUTED, 700, true)
-		_game_list.add_child(empty)
+		Editorial.space(_game_list, 24)
+		_game_list.add_child(Editorial.label("Aún no hay partidas guardadas. Empieza una con «Nueva partida»: se guarda sola.",
+				Editorial.sans(400), 22, Editorial.MUTED, true))
 		return
 	for i in _games.size():
-		_game_list.add_child(_game_card(i))
+		var game: Dictionary = _games[i]
+		var playing: bool = game["partida"] == Game.game_id and Game.has_game()
+		var row := Editorial.ListRow.new(i, game["nombre"],
+				"Jugando" if playing else "Día %d" % game["ultimo"]["dia"],
+				Editorial.accent(game["ultimo"].get("barrio", "")), 96, 42)
+		row.chosen.connect(_select)
+		_game_list.add_child(row)
+		_game_list.add_child(Editorial.hairline())
+		if i == _selected:
+			row.set_selected(true)
 
 
-## Tarjeta de una partida: nombre, en qué día va y cuándo se jugó.
-func _game_card(i: int) -> Control:
-	var game: Dictionary = _games[i]
-	var last: Dictionary = game["ultimo"]
-	var selected := i == _selected
-	var b := Button.new()
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 118)
-	UiStyle.style_button(b, "claro" if selected else "blanco")
-	if selected:
-		var style: StyleBoxFlat = b.get_theme_stylebox("normal").duplicate()
-		style.border_color = UiStyle.BLUE
-		style.set_border_width_all(4)
-		for state in ["normal", "hover", "pressed", "hover_pressed"]:
-			b.add_theme_stylebox_override(state, style)
-	b.pressed.connect(func():
-		_selected = i
-		_armed = null
-		_fill_games()
-		_fill_saves())
-	var row := HBoxContainer.new()
-	row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 18
-	row.offset_right = -18
-	row.add_theme_constant_override("separation", 16)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(row)
-	var col := StartScreen.DISTRICT_COLORS.get(last.get("barrio", ""), UiStyle.BLUE) as Color
-	row.add_child(UiStyle.icon_badge(StartScreen.DISTRICT_ICONS.get(last.get("barrio", ""), "pin"), col.lightened(0.78), col.darkened(0.1), 70))
-	var texts := VBoxContainer.new()
-	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	texts.add_theme_constant_override("separation", 0)
-	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(texts)
-	var name_label := UiStyle.label(game["nombre"], 27, UiStyle.NAVY, 900)
-	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texts.add_child(name_label)
-	var line := UiStyle.label("Día %d · %s €  ·  %s" % [last["dia"], HUD.format_money(last["dinero"]), SaveLibrary.when_text(last["guardado"])], 21, UiStyle.MUTED, 700)
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texts.add_child(line)
-	if game["partida"] == Game.game_id and Game.has_game():
-		row.add_child(UiStyle.chip("Jugando", UiStyle.GREEN, "play", 18))
-	return b
+func _select(i: int) -> void:
+	if i == _selected:
+		return
+	var rows := _game_list.get_children().filter(func(n): return n is Editorial.ListRow)
+	if _selected < rows.size():
+		rows[_selected].set_selected(false)
+	_selected = i
+	rows[i].set_selected(true)
+	_armed = null
+	_fill_saves()
+	Editorial.fade_in(_detail)
 
 
 func _fill_saves() -> void:
 	for child in _save_list.get_children():
 		child.queue_free()
+	_detail.visible = not _games.is_empty()
 	if _games.is_empty():
-		_save_title.text = ""
 		return
 	var game: Dictionary = _games[_selected]
-	_save_title.text = "Guardados de %s" % game["nombre"]
+	var last: Dictionary = game["ultimo"]
+	var barrio: Dictionary = GameData.barrios.get(last.get("barrio", ""), {})
+	_d_kicker.text = ("%02d  ·  %s" % [_selected + 1, barrio.get("nombre", "Restaurante")]).to_upper()
+	_d_name.text = game["nombre"]
+	_d_line.text = "Día %d  ·  %s €  ·  jugada %s" % [last["dia"], HUD.format_money(last["dinero"]), SaveLibrary.when_text(last["guardado"])]
 	for meta in game["guardados"]:
 		_save_list.add_child(_save_row(meta))
-	var forget := UiStyle.button("Borrar esta partida entera", "fantasma", Callable(), Vector2(0, 58), 22, "trash")
+		_save_list.add_child(Editorial.hairline())
+	Editorial.space(_save_list, 24)
+	var forget := Editorial.text_button("Borrar esta partida entera", Callable(), 19)
 	forget.size_flags_horizontal = Control.SIZE_SHRINK_END
 	forget.pressed.connect(_confirm_delete.bind(forget, func(): Game.library.delete_game(game["partida"])))
 	_save_list.add_child(forget)
 
 
-## Fila de un guardado: tipo, día y hora de juego, dinero, cuándo; Cargar y Borrar.
+## Fila de un guardado: tipo, día y hora de juego, dinero, cuándo; Borrar y Cargar.
 func _save_row(meta: Dictionary) -> Control:
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UiStyle.card(20, 24))
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_top", 18)
+	pad.add_theme_constant_override("margin_bottom", 18)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	panel.add_child(row)
-	var kind: Array = KINDS.get(meta["tipo"], KINDS[SaveLibrary.TYPE_AUTO])
-	row.add_child(UiStyle.icon_badge(kind[1], (kind[2] as Color).lightened(0.8), (kind[2] as Color).darkened(0.1), 60))
+	row.add_theme_constant_override("separation", 24)
+	pad.add_child(row)
 	var texts := VBoxContainer.new()
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	texts.add_theme_constant_override("separation", 0)
+	texts.add_theme_constant_override("separation", 2)
 	row.add_child(texts)
-	texts.add_child(UiStyle.label(SaveLibrary.kind_text(meta), 26, UiStyle.NAVY, 900))
-	texts.add_child(UiStyle.label("Día %d · %s  ·  %s €  ·  %s" % [meta["dia"], meta["hora"], HUD.format_money(meta["dinero"]), SaveLibrary.when_text(meta["guardado"])], 21, UiStyle.MUTED, 700))
-	var delete := UiStyle.button("", "blanco", Callable(), Vector2(66, 66), 26, "trash")
+	texts.add_child(Editorial.label(SaveLibrary.kind_text(meta), Editorial.serif(), 36, Editorial.INK))
+	texts.add_child(Editorial.label("Día %d  ·  %s  ·  %s €  ·  %s" % [meta["dia"], meta["hora"], HUD.format_money(meta["dinero"]), SaveLibrary.when_text(meta["guardado"])],
+			Editorial.sans(400), 19, Editorial.MUTED))
+	var delete := Editorial.text_button("Borrar", Callable(), 19)
+	delete.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	delete.pressed.connect(_confirm_delete.bind(delete, func(): Game.library.delete(meta["ruta"])))
 	row.add_child(delete)
-	var load_button := UiStyle.button("Cargar", "amarillo", func(): Game.load_save(meta["ruta"]), Vector2(190, 66), 26, "play")
-	row.add_child(load_button)
-	return panel
+	row.add_child(Editorial.primary_button("Cargar   →", func(): Game.load_save(meta["ruta"]), Vector2(190, 66)))
+	return pad
 
 
 ## Primer toque: el botón se pone rojo y pregunta; segundo toque: se borra.
@@ -207,14 +191,14 @@ func _confirm_delete(button: Button, action: Callable) -> void:
 	if _armed != null and is_instance_valid(_armed):
 		_disarm(_armed)
 	_armed = button
-	button.set_meta("antes", [button.text, button.custom_minimum_size])
-	UiStyle.style_button(button, "rojo")
-	button.text = "¿Borrar?" if button.text == "" else "Toca otra vez para borrar"
-	button.custom_minimum_size.x = maxf(button.custom_minimum_size.x, 150)
+	button.set_meta("antes", button.text)
+	button.text = "Toca otra vez para borrar"
+	for state in ["font_color", "font_hover_color", "font_pressed_color"]:
+		button.add_theme_color_override(state, Editorial.RED)
 
 
 func _disarm(button: Button) -> void:
-	var before: Array = button.get_meta("antes")
-	button.text = before[0]
-	button.custom_minimum_size = before[1]
-	UiStyle.style_button(button, "blanco" if before[0] == "" else "fantasma")
+	button.text = button.get_meta("antes")
+	button.add_theme_color_override("font_color", Editorial.MUTED)
+	for state in ["font_hover_color", "font_pressed_color"]:
+		button.add_theme_color_override(state, Editorial.INK)

@@ -13,6 +13,10 @@ extends RefCounted
 ## 2: paredes finas (en el borde entre casillas); las de la versión 1 se convierten al cargar.
 ## 3: el local comprado es un solar con paredes en sus cuatro lados; en las partidas de antes,
 ## el edificio ya estaba hecho: se le ponen las paredes de la derecha y de abajo al cargar.
+## 4: la entrada de un solar es una puerta de una casilla.
+## La IA de clientes, barrio y personal (vínculos, recuerdos de oídas, rasgos, necesidades,
+## momentos y relaciones) no sube la versión: lo que falte en una partida antigua se crea
+## al cargar (vínculos nuevos, rasgos fijos por el nombre de cada empleado, sin roces).
 const VERSION := 4
 
 
@@ -27,6 +31,7 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 	for s in sim.staff:
 		staff.append({ "id": s.id, "nombre": s.nombre, "puesto": s.puesto, "rol": s.rol, "velocidad": s.velocidad,
 				"trato": s.trato, "habilidad": s.habilidad, "salario_dia": s.salario_dia, "moral": s.moral })
+		staff[-1].merge(StaffLife.serialize_member(s))
 	var neighbors: Array[Dictionary] = []
 	if sim.population != null:
 		for n in sim.population.neighbors:
@@ -36,7 +41,8 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 			neighbors.append({ "id": n.id, "nombre": n.nombre, "perfil": n.profile["id"], "rasgos": trait_ids,
 					"presupuesto": n.budget, "favoritos": n.favorites.duplicate(), "opinion": n.opinion,
 					"visitas": n.visits, "ultima_satisfaccion": n.last_satisfaction,
-					"ultima_visita": n.last_visit_day, "recuerdos": n.memories.duplicate() })
+					"ultima_visita": n.last_visit_day, "recuerdos": n.memories.duplicate(),
+					"de_oidas": n.hearsay.duplicate(), "salida": n.outing_day })
 	return {
 		"version": VERSION,
 		"barrio": sim.barrio.get("id", ""),
@@ -77,10 +83,12 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 		"suciedad": { "barra": sim.bar_dirty, "banos": sim.wc_dirt.duplicate(), "manchas": sim.stains.keys() },
 		"personal": staff,
 		"siguiente_empleado": sim._next_staff_id,
+		"relaciones_personal": sim.staff_life.relations.serialize(),
 		"candidatos": sim.candidates.duplicate(true),
 		"gestor": { "energia": sim.manager.energy, "cubre": sim.manager.covering, "trato": sim.manager.trato,
 				"habilidad": sim.manager.habilidad, "velocidad": sim.manager.velocidad },
 		"vecinos": neighbors,
+		"vinculos": sim.population.ties.serialize() if sim.population != null else [],
 		"hoy": sim.day_stats.duplicate(true),
 		"siguiente_grupo": sim._next_group_id,
 	}
@@ -173,7 +181,9 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	for d in state["personal"]:
 		var s := StaffMember.new(d, int(d["id"]), layout.waiter_homes[0])
 		s.moral = float(d["moral"])
+		sim.staff_life.restore_member(s, d)
 		sim.staff.append(s)
+	sim.staff_life.relations = StaffRelations.restore(state.get("relaciones_personal", {}))
 	sim._next_staff_id = int(state["siguiente_empleado"])
 	sim.candidates.assign(state["candidatos"].duplicate(true))
 	sim.assign_homes(true)
@@ -205,7 +215,13 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 			n.last_satisfaction = float(d["ultima_satisfaccion"])
 			n.last_visit_day = int(d["ultima_visita"])
 			n.memories.assign(d["recuerdos"])
+			n.hearsay.assign(d.get("de_oidas", []))
+			n.outing_day = int(d.get("salida", -100))
 			sim.population.neighbors.append(n)
+		if state.has("vinculos"):
+			sim.population.ties.restore(state["vinculos"], sim.population.neighbors)
+		else:
+			sim.population.regenerate_ties()
 
 	sim.day_stats = state["hoy"].duplicate(true)
 	sim._next_group_id = int(state["siguiente_grupo"])

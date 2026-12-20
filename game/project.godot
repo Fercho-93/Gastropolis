@@ -21,6 +21,7 @@ config/custom_user_dir_name="gastropolis"
 GameData="*res://simulation/game_data.gd"
 Game="*res://simulation/game.gd"
 DebugTools="*res://debug/debug_tools.gd"
+Audio="*res://audio/audio.gd"
 
 [display]
 
@@ -50,3 +51,5 @@ lights_and_shadows/directional_shadow/size.mobile=2048
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=2
 textures/default_filters/anisotropic_filtering_level=2
+limits/opengl/max_renderable_lights=64
+limits/opengl/max_lights_per_object=12

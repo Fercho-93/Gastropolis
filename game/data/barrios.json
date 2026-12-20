@@ -145,5 +145,152 @@
 			"multa": 400,
 			"texto": "Licencia hasta las 23:00. Casi no vive nadie: nadie se queja del ruido."
 		}
+	},
+	{
+		"id": "casco_historico",
+		"nombre": "Casco histórico",
+		"descripcion": "Catedral, plazas y calles empedradas. Vive poca gente, pero pasan turistas todo el día: lo que manda es que te vean desde la calle.",
+		"consejo": "Un local a la vista, en calle principal o en una plaza. Cocina típica y servicio continuo.",
+		"nivel_precios": 1.15,
+		"alquiler_dia": 140,
+		"ambiente_calle": 1.35,
+		"vecinos": 170,
+		"poblacion": {"jubilado": 0.35, "joven_trabajador": 0.25, "artista": 0.2, "familia": 0.2},
+		"grupos_por_hora": {"12": 2, "13": 5, "14": 6, "15": 4, "16": 2.5, "17": 2.5, "18": 2.5, "19": 3.5, "20": 5, "21": 6.5, "22": 5, "23": 2.5},
+		"tamano_grupo": [[1, 0.1], [2, 0.45], [3, 0.2], [4, 0.25]],
+		"competencia": [
+			{"nombre": "Mesón del Arco", "tipo": "Cocina para turistas", "precio": 1.1, "nota": 2.9, "publico": ["turista"], "tamano": 1.4},
+			{"nombre": "Taberna Antigua", "tipo": "Tapas de siempre", "precio": 1.0, "nota": 3.8, "publico": ["turista", "jubilado", "joven_trabajador"], "tamano": 1.0},
+			{"nombre": "Horno de San Lorenzo", "tipo": "Asador histórico", "precio": 1.4, "nota": 4.2, "publico": ["sibarita", "turista"], "tamano": 0.8}
+		],
+		"semana": {
+			"comida": [0.85, 0.85, 0.9, 0.95, 1.05, 1.35, 1.3],
+			"cena": [0.8, 0.8, 0.85, 0.95, 1.25, 1.35, 0.85]
+		},
+		"meses": [0.75, 0.75, 0.95, 1.15, 1.1, 1.15, 1.3, 1.25, 1.1, 1.0, 0.85, 1.1],
+		"de_paso": {
+			"proporcion": 0.55,
+			"perfiles": {"turista": 0.75, "familia": 0.15, "sibarita": 0.1}
+		},
+		"transporte": {"texto": "Calles peatonales, metro y autobuses turísticos", "factor": 1.3},
+		"normativa": {
+			"licencia_obras": {"tasa": 1100, "dias": 6, "probabilidad": 0.4, "max_columnas": 2, "max_filas": 2, "denegacion": "Patrimonio no autoriza obras en un edificio catalogado"},
+			"ultima_entrada_max": 24,
+			"silencio": 23,
+			"quejas_ruido": 0.6,
+			"inspecciones": 0.08,
+			"multa": 500,
+			"texto": "Licencia hasta medianoche, pero los pocos vecinos que quedan están hartos del ruido y hay muchas inspecciones."
+		}
+	},
+	{
+		"id": "residencial",
+		"nombre": "Barrio residencial",
+		"descripcion": "Bloques con piscina, parques y colegios. Familias y abuelos: entre semana hay poco movimiento, pero el fin de semana se llenan las mesas grandes.",
+		"consejo": "Un restaurante familiar con mesas grandes. Fuerte en las comidas del fin de semana, cenas tempranas.",
+		"nivel_precios": 1.0,
+		"alquiler_dia": 80,
+		"ambiente_calle": 0.8,
+		"vecinos": 300,
+		"poblacion": {"familia": 0.45, "jubilado": 0.25, "joven_trabajador": 0.15, "oficinista": 0.15},
+		"grupos_por_hora": {"12": 1, "13": 3.5, "14": 5, "15": 2.5, "16": 0.8, "17": 0.8, "18": 0.8, "19": 1.5, "20": 4, "21": 4, "22": 1.5, "23": 0.4},
+		"tamano_grupo": [[1, 0.05], [2, 0.3], [3, 0.25], [4, 0.4]],
+		"competencia": [
+			{"nombre": "Pizzería Bella Familia", "tipo": "Pizzería", "precio": 0.85, "nota": 3.4, "publico": ["familia", "joven_trabajador"], "tamano": 1.0},
+			{"nombre": "Bar Manolo", "tipo": "Bar de barrio", "precio": 0.8, "nota": 3.2, "publico": ["jubilado", "oficinista"], "tamano": 0.8}
+		],
+		"semana": {
+			"comida": [0.7, 0.7, 0.75, 0.75, 0.85, 1.5, 1.9],
+			"cena": [0.6, 0.65, 0.7, 0.8, 1.3, 1.4, 0.5]
+		},
+		"meses": [0.9, 0.95, 1.0, 1.05, 1.05, 1.0, 0.8, 0.6, 1.0, 1.0, 1.0, 1.25],
+		"de_paso": {
+			"proporcion": 0.05,
+			"perfiles": {"familia": 0.6, "jubilado": 0.4}
+		},
+		"transporte": {"texto": "Autobús y aparcamiento en la calle", "factor": 0.7},
+		"normativa": {
+			"licencia_obras": {"tasa": 400, "dias": 3, "probabilidad": 0.75, "max_columnas": 3, "max_filas": 3, "denegacion": "La comunidad de vecinos exige un proyecto de insonorización"},
+			"ultima_entrada_max": 23,
+			"silencio": 22,
+			"quejas_ruido": 0.9,
+			"inspecciones": 0.03,
+			"multa": 450,
+			"texto": "Licencia hasta las 23:00. Desde las 22:00 los niños duermen y los vecinos se quejan enseguida."
+		}
+	},
+	{
+		"id": "paseo_maritimo",
+		"nombre": "Paseo marítimo",
+		"descripcion": "Playa, apartamentos de verano y terrazas frente al mar. En julio y agosto no cabe un alfiler; en invierno, el paseo se queda vacío.",
+		"consejo": "Arroces, pescado y servicio rápido en verano. Hay que ahorrar lo ganado para aguantar el invierno.",
+		"nivel_precios": 1.1,
+		"alquiler_dia": 120,
+		"ambiente_calle": 1.1,
+		"vecinos": 200,
+		"poblacion": {"jubilado": 0.35, "familia": 0.3, "joven_trabajador": 0.2, "sibarita": 0.15},
+		"grupos_por_hora": {"12": 1.5, "13": 5, "14": 7, "15": 5, "16": 2, "17": 2, "18": 2, "19": 2.5, "20": 4, "21": 6, "22": 5, "23": 3},
+		"tamano_grupo": [[1, 0.05], [2, 0.4], [3, 0.2], [4, 0.35]],
+		"competencia": [
+			{"nombre": "Chiringuito El Faro", "tipo": "Chiringuito", "precio": 1.0, "nota": 3.5, "publico": ["turista", "joven_trabajador", "familia"], "tamano": 1.3},
+			{"nombre": "Marisquería La Ola", "tipo": "Marisquería", "precio": 1.4, "nota": 4.1, "publico": ["sibarita", "jubilado", "turista"], "tamano": 0.9},
+			{"nombre": "Arrocería Paco", "tipo": "Arrocería", "precio": 1.15, "nota": 3.3, "publico": ["turista", "familia"], "tamano": 1.0}
+		],
+		"semana": {
+			"comida": [0.8, 0.8, 0.8, 0.85, 1.0, 1.4, 1.5],
+			"cena": [0.7, 0.75, 0.8, 0.9, 1.25, 1.4, 0.8]
+		},
+		"meses": [0.35, 0.4, 0.55, 0.85, 1.0, 1.5, 2.1, 2.3, 1.2, 0.7, 0.4, 0.5],
+		"de_paso": {
+			"proporcion": 0.45,
+			"perfiles": {"turista": 0.65, "familia": 0.25, "joven_trabajador": 0.1}
+		},
+		"transporte": {"texto": "Tren de cercanías y paseo peatonal", "factor": 1.15},
+		"normativa": {
+			"licencia_obras": {"tasa": 700, "dias": 4, "probabilidad": 0.6, "max_columnas": 3, "max_filas": 2, "denegacion": "Costas no permite ampliar en primera línea de playa"},
+			"ultima_entrada_max": 24,
+			"silencio": 24,
+			"quejas_ruido": 0.3,
+			"inspecciones": 0.07,
+			"multa": 500,
+			"texto": "Licencia hasta medianoche y vecinos acostumbrados al bullicio, pero Sanidad revisa mucho en temporada."
+		}
+	},
+	{
+		"id": "obrero",
+		"nombre": "Barrio obrero",
+		"descripcion": "Bloques de ladrillo, mercado municipal y bares de toda la vida. Gente trabajadora con poco dinero que come fuera a diario y es fiel a su sitio.",
+		"consejo": "Menú del día barato a mediodía y bar por la tarde. Locales baratos para empezar con poco.",
+		"nivel_precios": 0.85,
+		"alquiler_dia": 60,
+		"ambiente_calle": 0.9,
+		"vecinos": 340,
+		"poblacion": {"joven_trabajador": 0.35, "jubilado": 0.3, "familia": 0.25, "estudiante": 0.1},
+		"grupos_por_hora": {"12": 3, "13": 7, "14": 8, "15": 4, "16": 2, "17": 2.5, "18": 3, "19": 3, "20": 4, "21": 5, "22": 3, "23": 1.5},
+		"tamano_grupo": [[1, 0.3], [2, 0.35], [3, 0.15], [4, 0.2]],
+		"competencia": [
+			{"nombre": "Bar Paco", "tipo": "Bar de toda la vida", "precio": 0.8, "nota": 3.4, "publico": ["jubilado", "joven_trabajador"], "tamano": 1.2},
+			{"nombre": "Casa Lola", "tipo": "Menú del día", "precio": 0.85, "nota": 3.6, "publico": ["joven_trabajador", "familia", "jubilado"], "tamano": 1.0},
+			{"nombre": "Pollos El Rápido", "tipo": "Pollos para llevar", "precio": 0.7, "nota": 3.1, "publico": ["familia", "estudiante"], "tamano": 0.9}
+		],
+		"semana": {
+			"comida": [1.1, 1.1, 1.1, 1.1, 1.0, 0.8, 0.9],
+			"cena": [0.7, 0.75, 0.8, 0.95, 1.25, 1.3, 0.6]
+		},
+		"meses": [0.9, 0.9, 0.95, 1.0, 1.0, 0.95, 0.85, 0.6, 1.0, 1.0, 0.95, 1.1],
+		"de_paso": {
+			"proporcion": 0.05,
+			"perfiles": {"joven_trabajador": 0.7, "oficinista": 0.3}
+		},
+		"transporte": {"texto": "Autobús y una parada de metro", "factor": 0.9},
+		"normativa": {
+			"licencia_obras": {"tasa": 250, "dias": 1, "probabilidad": 0.9, "max_columnas": 4, "max_filas": 4, "denegacion": "Falta el certificado de la instalación eléctrica"},
+			"ultima_entrada_max": 24,
+			"silencio": 24,
+			"quejas_ruido": 0.4,
+			"inspecciones": 0.04,
+			"multa": 250,
+			"texto": "Licencia hasta medianoche. Los vecinos son los primeros en bajar al bar: aguantan el ruido."
+		}
 	}
 ]
