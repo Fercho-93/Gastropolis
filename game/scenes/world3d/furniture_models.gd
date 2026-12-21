@@ -84,7 +84,9 @@ static func variant_colors(def: Dictionary, variant: String) -> Dictionary:
 
 ## Nodo con el modelo del mueble `def` girado `rot` cuartos de vuelta, con los colores de la
 ## variante `variant`. Con `ghost`, es semitransparente y sin luces (para colocarlo).
-static func build(def: Dictionary, rot: int = 0, ghost: bool = false, variant: String = "") -> Node3D:
+## Con `merge`, las piezas se funden en unas pocas mallas (ver MeshMerge): es lo que se usa
+## en el local, donde hay decenas de muebles y cada pieza suelta sería un dibujo más.
+static func build(def: Dictionary, rot: int = 0, ghost: bool = false, variant: String = "", merge: bool = false) -> Node3D:
 	_pal = variant_colors(def, variant)
 	_slot_of = {}
 	var root := Node3D.new()
@@ -92,6 +94,8 @@ static func build(def: Dictionary, rot: int = 0, ghost: bool = false, variant: S
 	_build_style(root, def, ghost)
 	if not ghost and not def.get("techo", false):
 		_contact_shadow(root, def)
+	if merge and not ghost:
+		MeshMerge.merge(root, "%s|%s" % [def.get("id", def.get("estilo", "")), variant])
 	_pal = {}
 	_slot_of = {}
 	return root
@@ -100,7 +104,7 @@ static func build(def: Dictionary, rot: int = 0, ghost: bool = false, variant: S
 static func _build_style(root: Node3D, def: Dictionary, ghost: bool) -> void:
 	match def.get("estilo", ""):
 		"madera", "elegante", "bistro", "roble", "redonda", "diner", "baja", "marmol", "industrial":
-			_table(root, def, ghost)
+			TableModels.build(root, def, ghost)
 		"planta":
 			_pot(root, Vector3.ZERO, 0.17, 0.3, _c("maceta", CERAMIC), ghost)
 			_bush(root, Vector3(0, 0.42, 0), 0.24, 7, ghost)
@@ -118,29 +122,59 @@ static func _build_style(root: Node3D, def: Dictionary, ghost: bool) -> void:
 			var c := Vector3(0.5, 0, 0)
 			var wood := _c("madera", WOOD)
 			# Mueble abierto por delante: fondo, costados, techo y zócalo.
-			_box(root, Vector3(1.9, 1.5, 0.04), c + Vector3(0, 0.75, -0.19), wood.darkened(0.15), ghost)
+			_box(root, Vector3(1.86, 1.5, 0.04), c + Vector3(0, 0.75, -0.19), wood.darkened(0.15), ghost)
 			for x in [-0.93, 0.93]:
-				_box(root, Vector3(0.05, 1.5, 0.42), c + Vector3(x, 0.75, 0), wood, ghost)
-			_box(root, Vector3(1.9, 0.05, 0.44), c + Vector3(0, 1.5, 0), wood, ghost)
-			_box(root, Vector3(1.86, 0.12, 0.42), c + Vector3(0, 0.06, 0), wood.darkened(0.25), ghost)
+				_rbox(root, Vector3(0.06, 1.54, 0.44), c + Vector3(x, 0.77, 0), wood, ghost, 0.012)
+			_rbox(root, Vector3(1.96, 0.05, 0.48), c + Vector3(0, 1.545, 0.01), wood, ghost, 0.014)
+			_rbox(root, Vector3(1.82, 0.12, 0.4), c + Vector3(0, 0.06, 0), wood.darkened(0.25), ghost, 0.01)
+			var colors := [Color("d1495b"), Color("edae49"), Color("00798c"), Color("30638e"), Color("66a182"), Color("e8dcc4")]
 			for shelf in 3:
 				var y := 0.35 + shelf * 0.45
-				_box(root, Vector3(1.8, 0.04, 0.44), c + Vector3(0, y - 0.18, 0), wood.darkened(0.35), ghost)
-				for i in 7:
-					var colors := [Color("d1495b"), Color("edae49"), Color("00798c"), Color("30638e"), Color("66a182")]
-					var h := 0.22 + float((i * 7 + shelf * 3) % 5) * 0.025
-					_box(root, Vector3(0.11, h, 0.3), c + Vector3(-0.75 + i * 0.22, y - 0.16 + h / 2.0, 0.04), colors[(i + shelf) % colors.size()], ghost)
+				_rbox(root, Vector3(1.8, 0.035, 0.42), c + Vector3(0, y - 0.18, 0), wood.darkened(0.1), ghost, 0.008)
+				# Libros de pie de alturas y gruesos distintos, uno caído y, a veces, un adorno.
+				var x := -0.84
+				var k := 0
+				while x < 0.5 - shelf * 0.25:
+					var h := 0.2 + float((k * 7 + shelf * 3) % 5) * 0.025
+					var w := 0.06 + float((k * 5 + shelf) % 3) * 0.02
+					_box(root, Vector3(w, h, 0.28), c + Vector3(x + w / 2.0, y - 0.1625 + h / 2.0, 0.03), colors[(k + shelf * 2) % colors.size()], ghost)
+					x += w + 0.006
+					k += 1
+				var lean := _box(root, Vector3(0.06, 0.24, 0.28), c + Vector3(x + 0.08, y - 0.05, 0.03), colors[(shelf + 3) % colors.size()], ghost)
+				lean.rotation.z = -0.45
+				match shelf:
+					0:
+						_box(root, Vector3(0.3, 0.05, 0.22), c + Vector3(0.62, y - 0.137, 0.03), Color("30638e"), ghost)
+						_box(root, Vector3(0.28, 0.04, 0.2), c + Vector3(0.62, y - 0.092, 0.03), Color("edae49"), ghost)
+					1:
+						_pot(root, c + Vector3(0.55, y - 0.1625, 0.04), 0.08, 0.13, CERAMIC, ghost)
+						_bush(root, c + Vector3(0.55, y - 0.0, 0.04), 0.08, 4, ghost)
+					2:
+						_cyl(root, 0.05, 0.04, 0.2, c + Vector3(0.45, y - 0.0625, 0.04), Color("2e5e74"), ghost)
+						_sphere(root, 0.07, c + Vector3(0.72, y - 0.0925, 0.04), BRASS, ghost)
 		"acuario":
 			var c := Vector3(0.5, 0, 0)
-			_box(root, Vector3(1.8, 0.5, 0.5), c + Vector3(0, 0.25, 0), DARK_WOOD, ghost)
-			var glass := _box(root, Vector3(1.7, 0.6, 0.44), c + Vector3(0, 0.8, 0), Color(0.45, 0.75, 0.95, 0.45), true)
-			if not ghost:
-				_emissive(glass, Color("3d8fd1"), 0.4)
+			_rbox(root, Vector3(1.8, 0.5, 0.5), c + Vector3(0, 0.25, 0), DARK_WOOD, ghost, 0.02)
+			for i in 3:
+				_rbox(root, Vector3(0.54, 0.36, 0.02), c + Vector3(-0.58 + i * 0.58, 0.25, 0.25), DARK_WOOD.lightened(0.08), ghost, 0.008)
 			_box(root, Vector3(1.7, 0.06, 0.44), c + Vector3(0, 0.53, 0), Color("e8d8a8"), ghost)
+			# Piedras, plantas de agua y peces.
+			for i in 3:
+				var rock := _sphere(root, 0.08, c + Vector3(-0.6 + i * 0.55, 0.57, -0.1 + (i % 2) * 0.12), Color("8e8a80"), ghost)
+				rock.scale = Vector3(1.4, 0.6, 1.0)
+			for i in 5:
+				var weed := _sphere(root, 0.06, c + Vector3(-0.7 + i * 0.33, 0.72, -0.13), [LEAF, LEAF_DARK][i % 2], ghost)
+				weed.scale = Vector3(0.5, 2.6, 0.5)
 			for i in 4:
 				var fish := Vector3(-0.55 + i * 0.36, 0.72 + (i % 2) * 0.14, -0.05 + (i % 3) * 0.06)
-				_box(root, Vector3(0.12, 0.07, 0.04), c + fish, [Color("ff8c42"), Color("ffd23f"), Color("ee4266")][i % 3], ghost)
-			_box(root, Vector3(1.76, 0.05, 0.48), c + Vector3(0, 1.12, 0), Color("263238"), ghost)
+				var body := _sphere(root, 0.05, c + fish, [Color("ff8c42"), Color("ffd23f"), Color("ee4266")][i % 3], ghost)
+				body.scale = Vector3(1.4, 0.9, 0.5)
+				var tail := _cyl(root, 0.0, 0.035, 0.05, c + fish + Vector3(-0.08 if i % 2 == 0 else 0.08, 0, 0), body.get_meta("color"), ghost)
+				tail.rotation.z = PI / 2.0 if i % 2 == 0 else -PI / 2.0
+			var glass := _box(root, Vector3(1.7, 0.6, 0.44), c + Vector3(0, 0.8, 0), Color(0.45, 0.75, 0.95, 0.35), true)
+			if not ghost:
+				_emissive(glass, Color("3d8fd1"), 0.4)
+			_rbox(root, Vector3(1.78, 0.06, 0.5), c + Vector3(0, 1.12, 0), Color("263238"), ghost, 0.015)
 		"lampara":
 			var metal := _c("metal", BRASS)
 			_cyl(root, 0.16, 0.18, 0.04, Vector3(0, 0.02, 0), metal.darkened(0.2), ghost)
@@ -162,46 +196,105 @@ static func _build_style(root: Node3D, def: Dictionary, ghost: bool) -> void:
 			if not ghost:
 				_light(root, Vector3(0, 0.7, 0), 1.8, 0.6)
 		"inodoro":
+			# Cisterna contra la pared, taza con asiento y tapa levantada, y rollo de papel.
 			var porcelain := Color("f4f6f7")
-			_box(root, Vector3(0.4, 0.5, 0.2), Vector3(0, 0.25, -0.3), porcelain, ghost)
-			_cyl(root, 0.2, 0.15, 0.3, Vector3(0, 0.2, -0.05), porcelain, ghost)
-			_cyl(root, 0.22, 0.22, 0.04, Vector3(0, 0.37, -0.05), Color("dfe5e8"), ghost)
-			_box(root, Vector3(0.1, 0.05, 0.05), Vector3(0, 0.53, -0.4), Color("b0bec5"), ghost)
+			_rbox(root, Vector3(0.42, 0.42, 0.18), Vector3(0, 0.45, -0.36), porcelain, ghost, 0.03)
+			_rbox(root, Vector3(0.44, 0.04, 0.2), Vector3(0, 0.68, -0.36), porcelain, ghost, 0.015)
+			_cyl(root, 0.035, 0.035, 0.015, Vector3(0, 0.705, -0.36), Color("b0bec5"), ghost)
+			_cyl(root, 0.13, 0.15, 0.22, Vector3(0, 0.11, -0.12), porcelain, ghost)
+			var bowl := _cyl(root, 0.19, 0.14, 0.17, Vector3(0, 0.3, -0.08), porcelain, ghost)
+			bowl.scale = Vector3(1.0, 1.0, 1.2)
+			var seat := _ring(root, 0.16, 0.028, Vector3(0, 0.4, -0.08), Color("e6eaec"), ghost)
+			seat.scale = Vector3(1.0, 1.0, 1.25)
+			var lid := _rbox(root, Vector3(0.36, 0.4, 0.025), Vector3(0, 0.6, -0.25), Color("e6eaec"), ghost, 0.012)
+			lid.rotation.x = -0.12
+			_box(root, Vector3(0.025, 0.025, 0.1), Vector3(0.3, 0.5, -0.4), Color("b0bec5"), ghost)
+			var roll := _cyl(root, 0.05, 0.05, 0.1, Vector3(0.3, 0.45, -0.36), Color.WHITE, ghost)
+			roll.rotation.z = PI / 2.0
 		"lavabo":
-			_box(root, Vector3(0.7, 0.55, 0.4), Vector3(0, 0.275, -0.25), Color("e9ecef"), ghost)
-			_box(root, Vector3(0.6, 0.06, 0.34), Vector3(0, 0.58, -0.25), Color("fbfbfb"), ghost)
-			_box(root, Vector3(0.05, 0.14, 0.05), Vector3(0, 0.68, -0.38), Color("b0bec5"), ghost)
-			_box(root, Vector3(0.5, 0.45, 0.04), Vector3(0, 1.05, -0.46), Color(0.78, 0.9, 0.96, 0.9), true if ghost else false)
+			# Mueble de lavabo con puertas, encimera con su pila, grifo, jabón y espejo enmarcado.
+			var cabinet := Color("e9ecef")
+			_box(root, Vector3(0.64, 0.06, 0.36), Vector3(0, 0.03, -0.26), cabinet.darkened(0.35), ghost)
+			_rbox(root, Vector3(0.68, 0.5, 0.4), Vector3(0, 0.31, -0.25), cabinet, ghost, 0.015)
+			for x in [-0.165, 0.165]:
+				_rbox(root, Vector3(0.31, 0.42, 0.02), Vector3(x, 0.31, -0.045), cabinet.lightened(0.4), ghost, 0.008)
+				_box(root, Vector3(0.015, 0.1, 0.02), Vector3(x * 0.25, 0.4, -0.03), Color("b0bec5"), ghost)
+			_rbox(root, Vector3(0.72, 0.05, 0.44), Vector3(0, 0.585, -0.25), Color("fbfbfb"), ghost, 0.012)
+			var basin := _cyl(root, 0.17, 0.12, 0.012, Vector3(0, 0.607, -0.22), Color("d5dde1"), ghost)
+			basin.scale = Vector3(1.0, 1.0, 0.75)
+			_cyl(root, 0.018, 0.022, 0.16, Vector3(0, 0.69, -0.42), Color("b0bec5"), ghost)
+			_rod(root, Vector3(0, 0.77, -0.42), Vector3(0, 0.75, -0.32), 0.014, Color("b0bec5"), ghost)
+			_cyl(root, 0.025, 0.03, 0.09, Vector3(0.24, 0.655, -0.38), Color("7fb5a8"), ghost)
+			_rbox(root, Vector3(0.54, 0.6, 0.03), Vector3(0, 1.12, -0.47), Color("c9a15a"), ghost, 0.01)
+			_box(root, Vector3(0.46, 0.52, 0.02), Vector3(0, 1.12, -0.455), Color(0.78, 0.9, 0.96, 0.9), true if ghost else false)
 		"perchero":
-			_cyl(root, 0.18, 0.2, 0.06, Vector3(0, 0.03, 0), DARK_WOOD, ghost)
-			_cyl(root, 0.03, 0.03, 1.6, Vector3(0, 0.83, 0), DARK_WOOD, ghost)
+			# Perchero de pie torneado con abrigos, una bufanda y un sombrero.
+			_cyl(root, 0.18, 0.2, 0.05, Vector3(0, 0.025, 0), DARK_WOOD, ghost)
+			_cyl(root, 0.06, 0.1, 0.08, Vector3(0, 0.09, 0), DARK_WOOD, ghost)
+			_cyl(root, 0.025, 0.035, 1.55, Vector3(0, 0.88, 0), DARK_WOOD, ghost)
+			_sphere(root, 0.045, Vector3(0, 1.68, 0), DARK_WOOD, ghost)
 			for i in 3:
 				var coat: Color = [Color("37474f"), Color("8e3b46"), Color("5a7d9a")][i]
 				var a := i * TAU / 3.0
-				_box(root, Vector3(0.05, 0.05, 0.28), Vector3(sin(a) * 0.14, 1.5, cos(a) * 0.14), DARK_WOOD, ghost)
-				_box(root, Vector3(0.16, 0.5, 0.1), Vector3(sin(a) * 0.26, 1.2, cos(a) * 0.26), coat, ghost)
+				var out := Vector3(sin(a), 0, cos(a))
+				_rod(root, Vector3(0, 1.52, 0), out * 0.17 + Vector3(0, 1.6, 0), 0.014, DARK_WOOD, ghost)
+				var body := _rbox(root, Vector3(0.22, 0.56, 0.1), out * 0.2 + Vector3(0, 1.22, 0), coat, ghost, 0.035)
+				body.rotation.y = a
+				var collar := _rbox(root, Vector3(0.16, 0.06, 0.11), out * 0.19 + Vector3(0, 1.51, 0), coat.darkened(0.2), ghost, 0.02)
+				collar.rotation.y = a
+			_rbox(root, Vector3(0.06, 0.4, 0.03), Vector3(0.07, 1.3, 0.12), Color("d9a441"), ghost, 0.012)
+			_cyl(root, 0.07, 0.07, 0.07, Vector3(0, 1.75, 0), Color("2a2d34"), ghost)
+			_cyl(root, 0.12, 0.12, 0.012, Vector3(0, 1.72, 0), Color("2a2d34"), ghost)
 		"barra_bar":
-			_box(root, Vector3(0.98, 0.9, 0.98), Vector3(0, 0.45, 0), DARK_WOOD, ghost)
-			_box(root, Vector3(1.0, 0.07, 1.0), Vector3(0, 0.93, 0), Color("c9a15a"), ghost)
-			_box(root, Vector3(0.98, 0.04, 0.3), Vector3(0, 0.99, 0.25), Color("e9d9b0"), ghost)
+			_bar_counter(root, ghost)
 		"taburete":
-			_cyl(root, 0.2, 0.2, 0.07, Vector3(0, 0.62, 0), VELVET, ghost)
+			# Taburete alto: patas abiertas de madera, aro de latón para los pies y asiento
+			# acolchado con ribete.
 			for i in 4:
 				var a := i * TAU / 4.0 + PI / 4.0
-				_box(root, Vector3(0.04, 0.6, 0.04), Vector3(sin(a) * 0.14, 0.3, cos(a) * 0.14), Color("37474f"), ghost)
+				var dir := Vector3(sin(a), 0, cos(a))
+				_rod(root, dir * 0.12 + Vector3(0, 0.6, 0), dir * 0.19, 0.02, DARK_WOOD, ghost)
+			_ring(root, 0.165, 0.012, Vector3(0, 0.22, 0), BRASS, ghost)
+			_ring(root, 0.13, 0.01, Vector3(0, 0.46, 0), DARK_WOOD, ghost)
+			_cyl(root, 0.17, 0.17, 0.03, Vector3(0, 0.61, 0), DARK_WOOD, ghost)
+			_cyl(root, 0.19, 0.18, 0.06, Vector3(0, 0.65, 0), VELVET, ghost)
+			_cyl(root, 0.165, 0.19, 0.025, Vector3(0, 0.6925, 0), VELVET.lightened(0.08), ghost)
+			_ring(root, 0.19, 0.007, Vector3(0, 0.68, 0), BRASS, ghost)
 		"ordenador":
 			# Mesa con ordenador mirando a la silla, que está en la casilla de uso (a la izquierda).
-			_box(root, Vector3(0.8, 0.06, 0.8), Vector3(0, 0.46, 0), WOOD.lightened(0.15), ghost)
-			for corner in [Vector3(-0.33, 0, -0.33), Vector3(0.33, 0, -0.33), Vector3(-0.33, 0, 0.33), Vector3(0.33, 0, 0.33)]:
-				_box(root, Vector3(0.06, 0.44, 0.06), corner + Vector3(0, 0.22, 0), DARK_WOOD, ghost)
-			_box(root, Vector3(0.05, 0.3, 0.46), Vector3(0.12, 0.68, 0), Color("2a2d34"), ghost)
-			var screen := _box(root, Vector3(0.03, 0.25, 0.4), Vector3(0.095, 0.68, 0), Color("7fc8f0"), ghost)
+			_rbox(root, Vector3(0.82, 0.05, 0.82), Vector3(0, 0.465, 0), WOOD.lightened(0.15), ghost, 0.014)
+			for corner in [Vector3(-0.34, 0, -0.34), Vector3(0.34, 0, -0.34), Vector3(-0.34, 0, 0.34), Vector3(0.34, 0, 0.34)]:
+				_box(root, Vector3(0.05, 0.44, 0.05), corner + Vector3(0, 0.22, 0), DARK_WOOD, ghost)
+			# Cajonera bajo el tablero.
+			_rbox(root, Vector3(0.36, 0.3, 0.3), Vector3(0.15, 0.27, 0.22), WOOD, ghost, 0.012)
+			for k in 2:
+				_box(root, Vector3(0.012, 0.02, 0.1), Vector3(-0.035, 0.22 + k * 0.12, 0.22), BRASS, ghost)
+			# Pantalla con su pie, teclado, ratón, taza y papeles.
+			_rbox(root, Vector3(0.05, 0.3, 0.48), Vector3(0.12, 0.69, 0), Color("2a2d34"), ghost, 0.012)
+			var screen := _box(root, Vector3(0.02, 0.25, 0.42), Vector3(0.093, 0.69, 0), Color("7fc8f0"), ghost)
 			if not ghost:
 				_emissive(screen, Color("7fc8f0"), 0.8)
-			_box(root, Vector3(0.08, 0.16, 0.08), Vector3(0.12, 0.55, 0), Color("2a2d34"), ghost)
-			_box(root, Vector3(0.12, 0.02, 0.3), Vector3(-0.15, 0.5, 0), Color("dfe3e8"), ghost)
-			_box(root, Vector3(0.38, 0.06, 0.38), Vector3(-1, 0.16, 0), Color("3b4a63"), ghost)
-			_box(root, Vector3(0.06, 0.4, 0.38), Vector3(-1.19, 0.36, 0), Color("3b4a63"), ghost)
+			_box(root, Vector3(0.04, 0.12, 0.04), Vector3(0.14, 0.54, 0), Color("2a2d34"), ghost)
+			_rbox(root, Vector3(0.14, 0.012, 0.16), Vector3(0.14, 0.496, 0), Color("2a2d34"), ghost, 0.004)
+			_rbox(root, Vector3(0.12, 0.018, 0.32), Vector3(-0.13, 0.499, 0), Color("dfe3e8"), ghost, 0.005)
+			var mouse := _sphere(root, 0.025, Vector3(-0.13, 0.495, 0.23), Color("dfe3e8"), ghost)
+			mouse.scale = Vector3(1.0, 0.5, 1.4)
+			_cyl(root, 0.035, 0.032, 0.08, Vector3(-0.2, 0.53, -0.28), Color("d1495b"), ghost)
+			var paper := _box(root, Vector3(0.2, 0.006, 0.15), Vector3(-0.2, 0.493, 0.28), Color("fafafa"), ghost)
+			paper.rotation.y = 0.3
+			# Silla de oficina: base de cinco radios con ruedas, columna, asiento y respaldo.
+			var office := Vector3(-1, 0, 0)
+			var dark := Color("3b4a63")
+			for k in 5:
+				var a := k * TAU / 5.0
+				var tip := office + Vector3(sin(a) * 0.2, 0.04, cos(a) * 0.2)
+				_rod(root, office + Vector3(0, 0.06, 0), tip, 0.014, Color("2a2d34"), ghost)
+				_sphere(root, 0.022, tip - Vector3(0, 0.02, 0), Color("2a2d34"), ghost)
+			_cyl(root, 0.02, 0.025, 0.1, office + Vector3(0, 0.11, 0), Color("b0bec5"), ghost)
+			_rbox(root, Vector3(0.38, 0.06, 0.38), office + Vector3(0, 0.19, 0), dark, ghost, 0.025)
+			var back := _rbox(root, Vector3(0.06, 0.36, 0.36), office + Vector3(-0.19, 0.42, 0), dark, ghost, 0.025)
+			back.rotation.z = 0.08
+			_box(root, Vector3(0.03, 0.18, 0.04), office + Vector3(-0.19, 0.24, 0), Color("2a2d34"), ghost)
 		"colgante":
 			_cyl(root, 0.01, 0.01, 0.95, Vector3(0, 2.08, 0), IRON, ghost)
 			_cyl(root, 0.03, 0.03, 0.06, Vector3(0, 1.62, 0), _c("metal", BRASS), ghost)
@@ -214,16 +307,25 @@ static func _build_style(root: Node3D, def: Dictionary, ghost: bool) -> void:
 			# Banco corrido tapizado, como los de los restaurantes.
 			var c := Vector3(0.5, 0, 0)
 			var fabric := _c("tela", Color("e2928c"))
-			_box(root, Vector3(1.86, 0.1, 0.78), c + Vector3(0, 0.05, 0), DARK_WOOD, ghost)
-			_box(root, Vector3(1.8, 0.2, 0.74), c + Vector3(0, 0.2, 0.02), fabric.darkened(0.15), ghost)
+			_rbox(root, Vector3(1.86, 0.1, 0.78), c + Vector3(0, 0.07, 0), DARK_WOOD, ghost, 0.02)
+			for x in [-0.86, 0.86]:
+				for z in [-0.32, 0.32]:
+					_cyl(root, 0.025, 0.018, 0.04, c + Vector3(x, 0.02, z), DARK_WOOD.darkened(0.3), ghost)
+			_rbox(root, Vector3(1.76, 0.18, 0.72), c + Vector3(0, 0.2, 0.02), fabric.darkened(0.15), ghost, 0.04)
 			for i in 2:
-				_box(root, Vector3(0.86, 0.1, 0.62), c + Vector3(-0.45 + i * 0.9, 0.34, 0.07), fabric, ghost)
+				_rbox(root, Vector3(0.84, 0.11, 0.62), c + Vector3(-0.43 + i * 0.86, 0.33, 0.07), fabric, ghost, 0.045)
 			for i in 4:
-				var tuft := _box(root, Vector3(0.42, 0.5, 0.14), c + Vector3(-0.67 + i * 0.446, 0.62, -0.3), fabric.lightened(0.04 * (i % 2)), ghost)
+				var tuft := _rbox(root, Vector3(0.42, 0.5, 0.15), c + Vector3(-0.63 + i * 0.42, 0.62, -0.28), fabric.lightened(0.04 * (i % 2)), ghost, 0.06)
 				tuft.rotation.x = -0.12
-			_box(root, Vector3(1.86, 0.08, 0.2), c + Vector3(0, 0.9, -0.33), DARK_WOOD, ghost)
+				_sphere(root, 0.014, c + Vector3(-0.63 + i * 0.42, 0.64, -0.2), fabric.darkened(0.3), ghost)
+			_rbox(root, Vector3(1.86, 0.08, 0.2), c + Vector3(0, 0.9, -0.33), DARK_WOOD, ghost, 0.025)
 			for sign in [-1.0, 1.0]:
-				_box(root, Vector3(0.1, 0.5, 0.78), c + Vector3(sign * 0.88, 0.3, 0), DARK_WOOD, ghost)
+				_rbox(root, Vector3(0.12, 0.42, 0.78), c + Vector3(sign * 0.87, 0.33, 0), DARK_WOOD, ghost, 0.03)
+				_rbox(root, Vector3(0.14, 0.06, 0.78), c + Vector3(sign * 0.87, 0.55, 0), fabric.darkened(0.1), ghost, 0.025)
+			# Cojines sueltos en las esquinas.
+			for sign in [-1.0, 1.0]:
+				var pillow := _rbox(root, Vector3(0.3, 0.28, 0.1), c + Vector3(sign * 0.6, 0.5, -0.16), CLOTH if sign < 0 else fabric.lightened(0.25), ghost, 0.045)
+				pillow.rotation = Vector3(-0.2, sign * 0.15, sign * 0.06)
 		"macetero":
 			# Jardinera de madera con setos y flores.
 			var c := Vector3(0.5, 0, 0)
@@ -281,6 +383,38 @@ static func _build_style(root: Node3D, def: Dictionary, ghost: bool) -> void:
 		_:
 			if not DecorModels.build(root, def.get("estilo", ""), ghost):
 				_box(root, Vector3(0.8, 0.8, 0.8), Vector3(0, 0.4, 0), Color("b0bec5"), ghost)
+
+
+## Módulo de barra de bar (una casilla; se ponen en fila). El frente, hacia +z, mira a los
+## clientes: zócalo metido, cuarterones de madera, barandilla de latón para los pies y una
+## encimera de mármol que vuela por delante; detrás, el tirador de cerveza y unos vasos.
+static func _bar_counter(root: Node3D, ghost: bool) -> void:
+	var wood := DARK_WOOD
+	_box(root, Vector3(1.0, 0.1, 0.78), Vector3(0, 0.05, -0.08), wood.darkened(0.45), ghost)
+	_box(root, Vector3(1.0, 0.78, 0.82), Vector3(0, 0.49, -0.05), wood, ghost)
+	# Cuarterón del frente con su moldura y medias pilastras en los lados (al juntar dos
+	# módulos forman una pilastra entera).
+	_rbox(root, Vector3(0.74, 0.52, 0.03), Vector3(0, 0.5, 0.37), wood.lightened(0.1), ghost, 0.012)
+	_rbox(root, Vector3(0.6, 0.38, 0.02), Vector3(0, 0.5, 0.39), wood.lightened(0.04), ghost, 0.008)
+	for x in [-0.475, 0.475]:
+		_box(root, Vector3(0.05, 0.78, 0.05), Vector3(x, 0.49, 0.37), wood.darkened(0.15), ghost)
+	_box(root, Vector3(1.0, 0.04, 0.06), Vector3(0, 0.84, 0.37), wood.darkened(0.15), ghost)
+	# Encimera de mármol con canto de madera.
+	# Cajas sin bisel: así los módulos en fila forman una sola encimera, sin juntas.
+	_box(root, Vector3(1.0, 0.035, 0.96), Vector3(0, 0.895, 0.0), Color("3a2416"), ghost)
+	_box(root, Vector3(1.0, 0.03, 0.9), Vector3(0, 0.925, 0.02), Color("ece6da"), ghost)
+	# Barandilla de latón para los pies, con sus soportes.
+	_rod(root, Vector3(-0.5, 0.14, 0.5), Vector3(0.5, 0.14, 0.5), 0.022, BRASS, ghost)
+	_rod(root, Vector3(0, 0.14, 0.38), Vector3(0, 0.14, 0.5), 0.015, BRASS, ghost)
+	# Tirador de cerveza, bandeja de goteo y vasos.
+	_cyl(root, 0.03, 0.035, 0.2, Vector3(-0.22, 1.04, -0.22), Color("d8dde2"), ghost)
+	_rod(root, Vector3(-0.22, 1.12, -0.22), Vector3(-0.22, 1.12, -0.12), 0.012, Color("d8dde2"), ghost)
+	_cyl(root, 0.018, 0.012, 0.12, Vector3(-0.22, 1.2, -0.22), Color("1d1d22"), ghost)
+	_box(root, Vector3(0.22, 0.012, 0.1), Vector3(-0.22, 0.946, -0.1), Color("90a4ae"), ghost)
+	for k in 2:
+		_cyl(root, 0.035, 0.03, 0.1, Vector3(0.12 + k * 0.1, 0.99, -0.18), Color(0.85, 0.93, 1.0, 0.6), ghost)
+	_cyl(root, 0.03, 0.035, 0.16, Vector3(0.35, 1.02, -0.3), Color("2e5e3a"), ghost)
+	_cyl(root, 0.01, 0.014, 0.06, Vector3(0.35, 1.13, -0.3), Color("2e5e3a"), ghost)
 
 
 ## Mancha de sombra suave bajo el mueble, para que "pise" el suelo.
@@ -398,212 +532,6 @@ static func _kitchen_item(parent: Node3D, style: String, ghost: bool) -> void:
 			_box(root, Vector3(0.3, 0.7, 0.3), Vector3(0, 2.1, 0), Color("90a4ae"), ghost)
 
 
-## Mesa con sus sillas alrededor (respaldo hacia fuera). Cada estilo tiene su tablero, su pie
-## y su modelo de silla; el tablero queda siempre a la misma altura (0,43) y el asiento a la
-## de los personajes sentados.
-static func _table(root: Node3D, def: Dictionary, ghost: bool) -> void:
-	var style: String = def.get("estilo", "madera")
-	var chair := "listones"
-	match style:
-		"elegante":
-			_cyl(root, 0.2, 0.22, 0.03, Vector3(0, 0.015, 0), IRON, ghost)
-			_cyl(root, 0.035, 0.035, 0.38, Vector3(0, 0.21, 0), IRON, ghost)
-			# Mantel blanco que cae por los lados, vela y flores.
-			_box(root, Vector3(0.74, 0.04, 0.74), Vector3(0, 0.42, 0), DARK_WOOD, ghost)
-			_box(root, Vector3(0.82, 0.02, 0.82), Vector3(0, 0.45, 0), Color.WHITE, ghost)
-			_box(root, Vector3(0.83, 0.2, 0.83), Vector3(0, 0.35, 0), Color("f7f5ef"), ghost)
-			_candle(root, Vector3(0.14, 0.46, 0.1), ghost)
-			chair = "terciopelo"
-		"bistro":
-			# Tablero redondo con canto de latón sobre pie de hierro con cruceta.
-			var metal := _c("metal", IRON)
-			_cyl(root, 0.2, 0.2, 0.02, Vector3(0, 0.01, 0), metal, ghost)
-			_cyl(root, 0.03, 0.035, 0.4, Vector3(0, 0.22, 0), metal, ghost)
-			for k in 2:
-				_box(root, Vector3(0.36, 0.02, 0.03), Vector3(0, 0.39, 0), metal, ghost).rotation.y = k * PI / 2.0
-			_cyl(root, 0.37, 0.37, 0.025, Vector3(0, 0.41, 0), BRASS, ghost)
-			_cyl(root, 0.36, 0.36, 0.03, Vector3(0, 0.435, 0), Color("f3efe7"), ghost)
-			chair = "rejilla"
-		"roble":
-			var oak := Color("b07a4a")
-			_cyl(root, 0.2, 0.22, 0.03, Vector3(0, 0.015, 0), IRON, ghost)
-			_cyl(root, 0.035, 0.035, 0.38, Vector3(0, 0.21, 0), IRON, ghost)
-			_box(root, Vector3(0.8, 0.05, 0.8), Vector3(0, 0.425, 0), oak, ghost)
-			for k in 3:
-				_box(root, Vector3(0.8, 0.002, 0.012), Vector3(0, 0.451, -0.22 + k * 0.22), oak.darkened(0.18), ghost)
-			chair = "tapizada"
-		"redonda":
-			# Tablero redondo sobre tres patas abiertas.
-			var wood := _c("madera", LIGHT_WOOD)
-			_cyl(root, 0.42, 0.42, 0.045, Vector3(0, 0.43, 0), wood, ghost)
-			for k in 3:
-				var a := k * TAU / 3.0
-				var leg := _cyl(root, 0.022, 0.03, 0.44, Vector3(sin(a) * 0.12, 0.2, cos(a) * 0.12), wood.darkened(0.15), ghost)
-				leg.rotation = Vector3(cos(a) * 0.22, 0, -sin(a) * 0.22)
-			chair = "carcasa"
-		"diner":
-			# Tablero blanco con canto cromado ondulado y pie de columna.
-			var chrome := Color("d8dde2")
-			_cyl(root, 0.22, 0.24, 0.03, Vector3(0, 0.015, 0), chrome, ghost)
-			_cyl(root, 0.04, 0.04, 0.38, Vector3(0, 0.21, 0), chrome, ghost)
-			_box(root, Vector3(0.8, 0.045, 0.8), Vector3(0, 0.425, 0), chrome, ghost)
-			_box(root, Vector3(0.76, 0.02, 0.76), Vector3(0, 0.455, 0), _c("acento", Color("f2f0eb")), ghost)
-			_cyl(root, 0.03, 0.03, 0.1, Vector3(-0.22, 0.51, -0.2), Color("d1342f"), ghost)
-			_cyl(root, 0.03, 0.03, 0.1, Vector3(-0.15, 0.51, -0.2), Color("ffd166"), ghost)
-			chair = "vinilo"
-		"baja":
-			# Losa gruesa de madera sobre patas cortas y anchas, con cojines.
-			var wood := _c("madera", Color("b07a4a"))
-			_box(root, Vector3(0.84, 0.08, 0.7), Vector3(0, 0.41, 0), wood, ghost)
-			for x in [-0.34, 0.34]:
-				_box(root, Vector3(0.1, 0.37, 0.6), Vector3(x, 0.185, 0), wood.darkened(0.2), ghost)
-			_cyl(root, 0.05, 0.04, 0.07, Vector3(0.12, 0.485, 0.05), Color("f3efe7"), ghost)
-			chair = "cojin"
-		"marmol":
-			var stone := _c("piedra", Color("f2f0eb"))
-			_cyl(root, 0.05, 0.22, 0.4, Vector3(0, 0.2, 0), BRASS, ghost)
-			_box(root, Vector3(0.84, 0.02, 0.84), Vector3(0, 0.395, 0), BRASS, ghost)
-			_box(root, Vector3(0.82, 0.05, 0.82), Vector3(0, 0.425, 0), stone, ghost)
-			for k in 3:
-				var vein := _box(root, Vector3(0.6 - k * 0.12, 0.003, 0.014), Vector3(-0.05 + k * 0.06, 0.451, -0.2 + k * 0.18), stone.darkened(0.38) if stone.v > 0.5 else stone.lightened(0.55), ghost)
-				vein.rotation.y = 0.5 - k * 0.3
-			_candle(root, Vector3(0.14, 0.45, 0.1), ghost)
-			chair = "concha"
-		"industrial":
-			# Marco de tubo y tablero de madera recuperada.
-			var metal := _c("metal", Color("5b6168"))
-			var wood := _c("madera", Color("8a5a35"))
-			for corner in [Vector3(-0.33, 0, -0.33), Vector3(0.33, 0, -0.33), Vector3(-0.33, 0, 0.33), Vector3(0.33, 0, 0.33)]:
-				_cyl(root, 0.022, 0.022, 0.41, corner + Vector3(0, 0.205, 0), metal, ghost)
-			_box(root, Vector3(0.7, 0.025, 0.025), Vector3(0, 0.1, -0.33), metal, ghost)
-			_box(root, Vector3(0.7, 0.025, 0.025), Vector3(0, 0.1, 0.33), metal, ghost)
-			for k in 4:
-				_box(root, Vector3(0.78, 0.04, 0.19), Vector3(0, 0.43, -0.29 + k * 0.195), wood.lightened(0.05 * (k % 2)), ghost)
-			chair = "chapa"
-		_:
-			# Pino: tablero cuadrado de cuatro patas.
-			var wood := _c("madera", LIGHT_WOOD)
-			var edge := _c("borde", WOOD)
-			_box(root, Vector3(0.78, 0.02, 0.78), Vector3(0, 0.4, 0), edge, ghost)
-			_box(root, Vector3(0.76, 0.04, 0.76), Vector3(0, 0.43, 0), wood, ghost)
-			for corner in [Vector3(-0.32, 0, -0.32), Vector3(0.32, 0, -0.32), Vector3(-0.32, 0, 0.32), Vector3(0.32, 0, 0.32)]:
-				_box(root, Vector3(0.05, 0.4, 0.05), corner + Vector3(0, 0.2, 0), edge, ghost)
-	if style != "baja" and style != "diner":
-		_vase(root, Vector3(0, 0.45, 0), ghost)
-	for offset in RestaurantLayout.SEAT_OFFSETS[int(def.get("plazas", 2))]:
-		var s := Vector3(offset.x, 0, offset.y)
-		var away := s.normalized()
-		_chair(root, s, away, chair, ghost)
-
-
-static func _candle(root: Node3D, at: Vector3, ghost: bool) -> void:
-	_cyl(root, 0.025, 0.03, 0.03, at + Vector3(0, 0.015, 0), BRASS, ghost)
-	_glow(_cyl(root, 0.018, 0.018, 0.09, at + Vector3(0, 0.07, 0), Color("fff4dc"), ghost), ghost)
-
-
-## Una silla en `s` con el respaldo hacia `away` (lejos de la mesa).
-static func _chair(root: Node3D, s: Vector3, away: Vector3, kind: String, ghost: bool) -> void:
-	var side := Vector3(away.z, 0, away.x)
-	var across_x := absf(away.x) > 0.5
-	# Tamaño de una pieza que va "a lo ancho" del respaldo.
-	var wide := func(w: float, h: float, d: float) -> Vector3:
-		return Vector3(d, h, w) if across_x else Vector3(w, h, d)
-	var legs := func(color: Color, h: float, spread: float, thick: float) -> void:
-		for a in [-1.0, 1.0]:
-			for b in [-1.0, 1.0]:
-				_box(root, Vector3(thick, h, thick), s + side * a * spread + away * b * spread + Vector3(0, h / 2.0, 0), color, ghost)
-	match kind:
-		"terciopelo", "concha":
-			var fabric := _c("tela", VELVET)
-			legs.call(BRASS, 0.12, 0.14, 0.035)
-			_box(root, Vector3(0.38, 0.03, 0.38), s + Vector3(0, 0.125, 0), BRASS, ghost)
-			_box(root, Vector3(0.36, 0.07, 0.36), s + Vector3(0, 0.165, 0), fabric, ghost)
-			if kind == "concha":
-				# Respaldo en concha: gajos en abanico.
-				for k in 5:
-					var t := (k - 2) / 2.0
-					var g := _box(root, wide.call(0.09, 0.34 - absf(t) * 0.08, 0.06), s + side * t * 0.13 + away * (0.16 + absf(t) * 0.02) + Vector3(0, 0.36 - absf(t) * 0.04, 0), fabric.lightened(0.04 * (k % 2)), ghost)
-					if across_x:
-						g.rotation.x = -t * 0.25
-					else:
-						g.rotation.z = t * 0.25
-			else:
-				for a2 in [-1.0, 1.0]:
-					_box(root, Vector3(0.035, 0.46, 0.035), s + side * a2 * 0.16 + away * 0.17 + Vector3(0, 0.37, 0), BRASS, ghost)
-				_box(root, wide.call(0.36, 0.04, 0.035), s + away * 0.17 + Vector3(0, 0.6, 0), BRASS, ghost)
-				_box(root, wide.call(0.3, 0.3, 0.07), s + away * 0.16 + Vector3(0, 0.4, 0), fabric, ghost)
-		"rejilla":
-			# Asiento redondo de mimbre con aro y respaldo curvado de varilla.
-			var metal := _c("metal", IRON)
-			var cane := _c("tela", Color("d8b67a"))
-			for a in [-1.0, 1.0]:
-				for b in [-1.0, 1.0]:
-					_cyl(root, 0.014, 0.014, 0.15, s + side * a * 0.12 + away * b * 0.12 + Vector3(0, 0.07, 0), metal, ghost)
-			_cyl(root, 0.19, 0.19, 0.03, s + Vector3(0, 0.15, 0), metal, ghost)
-			_cyl(root, 0.175, 0.175, 0.035, s + Vector3(0, 0.165, 0), cane, ghost)
-			for k in 5:
-				var t := (k - 2) / 2.0
-				_box(root, Vector3(0.018, 0.34, 0.018), s + side * t * 0.15 + away * (0.16 - absf(t) * 0.03) + Vector3(0, 0.34, 0), metal, ghost)
-			_box(root, wide.call(0.34, 0.12, 0.03), s + away * 0.15 + Vector3(0, 0.46, 0), cane, ghost)
-			_box(root, wide.call(0.36, 0.025, 0.03), s + away * 0.15 + Vector3(0, 0.53, 0), metal, ghost)
-		"tapizada":
-			var fabric := _c("tela", Color("2f6b5e"))
-			var oak := Color("8a5a35")
-			legs.call(oak, 0.13, 0.15, 0.04)
-			_box(root, Vector3(0.38, 0.03, 0.38), s + Vector3(0, 0.13, 0), oak, ghost)
-			_box(root, Vector3(0.37, 0.07, 0.37), s + Vector3(0, 0.175, 0), fabric, ghost)
-			_box(root, wide.call(0.36, 0.36, 0.08), s + away * 0.16 + Vector3(0, 0.38, 0), fabric, ghost)
-			_box(root, wide.call(0.38, 0.04, 0.09), s + away * 0.16 + Vector3(0, 0.58, 0), oak, ghost)
-		"carcasa":
-			# Asiento de carcasa redondeada sobre cuatro patas de madera abiertas.
-			var fabric := _c("tela", Color("9fb7a6"))
-			var wood := _c("madera", LIGHT_WOOD)
-			for a in [-1.0, 1.0]:
-				for b in [-1.0, 1.0]:
-					_cyl(root, 0.015, 0.02, 0.16, s + side * a * 0.13 + away * b * 0.13 + Vector3(0, 0.075, 0), wood, ghost)
-			var seat := _sphere(root, 0.2, s + Vector3(0, 0.17, 0), fabric, ghost)
-			seat.scale = Vector3(1.0, 0.22, 1.0)
-			var shell := _sphere(root, 0.2, s + away * 0.13 + Vector3(0, 0.33, 0), fabric, ghost)
-			shell.scale = wide.call(1.0, 0.85, 0.3)
-		"vinilo":
-			# Vinilo brillante con patas cromadas.
-			var fabric := _c("tela", Color("b5443b"))
-			var chrome := Color("d8dde2")
-			legs.call(chrome, 0.13, 0.14, 0.03)
-			_set_finish(_cyl(root, 0.19, 0.19, 0.07, s + Vector3(0, 0.165, 0), fabric, ghost), "vinilo", ghost)
-			for a2 in [-1.0, 1.0]:
-				_box(root, Vector3(0.03, 0.3, 0.03), s + side * a2 * 0.15 + away * 0.15 + Vector3(0, 0.3, 0), chrome, ghost)
-			_set_finish(_box(root, wide.call(0.34, 0.2, 0.07), s + away * 0.16 + Vector3(0, 0.42, 0), fabric, ghost), "vinilo", ghost)
-		"chapa":
-			# Silla de chapa con respaldo de lamas.
-			var metal := _c("metal", Color("5b6168"))
-			legs.call(metal, 0.14, 0.14, 0.025)
-			_box(root, Vector3(0.36, 0.03, 0.36), s + Vector3(0, 0.155, 0), metal, ghost)
-			for a2 in [-1.0, 1.0]:
-				_box(root, Vector3(0.025, 0.42, 0.025), s + side * a2 * 0.16 + away * 0.17 + Vector3(0, 0.36, 0), metal, ghost)
-			for k in 3:
-				_box(root, wide.call(0.32, 0.05, 0.02), s + away * 0.17 + Vector3(0, 0.36 + k * 0.08, 0), metal.lightened(0.1), ghost)
-		"cojin":
-			# Dos cojines apilados en el suelo y un respaldo bajo.
-			var fabric := _c("tela", Color("5d7a4f"))
-			_box(root, Vector3(0.42, 0.07, 0.42), s + Vector3(0, 0.035, 0), fabric.darkened(0.2), ghost)
-			_box(root, Vector3(0.38, 0.08, 0.38), s + Vector3(0, 0.11, 0), fabric, ghost)
-			_box(root, wide.call(0.38, 0.24, 0.06), s + away * 0.18 + Vector3(0, 0.2, 0), Color("b07a4a"), ghost)
-		_:
-			# Pino: asiento de madera y respaldo de tres listones.
-			var wood := _c("madera", LIGHT_WOOD)
-			var cushion := _c("tela", CUSHION)
-			var dark := _c("borde", WOOD)
-			legs.call(dark, 0.13, 0.15, 0.04)
-			_box(root, Vector3(0.38, 0.035, 0.38), s + Vector3(0, 0.14, 0), wood, ghost)
-			_box(root, Vector3(0.3, 0.03, 0.3), s + Vector3(0, 0.17, 0), cushion, ghost)
-			for a2 in [-1.0, 1.0]:
-				_box(root, Vector3(0.04, 0.46, 0.04), s + side * a2 * 0.16 + away * 0.17 + Vector3(0, 0.37, 0), dark, ghost)
-			for k in 3:
-				_box(root, Vector3(0.035, 0.3, 0.035), s + side * (k - 1) * 0.08 + away * 0.17 + Vector3(0, 0.42, 0), wood, ghost)
-			_box(root, wide.call(0.36, 0.05, 0.04), s + away * 0.17 + Vector3(0, 0.6, 0), dark, ghost)
-
-
 ## Florero pequeño con una flor (sobre las mesas).
 static func _vase(root: Node3D, at: Vector3, ghost: bool) -> void:
 	_cyl(root, 0.035, 0.03, 0.09, at + Vector3(0, 0.045, 0), Color("e8f1f8", 0.95), ghost)
@@ -684,6 +612,7 @@ static func _material(color: Color, ghost: bool, finish: String = "") -> Standar
 		mat.emission_energy_multiplier = 0.4
 	elif color.a < 1.0:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.set_meta("compartido", true)
 	_materials[key] = mat
 	return mat
 
@@ -697,6 +626,7 @@ static func _set_finish(m: MeshInstance3D, finish: String, ghost: bool) -> MeshI
 ## Da a la pieza un material propio que brilla con su color (pantallas, bombillas, llamas).
 static func _emissive(m: MeshInstance3D, color: Color, energy: float) -> StandardMaterial3D:
 	var mat := (m.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+	mat.remove_meta("compartido")
 	mat.emission_enabled = true
 	mat.emission = color
 	mat.emission_energy_multiplier = energy
@@ -742,6 +672,37 @@ static func _sphere(root: Node3D, radius: float, pos: Vector3, color: Color, gho
 		sp.radial_segments = segments
 		sp.rings = segments / 2
 		return sp)
+	return _add(root, mesh, pos, color, ghost)
+
+
+## Caja con los cantos achaflanados (`bevel` = ancho del chaflán). Cuesta 44 triángulos en
+## vez de 12, pero cada arista coge luz y el mueble deja de parecer un bloque: se usa para
+## tableros, cojines, mostradores y frentes, no para patas ni varillas.
+static func _rbox(root: Node3D, size: Vector3, pos: Vector3, color: Color, ghost: bool, bevel: float = 0.02) -> MeshInstance3D:
+	var mesh := _mesh("r%.3f,%.3f,%.3f,%.3f" % [size.x, size.y, size.z, bevel], func(): return MeshMerge.bevel_box_mesh(size, bevel))
+	return _add(root, mesh, pos, color, ghost)
+
+
+## Varilla redonda de `from` a `to` (patas abiertas, travesaños, barandillas).
+static func _rod(root: Node3D, from: Vector3, to: Vector3, radius: float, color: Color, ghost: bool) -> MeshInstance3D:
+	var m := _cyl(root, radius, radius, from.distance_to(to), (from + to) / 2.0, color, ghost)
+	var dir := (to - from).normalized()
+	if absf(dir.dot(Vector3.UP)) < 0.9999:
+		m.quaternion = Quaternion(Vector3.UP, dir)
+	elif dir.y < 0.0:
+		m.rotation.x = PI
+	return m
+
+
+## Aro horizontal (reposapiés, bordes de bandeja).
+static func _ring(root: Node3D, radius: float, thick: float, pos: Vector3, color: Color, ghost: bool) -> MeshInstance3D:
+	var mesh := _mesh("t%.3f,%.3f" % [radius, thick], func():
+		var t := TorusMesh.new()
+		t.inner_radius = radius - thick
+		t.outer_radius = radius + thick
+		t.rings = 16
+		t.ring_segments = 6
+		return t)
 	return _add(root, mesh, pos, color, ghost)
 
 

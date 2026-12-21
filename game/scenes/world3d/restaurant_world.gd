@@ -312,7 +312,7 @@ func _rebuild_placed_furniture() -> void:
 	for child in _furniture_root.get_children():
 		child.queue_free()
 	for f in sim.layout.furniture:
-		var model := FurnitureModels.build(sim.layout.catalog[f["tipo"]], f["rot"], false, f.get("variante", ""))
+		var model := FurnitureModels.build(sim.layout.catalog[f["tipo"]], f["rot"], false, f.get("variante", ""), true)
 		model.position = Vector3(f["celda"].x, 0, f["celda"].y)
 		model.set_meta("uid", f["uid"])
 		model.visible = f["uid"] != _hidden_uid

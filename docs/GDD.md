@@ -962,6 +962,19 @@ Hito 1 en curso:
     **destellos** (recetas nuevas en `efectos.json`).
   - Menú de pruebas → **Acabados**: madera y ladrillo, gres y azulejo, tarima y friso,
     microcemento y bloque, puestos gratis de golpe para ver el relieve y el brillo.
+- ✅ **Muebles más bonitos y más baratos de dibujar** (ver [MOBILIARIO.md](MOBILIARIO.md) §7):
+  tableros, cojines, frentes y encimeras con los cantos biselados; sillas con patas redondas,
+  travesaños y asientos mullidos (cada modelo de silla con su detalle: botones del
+  terciopelo, rejilla del bistró, ribete del vinilo...); mesas con faldón, pies de trípode o
+  de cruz y servilletero en la de diner. La **barra del bar** pasa de cubo liso a mostrador
+  con cuarterones, barandilla de latón, encimera de mármol continua y tirador de cerveza, y
+  el **taburete** tiene patas abiertas, aro para los pies y asiento con ribete. También se
+  rehacen el sofá (cojines sueltos, capitoné), el sillón de orejas, el banco, el aparador, la
+  estación de camareros (cajones), el piano (lacado, atril, pedales, banqueta tapizada), la
+  estantería (libros variados y adornos), el acuario (piedras, algas, peces), el inodoro, el
+  lavabo, el perchero y la mesa del despacho (silla de oficina con ruedas). En el local cada
+  mueble se **funde en unas pocas mallas** (una por acabado, color en los vértices): con más
+  detalle, el catálogo se dibuja en 374 pasadas en vez de las 1.174 de antes.
 - Siguiente: fases 4-7 del mobiliario (cocina por niveles, luz/ruido/temperatura,
   mantenimiento, terraza) y la gestión.
 

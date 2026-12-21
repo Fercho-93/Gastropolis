@@ -361,85 +361,129 @@ static func _fireplace(root: Node3D, ghost: bool) -> void:
 
 
 static func _piano(root: Node3D, ghost: bool) -> void:
+	# Piano vertical lacado: caja, tapa, atril, teclado con teclas negras, patas y banqueta.
 	var black := Color("1d1d22")
 	var c := Vector3(0.5, 0, -0.2)
-	var body := FurnitureModels._box(root, Vector3(1.5, 1.1, 0.5), c + Vector3(0, 0.55, 0), black, ghost)
-	FurnitureModels._set_finish(body, "lacado", ghost)
-	FurnitureModels._box(root, Vector3(1.4, 0.06, 0.3), c + Vector3(0, 0.6, 0.38), black, ghost)
-	FurnitureModels._box(root, Vector3(1.3, 0.03, 0.16), c + Vector3(0, 0.64, 0.4), Color("f7f5ef"), ghost)
+	var lacquer := func(m: MeshInstance3D) -> void:
+		FurnitureModels._set_finish(m, "lacado", ghost)
+	lacquer.call(FurnitureModels._rbox(root, Vector3(1.5, 1.05, 0.46), c + Vector3(0, 0.6, -0.02), black, ghost, 0.025))
+	lacquer.call(FurnitureModels._rbox(root, Vector3(1.56, 0.05, 0.5), c + Vector3(0, 1.145, -0.02), black, ghost, 0.015))
+	lacquer.call(FurnitureModels._rbox(root, Vector3(1.42, 0.06, 0.32), c + Vector3(0, 0.6, 0.36), black, ghost, 0.015))
+	FurnitureModels._box(root, Vector3(1.3, 0.03, 0.16), c + Vector3(0, 0.645, 0.4), Color("f7f5ef"), ghost)
 	for k in 18:
 		if k % 7 == 2 or k % 7 == 6:
 			continue
-		FurnitureModels._box(root, Vector3(0.035, 0.03, 0.09), c + Vector3(-0.6 + k * 0.07, 0.665, 0.37), black, ghost)
-	for x in [-0.65, 0.65]:
-		FurnitureModels._box(root, Vector3(0.06, 0.55, 0.3), c + Vector3(x, 0.3, 0.38), black, ghost)
-	FurnitureModels._box(root, Vector3(0.7, 0.08, 0.3), c + Vector3(0, 0.32, 0.85), black, ghost)
-	FurnitureModels._box(root, Vector3(0.6, 0.28, 0.24), c + Vector3(0, 0.14, 0.85), black.lightened(0.05), ghost)
-	FurnitureModels._cyl(root, 0.04, 0.06, 0.04, c + Vector3(0.55, 1.12, 0), FurnitureModels.BRASS, ghost)
-	FurnitureModels._glow(FurnitureModels._cyl(root, 0.015, 0.015, 0.1, c + Vector3(0.55, 1.19, 0), Color("fff4dc"), ghost), ghost)
+		FurnitureModels._box(root, Vector3(0.035, 0.03, 0.09), c + Vector3(-0.6 + k * 0.07, 0.67, 0.37), black, ghost)
+	lacquer.call(FurnitureModels._rbox(root, Vector3(1.32, 0.12, 0.03), c + Vector3(0, 0.74, 0.24), black, ghost, 0.01))
+	FurnitureModels._box(root, Vector3(0.5, 0.008, 0.008), c + Vector3(0, 0.95, 0.215), FurnitureModels.BRASS, ghost)
+	for x in [-0.66, 0.66]:
+		lacquer.call(FurnitureModels._rbox(root, Vector3(0.07, 0.6, 0.36), c + Vector3(x, 0.3, 0.37), black, ghost, 0.015))
+		FurnitureModels._rbox(root, Vector3(0.08, 0.05, 0.12), c + Vector3(x, 0.025, 0.49), black, ghost, 0.012)
+	# Pedales.
+	for k in 3:
+		FurnitureModels._box(root, Vector3(0.03, 0.015, 0.08), c + Vector3(-0.06 + k * 0.06, 0.06, 0.25), FurnitureModels.BRASS, ghost)
+	# Partitura, candelabro y banqueta acolchada.
+	var sheet := FurnitureModels._box(root, Vector3(0.36, 0.22, 0.01), c + Vector3(-0.1, 0.9, 0.235), Color("f4efe6"), ghost)
+	sheet.rotation.x = -0.15
+	FurnitureModels._cyl(root, 0.04, 0.06, 0.04, c + Vector3(0.55, 1.19, 0), FurnitureModels.BRASS, ghost)
+	FurnitureModels._glow(FurnitureModels._cyl(root, 0.015, 0.015, 0.1, c + Vector3(0.55, 1.26, 0), Color("fff4dc"), ghost), ghost)
+	lacquer.call(FurnitureModels._rbox(root, Vector3(0.7, 0.05, 0.3), c + Vector3(0, 0.3, 0.85), black, ghost, 0.012))
+	FurnitureModels._rbox(root, Vector3(0.66, 0.05, 0.27), c + Vector3(0, 0.345, 0.85), Color("7a2e3a"), ghost, 0.02)
+	for x in [-0.3, 0.3]:
+		for z in [-0.11, 0.11]:
+			FurnitureModels._cyl(root, 0.02, 0.015, 0.28, c + Vector3(x, 0.14, 0.85 + z), black, ghost)
 
 
 # --- Servicio ------------------------------------------------------------------------------
 
 static func _bench(root: Node3D, ghost: bool) -> void:
+	# Banco de espera de listones con patas de hierro.
 	var wood := Color("b07a4a")
+	var iron := FurnitureModels.IRON
 	var c := Vector3(0.5, 0, -0.1)
-	FurnitureModels._box(root, Vector3(1.8, 0.05, 0.42), c + Vector3(0, 0.16, 0), wood, ghost)
-	for x in [-0.8, 0.8]:
-		FurnitureModels._box(root, Vector3(0.06, 0.15, 0.4), c + Vector3(x, 0.075, 0), wood.darkened(0.2), ghost)
 	for k in 3:
-		FurnitureModels._box(root, Vector3(1.8, 0.07, 0.03), c + Vector3(0, 0.3 + k * 0.12, -0.2), wood, ghost)
-	for x in [-0.8, 0.0, 0.8]:
-		FurnitureModels._box(root, Vector3(0.05, 0.42, 0.04), c + Vector3(x, 0.37, -0.22), wood.darkened(0.2), ghost)
+		FurnitureModels._rbox(root, Vector3(1.8, 0.03, 0.12), c + Vector3(0, 0.18, 0.14 - k * 0.135), wood.lightened(0.04 * (k % 2)), ghost, 0.008)
+	for k in 3:
+		var slat := FurnitureModels._rbox(root, Vector3(1.8, 0.08, 0.025), c + Vector3(0, 0.3 + k * 0.11, -0.23), wood, ghost, 0.008)
+		slat.rotation.x = -0.12
+	for x in [-0.78, 0.0, 0.78]:
+		FurnitureModels._box(root, Vector3(0.035, 0.16, 0.035), c + Vector3(x, 0.08, 0.15), iron, ghost)
+		FurnitureModels._box(root, Vector3(0.035, 0.52, 0.035), c + Vector3(x, 0.26, -0.22), iron, ghost).rotation.x = -0.12
+		FurnitureModels._box(root, Vector3(0.035, 0.03, 0.42), c + Vector3(x, 0.155, -0.03), iron, ghost)
+		if x != 0.0:
+			# Reposabrazos.
+			FurnitureModels._rbox(root, Vector3(0.06, 0.03, 0.4), c + Vector3(x * 1.1, 0.34, -0.03), wood.darkened(0.2), ghost, 0.01)
+			FurnitureModels._box(root, Vector3(0.025, 0.15, 0.025), c + Vector3(x * 1.1, 0.26, 0.14), iron, ghost)
 
 
 static func _waiter_station(root: Node3D, ghost: bool) -> void:
 	var wood := Color("6e4628")
-	FurnitureModels._box(root, Vector3(0.9, 0.72, 0.5), Vector3(0, 0.36, -0.2), wood, ghost)
-	FurnitureModels._box(root, Vector3(0.94, 0.04, 0.54), Vector3(0, 0.74, -0.2), Color("c9955e"), ghost)
+	var z := -0.2
+	FurnitureModels._box(root, Vector3(0.86, 0.06, 0.48), Vector3(0, 0.03, z), wood.darkened(0.4), ghost)
+	FurnitureModels._rbox(root, Vector3(0.9, 0.68, 0.5), Vector3(0, 0.4, z), wood, ghost, 0.015)
+	FurnitureModels._rbox(root, Vector3(0.96, 0.04, 0.56), Vector3(0, 0.76, z), Color("c9955e"), ghost, 0.012)
+	# Tres cajones con tirador de latón.
 	for k in 3:
-		FurnitureModels._box(root, Vector3(0.84, 0.015, 0.02), Vector3(0, 0.15 + k * 0.2, 0.06), wood.darkened(0.25), ghost)
-	# Cubiertos en vasos, servilletas y una jarra de agua.
+		var y := 0.18 + k * 0.2
+		FurnitureModels._rbox(root, Vector3(0.82, 0.17, 0.02), Vector3(0, y, z + 0.255), wood.lightened(0.08), ghost, 0.008)
+		FurnitureModels._box(root, Vector3(0.16, 0.022, 0.02), Vector3(0, y + 0.03, z + 0.27), FurnitureModels.BRASS, ghost)
+	# Cubiertos en vasos, servilletas dobladas, jarra de agua y una pila de platos.
 	for k in 3:
-		var at := Vector3(-0.3 + k * 0.09, 0.76, -0.12)
+		var at := Vector3(-0.32 + k * 0.09, 0.78, -0.3)
 		FurnitureModels._cyl(root, 0.035, 0.03, 0.09, at + Vector3(0, 0.045, 0), Color("dfe3e6"), ghost)
 		for j in 3:
 			FurnitureModels._box(root, Vector3(0.01, 0.1, 0.01), at + Vector3(-0.01 + j * 0.01, 0.12, 0), Color("b0bec5"), ghost)
-	FurnitureModels._box(root, Vector3(0.18, 0.08, 0.18), Vector3(0.05, 0.8, -0.2), Color("f7f5ef"), ghost)
-	FurnitureModels._cyl(root, 0.06, 0.07, 0.2, Vector3(0.3, 0.86, -0.2), Color(0.85, 0.93, 1.0, 0.6), ghost)
+	for k in 3:
+		FurnitureModels._rbox(root, Vector3(0.16, 0.025, 0.16), Vector3(0.0, 0.793 + k * 0.026, -0.12), Color("f7f5ef") if k % 2 == 0 else Color("e8dcc4"), ghost, 0.008)
+	FurnitureModels._cyl(root, 0.06, 0.07, 0.2, Vector3(0.3, 0.88, -0.28), Color(0.85, 0.93, 1.0, 0.6), ghost)
+	FurnitureModels._cyl(root, 0.05, 0.06, 0.1, Vector3(0.3, 0.83, -0.28), Color(0.5, 0.7, 0.9, 0.5), ghost)
 	for k in 4:
-		FurnitureModels._cyl(root, 0.11, 0.11, 0.012, Vector3(0, 0.5 - k * 0.015, -0.2), Color("fafafa"), ghost)
+		FurnitureModels._cyl(root, 0.11, 0.1, 0.014, Vector3(0.24, 0.787 + k * 0.016, -0.08), Color("fafafa"), ghost)
 
 
 static func _sideboard(root: Node3D, ghost: bool) -> void:
 	var wood := FurnitureModels._c("madera", Color("6e4628"))
 	var c := Vector3(0.5, 0, -0.22)
-	FurnitureModels._box(root, Vector3(1.8, 0.68, 0.46), c + Vector3(0, 0.4, 0), wood, ghost)
-	FurnitureModels._box(root, Vector3(1.86, 0.04, 0.5), c + Vector3(0, 0.76, 0), wood.darkened(0.2), ghost)
+	FurnitureModels._rbox(root, Vector3(1.8, 0.62, 0.46), c + Vector3(0, 0.42, 0), wood, ghost, 0.015)
+	FurnitureModels._rbox(root, Vector3(1.88, 0.045, 0.52), c + Vector3(0, 0.755, 0.01), wood.darkened(0.2), ghost, 0.014)
+	FurnitureModels._box(root, Vector3(1.74, 0.03, 0.4), c + Vector3(0, 0.12, 0.02), wood.darkened(0.3), ghost)
 	for k in 4:
-		var x := -0.68 + k * 0.45
-		FurnitureModels._box(root, Vector3(0.42, 0.56, 0.02), c + Vector3(x, 0.4, 0.235), wood.lightened(0.08), ghost)
-		FurnitureModels._sphere(root, 0.018, c + Vector3(x + (0.15 if k % 2 == 0 else -0.15), 0.42, 0.25), FurnitureModels.BRASS, ghost)
-	for x in [-0.84, 0.84]:
-		FurnitureModels._cyl(root, 0.025, 0.02, 0.08, c + Vector3(x, 0.04, 0.15), wood.darkened(0.3), ghost)
-	# Encima: platos apilados, cesto de pan y jarras.
+		var x := -0.66 + k * 0.44
+		FurnitureModels._rbox(root, Vector3(0.41, 0.5, 0.025), c + Vector3(x, 0.43, 0.235), wood.lightened(0.08), ghost, 0.01)
+		FurnitureModels._rbox(root, Vector3(0.31, 0.38, 0.015), c + Vector3(x, 0.43, 0.25), wood.lightened(0.03), ghost, 0.006)
+		FurnitureModels._sphere(root, 0.02, c + Vector3(x + (0.16 if k % 2 == 0 else -0.16), 0.45, 0.26), FurnitureModels.BRASS, ghost)
+	for x in [-0.82, 0.82]:
+		for z in [-0.17, 0.17]:
+			FurnitureModels._rod(root, c + Vector3(x, 0.11, z), c + Vector3(x * 1.03, 0.0, z * 1.15), 0.02, wood.darkened(0.3), ghost)
+	# Encima: platos apilados, cesto de pan, jarras y un jarrón con flores.
 	for k in 5:
-		FurnitureModels._cyl(root, 0.12, 0.12, 0.012, c + Vector3(-0.55, 0.79 + k * 0.014, 0), Color("fafafa"), ghost)
-	FurnitureModels._cyl(root, 0.12, 0.09, 0.08, c + Vector3(-0.1, 0.82, 0), Color("c2a377"), ghost)
+		FurnitureModels._cyl(root, 0.12, 0.11, 0.012, c + Vector3(-0.6, 0.784 + k * 0.014, 0), Color("fafafa"), ghost)
+	FurnitureModels._cyl(root, 0.12, 0.09, 0.08, c + Vector3(-0.22, 0.82, 0), Color("c2a377"), ghost)
 	for k in 3:
-		FurnitureModels._sphere(root, 0.04, c + Vector3(-0.13 + k * 0.03, 0.87, 0.02), Color("d9a45a"), ghost)
+		FurnitureModels._sphere(root, 0.04, c + Vector3(-0.25 + k * 0.03, 0.87, 0.02), Color("d9a45a"), ghost)
 	for k in 2:
-		FurnitureModels._cyl(root, 0.05, 0.06, 0.18, c + Vector3(0.35 + k * 0.18, 0.87, 0), Color(0.85, 0.93, 1.0, 0.6), ghost)
+		FurnitureModels._cyl(root, 0.05, 0.06, 0.18, c + Vector3(0.18 + k * 0.15, 0.87, 0), Color(0.85, 0.93, 1.0, 0.6), ghost)
+	FurnitureModels._cyl(root, 0.06, 0.08, 0.2, c + Vector3(0.66, 0.88, -0.04), Color("2e5e74"), ghost)
+	FurnitureModels._flower_bed(root, c + Vector3(0.66, 1.02, -0.04), 0.08, 5, ghost)
+	FurnitureModels._bush(root, c + Vector3(0.66, 0.99, -0.04), 0.07, 4, ghost)
 
 
 static func _wingchair(root: Node3D, ghost: bool) -> void:
+	# Sillón de orejas capitoné, con patas torneadas y un cojín.
 	var fabric := FurnitureModels._c("tela", Color("2f6b5e"))
-	for corner in [Vector3(-0.28, 0, -0.25), Vector3(0.28, 0, -0.25), Vector3(-0.28, 0, 0.25), Vector3(0.28, 0, 0.25)]:
-		FurnitureModels._cyl(root, 0.025, 0.02, 0.1, corner + Vector3(0, 0.05, 0), FurnitureModels.DARK_WOOD, ghost)
-	FurnitureModels._box(root, Vector3(0.66, 0.16, 0.62), Vector3(0, 0.18, 0), fabric.darkened(0.1), ghost)
-	FurnitureModels._box(root, Vector3(0.5, 0.08, 0.5), Vector3(0, 0.3, 0.04), fabric, ghost)
-	FurnitureModels._box(root, Vector3(0.6, 0.6, 0.14), Vector3(0, 0.55, -0.26), fabric, ghost)
+	for corner in [Vector3(-0.27, 0, -0.24), Vector3(0.27, 0, -0.24), Vector3(-0.27, 0, 0.24), Vector3(0.27, 0, 0.24)]:
+		FurnitureModels._cyl(root, 0.03, 0.018, 0.1, corner + Vector3(0, 0.05, 0), FurnitureModels.DARK_WOOD, ghost)
+	FurnitureModels._rbox(root, Vector3(0.66, 0.18, 0.62), Vector3(0, 0.19, 0), fabric.darkened(0.1), ghost, 0.04)
+	FurnitureModels._rbox(root, Vector3(0.48, 0.1, 0.52), Vector3(0, 0.32, 0.04), fabric, ghost, 0.045)
+	var back := FurnitureModels._rbox(root, Vector3(0.58, 0.62, 0.16), Vector3(0, 0.56, -0.25), fabric, ghost, 0.06)
+	back.rotation.x = -0.1
+	for k in 4:
+		FurnitureModels._sphere(root, 0.014, Vector3(-0.12 + (k % 2) * 0.24, 0.5 + (k / 2) * 0.16, -0.155 - (k / 2) * 0.016), fabric.darkened(0.3), ghost)
 	for x in [-0.3, 0.3]:
-		FurnitureModels._box(root, Vector3(0.1, 0.24, 0.58), Vector3(x, 0.36, 0), fabric.darkened(0.05), ghost)
-		var wing := FurnitureModels._box(root, Vector3(0.08, 0.32, 0.22), Vector3(x, 0.66, -0.18), fabric, ghost)
+		FurnitureModels._rbox(root, Vector3(0.12, 0.2, 0.6), Vector3(x, 0.36, 0), fabric.darkened(0.05), ghost, 0.04)
+		var roll := FurnitureModels._cyl(root, 0.075, 0.075, 0.6, Vector3(x * 1.02, 0.47, 0.0), fabric.darkened(0.05), ghost)
+		roll.rotation.x = PI / 2.0
+		var wing := FurnitureModels._rbox(root, Vector3(0.1, 0.36, 0.24), Vector3(x * 0.97, 0.68, -0.18), fabric, ghost, 0.04)
 		wing.rotation.y = 0.3 if x > 0 else -0.3
+	var pillow := FurnitureModels._rbox(root, Vector3(0.28, 0.24, 0.09), Vector3(0.06, 0.48, -0.12), FurnitureModels.CLOTH, ghost, 0.04)
+	pillow.rotation = Vector3(-0.3, 0.2, 0.1)

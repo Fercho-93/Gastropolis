@@ -126,7 +126,7 @@ docs/
 | Barrio | `simulation/population.gd`, `restaurant_sim.gd` | `barrios.json` | GDD 5.1 |
 | Partidas y menús | `simulation/save_game.gd` (qué se guarda), `simulation/save_library.gd` (los guardados de cada partida en `user://partidas`), `simulation/game.gd` (cuándo se guarda), `scenes/start/` (menú principal, elegir barrio y local), `ui/save_browser.gd`, `ui/game_menu.gd` | — | GDD 10 |
 | Gestor (avatar) | `simulation/manager.gd`, `mover.gd` | — | GDD 2, 5.4.1 |
-| Gráficos y cámara | `scenes/world3d/`, `scenes/characters/` | — | GDD 6 |
+| Gráficos y cámara | `scenes/world3d/` (muebles: `furniture_models.gd`, `table_models.gd`, `decor_models.gd`, `mesh_merge.gd`), `scenes/characters/` | `acabados.json` | GDD 6, MOBILIARIO 7 |
 | Interfaz | `ui/` | `ui/theme/` | GDD 7 |
 | Sonido | `audio/audio.gd`, `audio/audio_mix.gd` | `audio.json`, `audio/sonidos/` | GDD 6, 10 |
 
