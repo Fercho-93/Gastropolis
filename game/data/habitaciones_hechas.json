@@ -4,14 +4,21 @@
 		"nombre": "Baño pequeño",
 		"uso": "aseos",
 		"tamano": [2, 2],
-		"descripcion": "Un inodoro y un lavabo, con sus paredes, su puerta y suelo de gres."
+		"descripcion": "Un inodoro y un lavabo, con sus paredes, su puerta, suelo de gres y una papelera.",
+		"extras": [
+			{ "tipo": "papelera", "donde": "rincon" }
+		]
 	},
 	{
 		"id": "banos",
 		"nombre": "Baños",
 		"uso": "aseos",
 		"tamano": [4, 3],
-		"descripcion": "Tres inodoros y un lavabo: para que no se haga cola en hora punta."
+		"descripcion": "Tres inodoros y un lavabo, una planta y una papelera: para que no se haga cola en hora punta.",
+		"extras": [
+			{ "tipo": "planta_pequena", "donde": "rincon" },
+			{ "tipo": "papelera", "donde": "rincon" }
+		]
 	},
 	{
 		"id": "cocina_basica",
@@ -39,20 +46,32 @@
 		"nombre": "Despacho",
 		"uso": "despacho",
 		"tamano": [2, 2],
-		"descripcion": "El rincón del gestor, con su ordenador."
+		"descripcion": "El rincón del gestor: el ordenador contra la pared, su silla, una lámpara encima y una planta.",
+		"extras": [
+			{ "tipo": "colgante", "donde": "sobre:ordenador" },
+			{ "tipo": "planta_pequena", "donde": "rincon" }
+		]
 	},
 	{
 		"id": "ropero",
 		"nombre": "Ropero",
 		"uso": "ropero",
 		"tamano": [2, 1],
-		"descripcion": "Un perchero junto a la entrada, sin paredes."
+		"descripcion": "Un perchero y una planta junto a la entrada, sin paredes.",
+		"extras": [
+			{ "tipo": "planta_pequena", "donde": "rincon" }
+		]
 	},
 	{
 		"id": "barra",
 		"nombre": "Barra de bar",
 		"uso": "barra",
-		"tamano": [4, 3],
-		"descripcion": "Mostrador y taburetes, abierta a la sala."
+		"tamano": [5, 3],
+		"descripcion": "Mostrador con los taburetes pegados, el camarero detrás, lámparas colgantes y una planta. Abierta a la sala.",
+		"extras": [
+			{ "tipo": "colgante_edison", "donde": "sobre:barra_bar" },
+			{ "tipo": "colgante_edison", "donde": "sobre:barra_bar" },
+			{ "tipo": "planta_pequena", "donde": "rincon" }
+		]
 	}
 ]

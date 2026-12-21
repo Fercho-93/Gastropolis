@@ -771,9 +771,20 @@ Hito 1 en curso:
     en la cocina (hay que vaciarla antes).
   - **Habitaciones hechas** (Construir → Habitaciones, al final): baño pequeño 2×2, baños
     4×3, cocina básica 3×3, cocina amplia 5×3, despensa 3×2, despacho 2×2, ropero 2×1 y
-    barra 4×3. Se toca el suelo, se arrastran para moverlas, «Girar» las gira y el tic las
+    barra 5×3. Se toca el suelo, se arrastran para moverlas, «Girar» las gira y el tic las
     pone de una vez con paredes y puerta (si su uso las lleva), suelo y equipo básico. El
     precio del plano es el de verdad: se monta de prueba. Quedan como habitaciones libres.
+  - **Equipo bien colocado** (diciembre 2026): la casilla de uso de cada mueble (la silla
+    del despacho, el sitio de colgar el abrigo...) queda siempre dentro de la habitación; antes
+    la silla del despacho podía salir al otro lado de la pared. El ordenador va de espaldas a
+    una pared, mejor la del fondo. La barra pone los taburetes **pegados al mostrador** y el
+    camarero trabaja detrás, entrando por el hueco del final; si es más alta que ancha, el
+    mostrador va en columna. Los baños y la despensa alargados usan la pared larga (los baños
+    girados también tienen tres inodoros). Cada habitación hecha puede llevar **adornos**
+    (`extras` en el JSON: `sobre:<mueble>` para lo que cuelga, `rincon` para lo de suelo):
+    lámpara y planta en el despacho, lámparas de bombilla y planta en la barra, planta y
+    papelera en los baños... Se ponen al final y solo si caben sin estorbar y se pueden
+    pagar; si no, la habitación sale sin ellos.
   - **Pestaña Habitaciones, como el catálogo de los Sims:** primero «Habitación» (vacía; se
     dibuja a mano o por tamaños 2×2…6×6 y su uso lo deciden los muebles), luego las hechas
     (con su tamaño en una etiqueta) y «Derribar». Ya no se eligen tipos de habitación: una

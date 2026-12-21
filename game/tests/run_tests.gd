@@ -56,6 +56,7 @@ func _initialize() -> void:
 	test_thin_walls()
 	test_empty_lot()
 	test_free_rooms()
+	test_room_presets_layout()
 	test_bathroom_capacity_and_cleaning()
 	test_room_tools()
 	test_local_expansion()
@@ -2467,6 +2468,62 @@ func test_empty_lot() -> void:
 	var loaded := SaveGame.restore(data2.sim_data("universitario", "mediano"), state)
 	data2.free()
 	check(LotPlan.missing(loaded.layout).is_empty(), "una partida de antes carga con su edificio cerrado (%s)" % [LotPlan.missing(loaded.layout)])
+
+
+## Cada habitación hecha, normal y girada, sale bien montada: funciona, todo su equipo y la
+## silla del despacho quedan dentro de sus paredes, los taburetes pegados al mostrador y los
+## adornos sin estorbar.
+func test_room_presets_layout() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	for preset in RoomPresets.catalog():
+		for turned in [false, true]:
+			var sim := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 3))
+			var layout := sim.layout
+			var origin := Vector2i(-1, -1)
+			for y in range(1, layout.size.y):
+				for x in range(1, layout.size.x):
+					if origin.x < 0 and RoomPresets.plan(sim, preset["id"], Vector2i(x, y), turned)["problema"] == "":
+						origin = Vector2i(x, y)
+			var name := "%s%s" % [preset["id"], " girada" if turned else ""]
+			check(origin.x >= 0 and RoomPresets.place(sim, preset["id"], origin, turned) == "", "%s: se puede poner" % name)
+			var rect := Rect2i(origin, RoomPresets.size_of(preset, turned))
+			var room := layout.room_at(origin)
+			check(layout.room_ready(room) and layout.accessibility_problem() == "", "%s: funciona y se puede pasar" % name)
+			for f in layout.furniture_in(room):
+				var def: Dictionary = layout.catalog[f["tipo"]]
+				if def.has("uso") and not def.get("pase", false):
+					var use: Vector2i = f["celda"] + RestaurantLayout.rotate_cell(RestaurantLayout.v2i(def["uso"]), f["rot"])
+					check(rect.has_point(use), "%s: el sitio de uso de %s queda dentro (%s)" % [name, f["tipo"], use])
+			if preset["uso"] == "despacho":
+				var desk: Dictionary = layout.furniture_in(room, "ordenador")[0]
+				var chair: Vector2i = desk["celda"] + RestaurantLayout.rotate_cell(Vector2i(-1, 0), desk["rot"])
+				check(not rect.has_point(desk["celda"] - (chair - desk["celda"])), "%s: la mesa, contra la pared" % name)
+			if preset["uso"] == "barra":
+				var stools := layout.furniture_in(room, "taburete")
+				check(stools.size() == 4, "%s: cuatro taburetes (%d)" % [name, stools.size()])
+				for st in stools:
+					var touching := layout.furniture_in(room, "barra_bar").any(func(c): return (c["celda"] - st["celda"]).length_squared() == 1)
+					check(touching, "%s: el taburete de %s, pegado al mostrador" % [name, st["celda"]])
+				check(not layout.bar_posts().is_empty(), "%s: con sitio para el camarero" % name)
+			# Los adornos (lo del JSON) no repiten sitio.
+			var cells := {}
+			for f in layout.furniture_in(room):
+				var key := "%s%s" % [f["tipo"], f["celda"]]
+				check(not cells.has(key), "%s: %s no se repite en %s" % [name, f["tipo"], f["celda"]])
+				cells[key] = true
+	# Un despacho dibujado a mano con equipo y paredes: la silla también queda dentro.
+	for size in [Vector2i(2, 2), Vector2i(1, 4), Vector2i(3, 2), Vector2i(2, 3)]:
+		var sim := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 3))
+		sim.free_build = true
+		var rect := Rect2i(Vector2i(1, 1), size)
+		check(sim.create_room("despacho", rect.position, rect.end - Vector2i.ONE, { "equipo": true, "paredes": true, "suelo": true }) == "", "despacho %s dibujado" % size)
+		var desks := sim.layout.furniture_in(sim.layout.room_at(rect.position), "ordenador")
+		check(desks.size() == 1, "despacho %s: con su ordenador" % size)
+		if desks.size() == 1:
+			var chair: Vector2i = desks[0]["celda"] + RestaurantLayout.rotate_cell(Vector2i(-1, 0), desks[0]["rot"])
+			check(rect.has_point(chair) and not sim.layout.wall_between(desks[0]["celda"], chair), "despacho %s: la silla, dentro y sin pared en medio" % size)
+	data.free()
 
 
 func test_free_rooms() -> void:

@@ -1331,6 +1331,13 @@ func plan_equipment(tipo: String, rect: Rect2i) -> Array[Dictionary]:
 				# Pasillo estrecho: el inodoro y el lavabo uno tras otro.
 				items.append({ "tipo": "inodoro", "celda": Vector2i(x0, y0), "rot": 0 })
 				items.append({ "tipo": "lavabo", "celda": Vector2i(x0, y0 + 2), "rot": 0 })
+			elif h > w:
+				# Más alta que ancha: en fila contra la pared de la izquierda, mirando hacia dentro.
+				var stalls := clampi(h - 1, 1, 3)
+				for i in stalls:
+					items.append({ "tipo": "inodoro", "celda": Vector2i(x0, y0 + i), "rot": 3 })
+				for i in range(stalls, mini(h, stalls + 2)):
+					items.append({ "tipo": "lavabo", "celda": Vector2i(x0, y0 + i), "rot": 3 })
 			else:
 				var stalls := clampi(w - 1, 1, 3)
 				for i in stalls:
@@ -1338,17 +1345,31 @@ func plan_equipment(tipo: String, rect: Rect2i) -> Array[Dictionary]:
 				for i in range(stalls, mini(w, stalls + 2)):
 					items.append({ "tipo": "lavabo", "celda": Vector2i(x0 + i, y0), "rot": 0 })
 		"ropero":
-			items.append({ "tipo": "perchero", "celda": Vector2i(x0, y0), "rot": 0 })
+			# En una sola fila, el perchero mira hacia el otro lado de la fila: así quien deja
+			# el abrigo se queda dentro del ropero.
+			items.append({ "tipo": "perchero", "celda": Vector2i(x0, y0), "rot": 3 if h == 1 and w >= 2 else 0 })
 			if w * h >= 6:
 				items.append({ "tipo": "perchero", "celda": Vector2i(x0 + w - 1, y0), "rot": 0 })
 		"barra":
-			var counters := w if h >= 3 else maxi(1, w - 1)
-			for i in counters:
-				items.append({ "tipo": "barra_bar", "celda": Vector2i(x0 + i, y0), "rot": 0 })
-			var stools_row := y0 + h - 1 if h >= 2 else y0
-			for i in mini(counters, 4):
-				if stools_row != y0:
-					items.append({ "tipo": "taburete", "celda": Vector2i(x0 + i, stools_row), "rot": 0 })
+			# Los taburetes, pegados al frente del mostrador; con fondo, el camarero trabaja
+			# detrás y entra por el hueco del final (si el mostrador ocupara todo el ancho, se
+			# quedaría encerrado).
+			if h > w and w >= 2:
+				# Más alta que ancha: el mostrador en columna, con el frente a la derecha.
+				var counters := h - 1
+				var counter_col := x0 + w - 2
+				for i in counters:
+					items.append({ "tipo": "barra_bar", "celda": Vector2i(counter_col, y0 + i), "rot": 3 })
+				for i in mini(counters, 4):
+					items.append({ "tipo": "taburete", "celda": Vector2i(counter_col + 1, y0 + i), "rot": 0 })
+			else:
+				var counters := maxi(1, w - 1)
+				var counter_row := y0 + h - 2 if h >= 3 else y0
+				for i in counters:
+					items.append({ "tipo": "barra_bar", "celda": Vector2i(x0 + i, counter_row), "rot": 0 })
+				if h >= 2:
+					for i in mini(counters, 4):
+						items.append({ "tipo": "taburete", "celda": Vector2i(x0 + i, counter_row + 1), "rot": 0 })
 		"cocina":
 			# El pase en el borde, con su lado de recoger hacia fuera (lo más cerca posible de
 			# la entrada); el fogón al fondo, con el cocinero dentro; y la cafetera.
@@ -1372,12 +1393,31 @@ func plan_equipment(tipo: String, rect: Rect2i) -> Array[Dictionary]:
 					item.erase("d")
 					items.append(item)
 		"almacen":
-			# Estanterías contra la pared del fondo de la despensa.
-			for i in clampi(w - 1, 1, 3) if h >= 2 else 1:
-				items.append({ "tipo": "estanteria_despensa", "celda": Vector2i(x0 + i, y0), "rot": 0 })
+			# Estanterías contra la pared más larga de la despensa (la del fondo o la izquierda).
+			if h > w and w >= 2:
+				for i in clampi(h - 1, 1, 3):
+					items.append({ "tipo": "estanteria_despensa", "celda": Vector2i(x0, y0 + i), "rot": 3 })
+			else:
+				for i in clampi(w - 1, 1, 3) if h >= 2 else 1:
+					items.append({ "tipo": "estanteria_despensa", "celda": Vector2i(x0 + i, y0), "rot": 0 })
 		"despacho":
+			# La silla (la casilla de uso) siempre dentro: si no, al levantar las paredes se
+			# queda al otro lado. Mejor con la mesa de espaldas a una pared, y primero a la del
+			# fondo (la pantalla mira a la cámara), luego a la de la izquierda.
+			var desks: Array[Dictionary] = []
 			for y in range(y0, y0 + h):
 				for x in range(x0, x0 + w):
-					for rot in 4:
-						items.append({ "tipo": "ordenador", "celda": Vector2i(x, y), "rot": rot, "uno": "ordenador" })
+					for rot in [3, 2, 0, 1]:
+						var c := Vector2i(x, y)
+						var chair := c + rotate_cell(v2i(catalog.get("ordenador", {}).get("uso", [-1, 0])), rot)
+						if not rect.has_point(chair):
+							continue
+						var against_wall := not rect.has_point(c - (chair - c))
+						# sort_custom no respeta el orden de los empates: el sitio también cuenta.
+						var rank := ([3, 2, 0, 1].find(rot) + (0 if against_wall else 10)) * 1000 + (y - y0) * w + (x - x0)
+						desks.append({ "tipo": "ordenador", "celda": c, "rot": rot, "uno": "ordenador", "orden": rank })
+			desks.sort_custom(func(a: Dictionary, b: Dictionary): return a["orden"] < b["orden"])
+			for d in desks:
+				d.erase("orden")
+				items.append(d)
 	return items
