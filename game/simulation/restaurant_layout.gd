@@ -369,18 +369,29 @@ func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int,
 	for c in fp["solid"] + fp["seats"]:
 		if in_use.has(c):
 			return "Ese sitio tiene que quedar libre"
-	if def.has("uso") and taken.has(cell + rotate_cell(v2i(def["uso"]), rot)):
-		return "Delante tiene que quedar sitio libre"
+	if def.has("uso"):
+		var spot := cell + rotate_cell(v2i(def["uso"]), rot)
+		if taken.has(spot):
+			return "Delante tiene que quedar sitio libre"
+		# Dos muebles pueden usarse desde la misma casilla, salvo que en ella haya una silla.
+		if in_use.has(spot) and (in_use[spot] or _has_chair(def)):
+			return "Ahí ya hay una silla"
 	return _with_access_check(tipo, cell, rot, ignore_uid)
 
 
-## Casillas de uso de los muebles colocados (menos el que se está moviendo).
+## ¿Trae el mueble su propia silla en la casilla de uso (el escritorio)?
+static func _has_chair(def: Dictionary) -> bool:
+	return def.has("objeto") and def.get("sentado", true)
+
+
+## Casillas de uso de los muebles colocados (menos el que se está moviendo) -> si hay una silla.
 func _use_spots(ignore_uid: int) -> Dictionary:
 	var out := {}
 	for f in furniture:
 		var def: Dictionary = catalog.get(f["tipo"], {})
 		if f["uid"] != ignore_uid and def.has("uso") and not def.get("techo", false):
-			out[f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"])] = true
+			var spot: Vector2i = f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"])
+			out[spot] = out.get(spot, false) or _has_chair(def)
 	return out
 
 

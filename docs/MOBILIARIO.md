@@ -818,23 +818,31 @@ luces, plantas y adornos. Una pieza pertenece a una colección (o a ninguna: neu
 - **Construcción**: modelos con piezas simples (cajas, cilindros, esferas) como ahora, con
   **mallas y materiales compartidos** (hecho: una malla por forma y medidas, un material por
   color, acabado y fantasma). Cada modelo nuevo es una función en `FurnitureModels` (las mesas y sus sillas, en
-  `TableModels`; plantas, luces y decoración, en `DecorModels`; la caja biselada y la fusión
-  de mallas, en `MeshMerge`). Un
+  `TableModels`; plantas, luces y decoración, en `DecorModels`; cocina y despensa, en
+  `KitchenModels`; baños, ropero, barra y despacho, en `RoomModels`; las piezas curvas, en
+  `Shapes`; la caja biselada y la fusión de mallas, en `MeshMerge`). Un
   material compartido no se cambia nunca: lo que brilla o cambia pide uno propio
-  (`_emissive`, `_glow`) y un acabado distinto se pide con `_set_finish`.
+  (`_glow`, que DayLight cambia con la hora), lo que luce fijo usa `_shine` y un acabado distinto se pide con `_set_finish`.
 - **Piezas con más forma** (hecho): además de cajas, cilindros y esferas, `FurnitureModels`
   tiene `_rbox` (caja con los **cantos achaflanados**: 44 triángulos, cada arista coge luz;
   para tableros, cojines, frentes y encimeras, no para patas), `_rod` (varilla entre dos
   puntos: patas abiertas, travesaños, barandillas) y `_ring` (aro: reposapiés, ribetes).
-  Las sillas llevan patas redondas con travesaños y asientos mullidos; la barra es un módulo
-  con zócalo, cuarterones, barandilla de latón, encimera de mármol sin juntas entre módulos y
-  tirador de cerveza; el taburete, patas abiertas con aro y asiento con ribete.
+- **Formas curvas** (hecho, `Shapes`): lo que se ve de lejos es la silueta, así que casi nada
+  es ya una caja. Piezas: `pad` (tablero, mueble o cojín de esquinas redondas, que puede ir
+  abombado), `panel` (lo mismo de pie: puertas, pantallas), `lathe` (torneados: patas, macetas,
+  lámparas, tazas), `tube` (tubo doblado: respaldos de varilla, grifos, brazos), `wrap`
+  (respaldo que abraza el asiento), `leaf` (hoja) y `cloth` (mantel con pliegues). Son rectos a
+  propósito los costados de la barra (los módulos se juntan sin juntas) y los de los aparatos
+  de cocina (en fila forman una sola línea), con cantos suaves.
+- **Todo cabe en su sitio** (hecho, `tests/test_mobiliario.gd`): ningún modelo se sale más de
+  3 cm de sus casillas, ni flota, ni pasa de 8.000 triángulos. Un mueble no puede tapar el
+  sitio desde el que se usa otro, ni compartir la silla de un escritorio.
 - **Muebles fundidos en el local** (hecho): `FurnitureModels.build(..., merge = true)` funde
   las piezas de cada mueble en una malla por acabado y por si hacen sombra, con el color en
   los vértices (lo transparente, una por material). Lo que brilla, las luces y la mancha de
   sombra quedan aparte. Dos muebles iguales (mismo tipo y color) comparten las mallas
-  fundidas. El catálogo entero pasa de 1.489 piezas sueltas a 374 dibujos (antes de este
-  cambio eran 1.174 piezas, con modelos más simples). El fantasma y las miniaturas no se
+  fundidas. El catálogo entero pasa de 1.971 piezas sueltas a 418 dibujos (unos 179.000
+  triángulos entre los 62 muebles). El fantasma y las miniaturas no se
   funden.
 - **Acabados** (hecho, `data/acabados.json`): cada ranura de color (`madera`, `tela`, `metal`,
   `piedra`, `maceta`, `borde`, `acento`) tiene metálico, rugosidad y especular, y los colores

@@ -66,7 +66,7 @@ static var _merged := {}
 
 ## Funde las piezas del mueble en unas pocas mallas: una por acabado (madera, tela, metal...)
 ## y por si hacen sombra o no, con el color de cada pieza en sus vértices; lo transparente
-## (cristal, agua), una por material. Un mueble pasa de decenas de dibujos a unos pocos, y
+## (cristal, agua) y lo que luce fijo (llamas, pantallas), una por material. Un mueble pasa de decenas de dibujos a unos pocos, y
 ## dos muebles iguales comparten las mallas fundidas. Lo que brilla (velas, pantallas,
 ## llamas), la mancha de sombra y las luces se quedan como estaban: DayLight los enciende.
 static func merge(root: Node3D, key: String) -> void:
@@ -81,7 +81,7 @@ static func merge(root: Node3D, key: String) -> void:
 		for m in pieces:
 			var cast := m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var mat := m.material_override as StandardMaterial3D
-			if mat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+			if mat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not mat.emission_enabled:
 				mat = vertex_color_material(mat)
 			var bucket_key := [mat, cast]
 			if not buckets.has(bucket_key):

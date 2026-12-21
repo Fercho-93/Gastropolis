@@ -843,6 +843,13 @@ Hito 1 en curso:
   - la comodidad de las sillas da paciencia y satisfacción;
   - 8 colecciones con perfiles a los que gustan y a los que no;
   - el catálogo pasa a 62 muebles con 30 modelos nuevos, gamas y variantes de color;
+  - **formas curvas** (diciembre 2026): los 62 muebles rehechos con tableros y muebles de
+    esquinas redondas, respaldos que abrazan, patas torneadas, tubos doblados, cojines
+    mullidos y hojas de verdad (`scenes/world3d/shapes.gd`). Repaso de colocación: ningún
+    modelo se sale de sus casillas (la banqueta del piano y la lámpara de arco podían
+    atravesar una pared) y ningún mueble tapa el sitio desde el que se usa otro. Lo que el
+    local trae puesto (mostrador, fogones, almacén, despacho, árboles y arriates) usa las
+    mismas piezas (`fixture_models.gd`);
   - pestañas Plantas y Servicio (bancos de espera, estación de camareros, aparador,
     papelera);
   - en Decorar: muestras de color, alcance visible y mapa de ambiente por mesa (sale solo

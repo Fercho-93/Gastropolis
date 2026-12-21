@@ -481,32 +481,12 @@ func _build_floor() -> void:
 
 func _build_furniture() -> void:
 	var layout := sim.layout
-	# Barra entre el comedor y la cocina: frente de listones de madera hacia el comedor, encimera
-	# blanca de mármol y una tira de luz cálida abajo.
-	for cell in layout.counter_cells:
-		var p := Vector3(cell.x, 0, cell.y)
-		_box(Vector3(0.9, 0.82, 0.98), p + Vector3(0, 0.41, 0), Color("b07a4a"))
-		for side in [-1.0, 1.0]:
-			for i in 5:
-				_box(Vector3(0.03, 0.72, 0.06), p + Vector3(side * 0.46, 0.42, -0.4 + i * 0.2), Color("94633a"))
-			var strip := _emit(_box(Vector3(0.03, 0.04, 1.0), p + Vector3(side * 0.47, 0.05, 0), Color("ffd59a")), Color("ffc36b"), 1.6)
-			strip.set_meta("base", 2.2)
-			strip.set_meta("dia", 0.5)
-			strip.add_to_group("brillo")
-		_box(Vector3(1.1, 0.06, 1.0), p + Vector3(0, 0.85, 0), Color("f5f3ee"))
+	for run in FixtureModels.counter_runs(layout.counter_cells):
+		FixtureModels.counter(self, run[0], run[1])
 	_bar_items()
 	_build_partitions()
 	for cell in layout.cook_stations:
-		var p := Vector3(cell.x + 1, 0, cell.y)
-		_box(Vector3(0.9, 0.75, 0.9), p + Vector3(0, 0.375, 0), Color("3d4248"))
-		_box(Vector3(0.92, 0.03, 0.92), p + Vector3(0, 0.765, 0), Color("c7ccd1"))
-		for dz in [-0.2, 0.2]:
-			_emit(_box(Vector3(0.24, 0.02, 0.24), p + Vector3(0, 0.79, dz), Color("e2553b")), Color("e2553b"), 1.0)
-		_cyl(0.12, 0.11, 0.16, p + Vector3(0, 0.88, -0.2), Color("b8bec4"))
-		_cyl(0.13, 0.11, 0.05, p + Vector3(0, 0.82, 0.2), Color("2a2d34"))
-		# Campana de humos encima.
-		_box(Vector3(0.8, 0.16, 0.8), p + Vector3(0.05, 1.55, 0), Color("c7ccd1"))
-		_box(Vector3(0.26, 0.5, 0.26), p + Vector3(0.1, 1.85, 0), Color("aab1b7"))
+		FixtureModels.stove(self, Vector3(cell.x + 1, 0, cell.y))
 	_build_office()
 	_build_coffee_machine()
 	for zone in layout.zones:
@@ -524,50 +504,15 @@ func _bar_items() -> void:
 	cells = cells.filter(func(c: Vector2i): return c != coffee)
 	if cells.is_empty():
 		return
-	var top := 0.88
-	# Caja registradora, en el extremo de abajo (junto a la puerta de la cocina).
-	var reg := Vector3(cells.back().x, top, cells.back().y)
-	_box(Vector3(0.34, 0.12, 0.3), reg + Vector3(0, 0.06, 0), Color("2f3236"))
-	var screen := _box(Vector3(0.04, 0.16, 0.24), reg + Vector3(0.08, 0.2, 0), Color("7fc8f0"))
-	_emit(screen, Color("7fc8f0"), 0.6)
-	if cells.size() >= 2:
-		# Vitrina de cristal con bollería.
-		var v := Vector3(cells[cells.size() - 2].x, top, cells[cells.size() - 2].y)
-		_box(Vector3(0.6, 0.05, 0.84), v + Vector3(0, 0.025, 0), Color("b07a4a"))
-		for k in 6:
-			var pastry := _cyl(0.07, 0.08, 0.05, v + Vector3(-0.12 + (k % 2) * 0.24, 0.08, -0.28 + (k / 2) * 0.28), Color("e0a458"))
-			pastry.scale = Vector3(1, 1, 1.4)
-		for corner in [Vector3(-0.29, 0, -0.41), Vector3(0.29, 0, -0.41), Vector3(-0.29, 0, 0.41), Vector3(0.29, 0, 0.41)]:
-			_box(Vector3(0.025, 0.34, 0.025), v + corner + Vector3(0, 0.22, 0), Color("c9a15a"))
-		_box(Vector3(0.62, 0.02, 0.86), v + Vector3(0, 0.4, 0), Color("c9a15a"))
-		var glass := _box(Vector3(0.58, 0.34, 0.82), v + Vector3(0, 0.22, 0), Color(0.8, 0.92, 1.0, 0.38))
-		var gm := (glass.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
-		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		gm.roughness = 0.1
-		glass.material_override = gm
-		glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for i in range(0, cells.size() - 2):
-		var c := Vector3(cells[i].x, top, cells[i].y)
-		match i % 3:
-			0:
-				# Planta pequeña en maceta blanca.
-				_cyl(0.08, 0.06, 0.14, c + Vector3(0, 0.07, 0), Color("f3efe7"))
-				var leaf := _cyl(0.0, 0.14, 0.22, c + Vector3(0, 0.24, 0), Color("5d9e4f"))
-				leaf.scale = Vector3(1, 1, 1)
-			1:
-				# Vasos boca abajo sobre un paño.
-				_box(Vector3(0.3, 0.01, 0.5), c + Vector3(0, 0.005, 0), Color("dfe9f2"))
-				for k in 4:
-					var g := _cyl(0.035, 0.03, 0.1, c + Vector3(-0.06 + (k % 2) * 0.12, 0.06, -0.12 + (k / 2) * 0.24), Color(0.85, 0.94, 1.0, 0.6))
-					var mat := (g.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
-					mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-					g.material_override = mat
-			2:
-				# Grifo de cerveza.
-				_box(Vector3(0.1, 0.36, 0.1), c + Vector3(0.1, 0.18, 0), Color("c7ccd1"))
-				_box(Vector3(0.1, 0.04, 0.34), c + Vector3(0.1, 0.36, 0), Color("c7ccd1"))
-				for k in 2:
-					_cyl(0.015, 0.015, 0.14, c + Vector3(0.02, 0.3, -0.12 + k * 0.24), Color("2f3236"))
+	# De abajo (junto a la puerta de la cocina) hacia arriba: caja, vitrina y detalles.
+	for i in cells.size():
+		var at := Vector3(cells[i].x, FixtureModels.COUNTER_TOP, cells[i].y)
+		if i == cells.size() - 1:
+			FixtureModels.till(self, at)
+		elif i == cells.size() - 2:
+			FixtureModels.pastry_case(self, at)
+		else:
+			FixtureModels.counter_item(self, i % 3, at)
 
 
 ## Tabiques que cierran la cocina, el almacén y el despacho entre sí (son decorado: por ahí
@@ -603,31 +548,15 @@ func _build_partitions() -> void:
 	_box(Vector3(0.16, 0.05, z2 - z1 + 0.04), Vector3(x0, height + 0.02, zc), Color("fbf8f2"))
 
 
-## Almacén: estanterías metálicas con cajas, sacos y botes.
+## Almacén: estanterías y, entre ellas, montones de cajas, sacos y barriles. Cada fila da la
+## espalda al tabique que tiene más cerca.
 func _build_storage(rect: Rect2i) -> void:
-	var colors := [Color("c49a6c"), Color("d8b386"), Color("b5885a"), Color("e8d9c0")]
 	for x in range(rect.position.x, rect.end.x):
 		for y in range(rect.position.y, rect.end.y):
-			var p := Vector3(x, 0, y)
-			if (x - rect.position.x) % 2 == 0:
-				for corner in [Vector3(-0.4, 0, -0.35), Vector3(0.4, 0, -0.35), Vector3(-0.4, 0, 0.35), Vector3(0.4, 0, 0.35)]:
-					_box(Vector3(0.04, 1.4, 0.04), p + corner + Vector3(0, 0.7, 0), Color("9aa2a9"))
-				for level in 3:
-					var ly := 0.12 + level * 0.5
-					_box(Vector3(0.86, 0.03, 0.76), p + Vector3(0, ly, 0), Color("c7ccd1"))
-					var h := hash(Vector3i(x, y, level))
-					for k in 3:
-						var size := 0.18 + float((h >> (k * 3)) % 4) * 0.03
-						var c: Color = colors[(h + k) % colors.size()]
-						if (h + k) % 5 == 0:
-							_cyl(size * 0.4, size * 0.4, size, p + Vector3(-0.27 + k * 0.27, ly + size / 2.0 + 0.015, 0.05), Color("e6e1d5"))
-						else:
-							_box(Vector3(size, size, size), p + Vector3(-0.27 + k * 0.27, ly + size / 2.0 + 0.015, 0.0), c)
-			else:
-				_box(Vector3(0.6, 0.42, 0.5), p + Vector3(0, 0.21, 0), Color("c49a6c"))
-				_box(Vector3(0.62, 0.02, 0.06), p + Vector3(0, 0.3, 0), Color("a37c52"))
-				_box(Vector3(0.44, 0.34, 0.4), p + Vector3(0.04, 0.59, 0), Color("d8b386"))
-				_cyl(0.16, 0.18, 0.34, p + Vector3(-0.25, 0.17, 0.3), Color("efe6cf"))
+			var column := x - rect.position.x
+			var front := Vector3.BACK if y - rect.position.y < rect.size.y / 2.0 else Vector3.FORWARD
+			var kind := 0 if column % 2 == 0 else 1 + (column / 2 + y) % 2
+			FixtureModels.storage(self, Vector3(x, 0, y), front, kind)
 
 
 ## Fuera del local, como una maqueta: el local sobre una parcela de césped con su trozo de
@@ -666,7 +595,7 @@ func _build_surroundings() -> void:
 		_box(Vector3(0.12, 0.02, 1.4), Vector3(road_x, -0.115, z + 0.7), Color("f3f3ee")).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		z += 3.0
 	# Al otro lado de la calzada, un seto bajo que cierra la calle.
-	_box(Vector3(0.5, 0.4, plot.size.y - 0.3), Vector3(plot.position.x + 0.35, 0.05, plot.get_center().y), Color("5f9a48"))
+	Shapes.pad(self, Vector3(0.5, 0.4, plot.size.y - 0.3), 0.24, 0.12, Vector3(plot.position.x + 0.35, 0.05, plot.get_center().y), Color("5f9a48"), false)
 	# Acera detrás del local.
 	var w := float(sim.layout.size.x)
 	var h := float(sim.layout.size.y)
@@ -675,11 +604,11 @@ func _build_surroundings() -> void:
 	for lz in range(-1, int(h) + 2, 4):
 		_street_lamp(Vector3(street_x - 0.45, 0, lz + 3.0))
 	# Pocos árboles, en las esquinas de la parcela, y arriates de flores junto al local.
-	_tree(Vector3(w + 1.6, 0, 0.6), 1.0)
-	_tree(Vector3(w + 1.8, 0, h + 1.4), 0.9)
-	_tree(Vector3(1.2, 0, h + 1.8), 0.95)
-	_flower_bed(Vector3(w * 0.45, 0, h + 1.2), 2.4)
-	_flower_bed(Vector3(w + 1.4, 0, h * 0.5), 2.0, true)
+	FixtureModels.tree(self, Vector3(w + 1.6, 0, 0.6), 1.0)
+	FixtureModels.tree(self, Vector3(w + 1.8, 0, h + 1.4), 0.9)
+	FixtureModels.tree(self, Vector3(1.2, 0, h + 1.8), 0.95)
+	FixtureModels.flower_bed(self, Vector3(w * 0.45, 0, h + 1.2), 2.4, false)
+	FixtureModels.flower_bed(self, Vector3(w + 1.4, 0, h * 0.5), 2.0, true)
 	# Lo de la fachada lo pone el jugador: lo dibuja FacadeView (ver Facade).
 
 
@@ -690,46 +619,6 @@ func plot_rect() -> Rect2:
 	var x0 := street_x - 0.5 - ROAD_WIDTH - 0.8
 	var z0 := -PLOT_MARGIN_BACK
 	return Rect2(x0, z0, float(sim.layout.size.x) + PLOT_MARGIN - x0, float(sim.layout.size.y) + PLOT_MARGIN - z0)
-
-
-## Arriate: un marco de madera con tierra y matas de flores de colores.
-func _flower_bed(at: Vector3, length: float, along_z := false) -> void:
-	var size := Vector3(0.6, 0.22, length) if along_z else Vector3(length, 0.22, 0.6)
-	_box(size, at + Vector3(0, 0.0, 0), Color("b98858"))
-	_box(size - Vector3(0.12, 0.0, 0.12), at + Vector3(0, 0.02, 0), Color("6b4a32"))
-	var colors := [Color("f2a6b8"), Color("fff1a8"), Color("c9a6f2"), Color("ffffff")]
-	var n := int(length / 0.45)
-	for i in n:
-		var t := -length / 2.0 + 0.25 + i * (length - 0.5) / maxf(1.0, n - 1.0)
-		var p := at + (Vector3(0, 0.2, t) if along_z else Vector3(t, 0.2, 0))
-		var bush := MeshInstance3D.new()
-		var mesh := SphereMesh.new()
-		mesh.radius = 0.2
-		mesh.height = 0.32
-		mesh.radial_segments = 10
-		mesh.rings = 5
-		bush.mesh = mesh
-		bush.material_override = _mat(Color("6aa84f") if i % 2 == 0 else colors[(i / 2) % colors.size()])
-		bush.position = p
-		bush.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(bush)
-
-
-func _tree(at: Vector3, size: float) -> void:
-	_cyl(0.08 * size, 0.11 * size, 1.0 * size, at + Vector3(0, 0.5 * size, 0), Color("7a5232"))
-	var greens := [Color("6aa84f"), Color("4f8f3f"), Color("8cc063")]
-	var spots := [Vector3(0, 1.3, 0), Vector3(0.35, 1.15, 0.15), Vector3(-0.3, 1.2, 0.2), Vector3(0.05, 1.6, -0.1), Vector3(-0.15, 1.1, -0.35)]
-	for i in spots.size():
-		var leaf := MeshInstance3D.new()
-		var mesh := SphereMesh.new()
-		mesh.radius = 0.5 * size * (0.9 - 0.08 * (i % 3))
-		mesh.height = mesh.radius * 2.0
-		mesh.radial_segments = 12
-		mesh.rings = 6
-		leaf.mesh = mesh
-		leaf.material_override = _mat(greens[i % 3])
-		leaf.position = at + spots[i] * size
-		add_child(leaf)
 
 
 ## Farola: de día apagada; al anochecer se enciende y alumbra la acera y la calzada.
@@ -780,11 +669,7 @@ func _build_coffee_machine() -> void:
 	if not sim.layout._fixed_objects.has("cafetera"):
 		return
 	var c: Vector2i = sim.layout.objects["cafetera"]["celda"]
-	var base := Vector3(c.x, 0.85, c.y)
-	_box(Vector3(0.4, 0.42, 0.34), base + Vector3(0.05, 0.21, 0), Color("37474f"))
-	_box(Vector3(0.42, 0.06, 0.36), base + Vector3(0.05, 0.45, 0), Color("263238"))
-	_emit(_box(Vector3(0.04, 0.04, 0.04), base + Vector3(-0.16, 0.34, 0.1), Color("ef5350")), Color("ef5350"), 1.0)
-	_box(Vector3(0.1, 0.1, 0.1), base + Vector3(-0.2, 0.05, -0.05), Color("fafafa"))
+	FixtureModels.coffee_machine(self, Vector3(c.x, FixtureModels.COUNTER_TOP, c.y))
 
 
 ## Despacho: estantería con libros y planta en las esquinas libres. (La mesa con el
@@ -794,12 +679,8 @@ func _build_office() -> void:
 		if zone["nombre"] != "Despacho":
 			continue
 		var r: Rect2i = zone["rect"]
-		_box(Vector3(0.9, 1.1, 0.3), Vector3(r.end.x - 1, 0.55, r.position.y - 0.3), Color("8a5a35"))
-		for i in 3:
-			_box(Vector3(0.12, 0.22, 0.2), Vector3(r.end.x - 1.3 + i * 0.2, 0.75, r.position.y - 0.3), Color(["c0504d", "4f81bd", "9bbb59"][i]))
-		var pot := Vector3(r.end.x - 1, 0, r.end.y - 1)
-		_box(Vector3(0.3, 0.3, 0.3), pot + Vector3(0, 0.15, 0), Color("b5651d"))
-		_box(Vector3(0.4, 0.4, 0.4), pot + Vector3(0, 0.5, 0), Color("4f9a4a"))
+		FixtureModels.office_shelf(self, Vector3(r.end.x - 1, 0, r.position.y - 0.28))
+		FixtureModels.office_plant(self, Vector3(r.end.x - 1, 0, r.end.y - 1))
 
 
 func _box(size: Vector3, pos: Vector3, color: Color, parent: Node3D = null) -> MeshInstance3D:

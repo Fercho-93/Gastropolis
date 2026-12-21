@@ -152,9 +152,11 @@ static func _bevel_and_merge(t) -> void:
 				while p != n:
 					xf = p.transform * xf
 					p = p.get_parent()
-				var b: AABB = xf * m.mesh.get_aabb()
-				box_all = b if first else box_all.merge(b)
-				first = false
+				# Punto a punto: la caja de una pieza inclinada mide más que la pieza.
+				for s in m.mesh.get_surface_count():
+					for v in m.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+						box_all = AABB(xf * v, Vector3.ZERO) if first else box_all.expand(xf * v)
+						first = false
 			return box_all
 		var a: AABB = bounds.call(loose)
 		var b: AABB = bounds.call(merged)
