@@ -26,6 +26,8 @@
 		},
 		{
 			"id": "ladrillo",
+			"relieve": 1.0,
+			"rugosidad": 0.85,
 			"nombre": "Ladrillo visto",
 			"precio": 30,
 			"ambiente": 2,
@@ -34,6 +36,8 @@
 		},
 		{
 			"id": "azulejo",
+			"relieve": 0.8,
+			"rugosidad": 0.3,
 			"nombre": "Azulejo blanco",
 			"precio": 28,
 			"ambiente": 1,
@@ -42,6 +46,8 @@
 		},
 		{
 			"id": "madera",
+			"relieve": 0.9,
+			"rugosidad": 0.6,
 			"nombre": "Panelado de madera",
 			"precio": 45,
 			"ambiente": 3,
@@ -50,6 +56,8 @@
 		},
 		{
 			"id": "obra",
+			"relieve": 0.8,
+			"rugosidad": 0.9,
 			"nombre": "Bloque sin enlucir",
 			"precio": 0,
 			"ambiente": -3,

@@ -41,6 +41,12 @@ func _ready() -> void:
 		hud.build_panel.show_tab(tab))
 	# El mueble levantado no se dibuja en su sitio (lo enseña el fantasma).
 	build.changed.connect(func(): world.hide_furniture(build.lifted_uid()))
+	# Cada obra se nota: el mueble cae a su sitio con polvo; al vender, una nube; al pintar,
+	# unos destellos (ver data/efectos.json).
+	build.built.connect(func(kind: String, at: Vector3, uid: int):
+		world.fx.play(kind, at)
+		if uid != -1:
+			world.drop_in(uid))
 	# Tras ampliar el local se rehace la escena entera y se vuelve a Construir.
 	Game.sim.local_resized.connect(func():
 		Game.resume_build = { "tab": hud.build_panel.current_tab(), "message": build.message }

@@ -390,9 +390,7 @@ func _glass(color: Color) -> StandardMaterial3D:
 
 func _box(size: Vector3, pos: Vector3, material: Variant, parent: Node3D) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	m.mesh = mesh
+	m.mesh = RoomFinishes.box_mesh(size)
 	m.material_override = material if material is Material else _mat(material)
 	m.position = pos
 	parent.add_child(m)

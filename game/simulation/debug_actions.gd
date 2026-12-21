@@ -262,3 +262,27 @@ static func fx_storm(sim: RestaurantSim) -> String:
 		for i in 6:
 			fx_event(sim, kind)
 	return "30 sucesos de golpe (se lanzan como mucho los que permite el límite)"
+
+
+## Pone de golpe (gratis) un suelo en el comedor y unos estilos de pared alternados en todas
+## las paredes: para ver los acabados (textura, relieve y brillo) sin ir pintando tramo a
+## tramo. Se hace todo y se avisa una sola vez (cada aviso rehace las paredes).
+static func showcase_finishes(sim: RestaurantSim, floor_id: String, wall_styles: Array) -> String:
+	var layout := sim.layout
+	var start: Vector2i = layout.tables[0].cell if not layout.tables.is_empty() else (layout.buildable.keys()[0] if not layout.buildable.is_empty() else Vector2i.ZERO)
+	var cells: Array = layout.zone_floor_cells(start)
+	var floor_changes := layout.floor_changes(cells, floor_id)
+	if not floor_changes.is_empty():
+		layout.set_floor(floor_changes, floor_id)
+	var walls := 0
+	var n := 0
+	for key in layout.walls.keys():
+		if layout.walls[key]["tipo"] == "puerta":
+			continue
+		var style: String = wall_styles[n % wall_styles.size()]
+		n += 1
+		if layout.wall_problem(key, "estilo", style) == "":
+			layout.set_wall_part(key, "estilo", style)
+			walls += 1
+	sim.finishes_changed.emit()
+	return "Suelo «%s» en %d casillas y %d tramos de pared (%s)" % [floor_id, floor_changes.size(), walls, ", ".join(wall_styles)]

@@ -306,11 +306,9 @@ static func _sculpture(root: Node3D, ghost: bool) -> void:
 	m.rotation = Vector3(PI / 2.0, 0.3, 0)
 	FurnitureModels._sphere(root, 0.08, Vector3(0, 0.7, 0), metal, ghost)
 	FurnitureModels._sphere(root, 0.06, Vector3(0.05, 1.2, 0.02), metal.lightened(0.1), ghost)
-	if not ghost:
-		for mi in root.get_children():
-			if mi is MeshInstance3D and (mi as MeshInstance3D).material_override.albedo_color == metal:
-				(mi.material_override as StandardMaterial3D).metallic = 0.6
-				(mi.material_override as StandardMaterial3D).roughness = 0.35
+	for mi in root.get_children():
+		if mi is MeshInstance3D and mi.get_meta("color", Color.WHITE) == metal:
+			FurnitureModels._set_finish(mi, "laton", ghost)
 
 
 static func _jukebox(root: Node3D, ghost: bool) -> void:
@@ -324,10 +322,7 @@ static func _jukebox(root: Node3D, ghost: bool) -> void:
 		var a := PI * i / 8.0
 		var bulb := FurnitureModels._box(root, Vector3(0.07, 0.07, 0.05), Vector3(cos(a) * 0.3, 0.9 + sin(a) * 0.3, 0.19), colors[i % colors.size()], ghost)
 		if not ghost:
-			var mat := bulb.material_override as StandardMaterial3D
-			mat.emission_enabled = true
-			mat.emission = colors[i % colors.size()]
-			mat.emission_energy_multiplier = 1.4
+			FurnitureModels._emissive(bulb, colors[i % colors.size()], 1.4)
 	FurnitureModels._box(root, Vector3(0.44, 0.3, 0.02), Vector3(0, 0.78, 0.19), Color(0.8, 0.9, 1.0, 0.5), true)
 	for i in 4:
 		FurnitureModels._cyl(root, 0.09, 0.09, 0.01, Vector3(-0.15 + i * 0.1, 0.78, 0.17), Color("1d1d22"), ghost).rotation.x = PI / 2.0
@@ -349,10 +344,7 @@ static func _fireplace(root: Node3D, ghost: bool) -> void:
 	for i in 4:
 		var flame := FurnitureModels._cyl(root, 0.0, 0.08 - i * 0.012, 0.3 - i * 0.04, c + Vector3(-0.18 + i * 0.12, 0.35, 0.22), Color("ff7a3a") if i % 2 == 0 else Color("ffd166"), ghost)
 		if not ghost:
-			var mat := flame.material_override as StandardMaterial3D
-			mat.emission_enabled = true
-			mat.emission = mat.albedo_color
-			mat.emission_energy_multiplier = 2.0
+			FurnitureModels._emissive(flame, flame.get_meta("color", Color.WHITE), 2.0)
 	# Cosas en la repisa.
 	FurnitureModels._cyl(root, 0.05, 0.05, 0.16, c + Vector3(-0.6, 1.26, 0.05), FurnitureModels.BRASS, ghost)
 	FurnitureModels._cyl(root, 0.05, 0.05, 0.16, c + Vector3(0.6, 1.26, 0.05), FurnitureModels.BRASS, ghost)
@@ -372,8 +364,7 @@ static func _piano(root: Node3D, ghost: bool) -> void:
 	var black := Color("1d1d22")
 	var c := Vector3(0.5, 0, -0.2)
 	var body := FurnitureModels._box(root, Vector3(1.5, 1.1, 0.5), c + Vector3(0, 0.55, 0), black, ghost)
-	if not ghost:
-		(body.material_override as StandardMaterial3D).roughness = 0.15
+	FurnitureModels._set_finish(body, "lacado", ghost)
 	FurnitureModels._box(root, Vector3(1.4, 0.06, 0.3), c + Vector3(0, 0.6, 0.38), black, ghost)
 	FurnitureModels._box(root, Vector3(1.3, 0.03, 0.16), c + Vector3(0, 0.64, 0.4), Color("f7f5ef"), ghost)
 	for k in 18:

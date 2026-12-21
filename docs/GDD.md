@@ -936,6 +936,32 @@ Hito 1 en curso:
   guarda en el móvil, de momento solo en el menú de pruebas). Para añadir un efecto basta una
   receta nueva en el JSON. Menú de pruebas → **Efectos visuales**: ajuste de calidad y un
   botón por efecto, más «Todos a la vez» para ver que el límite aguanta.
+- ✅ **Gráficos de suelos, paredes, muebles y modo construir** (ver
+  [MOBILIARIO.md](MOBILIARIO.md) §7 y `conceptos/03_materiales.md`):
+  - **Acabados de los muebles** (`data/acabados.json`): cada ranura de color tiene su brillo
+    y su metal (el latón y el acero brillan, la tela es mate, el mármol y la cerámica pulidos,
+    el vinilo de las sillas de diner brillante). Vale también para la barra y la cocina fijas.
+  - **Suelos y paredes con relieve** (`scenes/world3d/finish.gdshader`): juntas hundidas,
+    tablas biseladas, ladrillo y azulejo con su junta, y la cara de las baldosas más brillante
+    que la junta (se nota de noche con las lámparas). Las tablas de madera tienen largos,
+    tonos y nudos distintos. El sombreador lee la textura una vez por píxel (antes, tres): el
+    relieve sale gratis. Cada suelo y pared dice su `relieve` (y las paredes, su `rugosidad`)
+    en `suelos.json` y `paredes.json`.
+  - **Más ligero**: mallas y materiales compartidos en muebles y paredes (el catálogo entero:
+    1.174 piezas con 372 mallas y 255 materiales; antes, una de cada por pieza), piezas finas
+    con menos caras, las pequeñas sin sombra, la rejilla de Construir en una sola pieza, los
+    cristales sin el tirón al anochecer y las **miniaturas del catálogo dibujadas una sola vez**
+    (antes se redibujaban en cada fotograma: unas 570 llamadas de dibujo de más con el panel
+    abierto).
+  - **Modo construir con más vida**: el fantasma se desliza hasta la casilla en vez de
+    saltar, gira suave, flota con su sombra en el suelo (más alto mientras se lleva con el
+    dedo), sale con un pequeño rebote, se tiñe de rojo si no cabe y tiembla si se intenta
+    poner donde no se puede (`scenes/build/ghost_motion.gd`, con pruebas). Las casillas son
+    cuadrados redondeados que laten. Al poner un mueble cae a su sitio con un aplastón y
+    levanta **polvo y destellos**; al venderlo sale una **nube**, y al pintar suelo o pared,
+    **destellos** (recetas nuevas en `efectos.json`).
+  - Menú de pruebas → **Acabados**: madera y ladrillo, gres y azulejo, tarima y friso,
+    microcemento y bloque, puestos gratis de golpe para ver el relieve y el brillo.
 - Siguiente: fases 4-7 del mobiliario (cocina por niveles, luz/ruido/temperatura,
   mantenimiento, terraza) y la gestión.
 

@@ -1189,6 +1189,9 @@ static func _sorted_ids(layout: RestaurantLayout, tab: String) -> Array:
 
 
 ## Miniatura con la gama (B/E/P) en una esquina y el estilo (colección) en la otra.
+const THUMB_SIZE := Vector2(220, 116)
+
+
 func _catalog_thumb(def: Dictionary, thumb: Control) -> Control:
 	var holder := Control.new()
 	holder.custom_minimum_size = thumb.custom_minimum_size
@@ -1222,18 +1225,30 @@ func _chip(text: String, bg: Color, fg: Color, left: bool) -> Control:
 	return chip
 
 
-## Miniatura con el mueble en 3D, vista como en el juego.
+## Miniaturas ya dibujadas (id del mueble -> imagen): se dibujan una vez y se guardan.
+static var _thumb_cache := {}
+
+
+## Miniatura con el mueble en 3D, vista como en el juego. Se dibuja una sola vez en una
+## escena aparte y se guarda como imagen: antes cada miniatura era una vista 3D que se
+## volvía a dibujar en cada fotograma (cientos de piezas más con el panel abierto).
 func _thumbnail(def: Dictionary) -> Control:
-	var container := SubViewportContainer.new()
-	container.custom_minimum_size = Vector2(220, 116)
-	container.stretch = true
-	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var key: String = def.get("id", "")
+	var rect := TextureRect.new()
+	rect.custom_minimum_size = THUMB_SIZE
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _thumb_cache.has(key):
+		rect.texture = _thumb_cache[key]
+		return rect
 	var viewport := SubViewport.new()
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
-	viewport.size = Vector2i(220, 116)
+	viewport.size = Vector2i(THUMB_SIZE)
+	viewport.msaa_3d = Viewport.MSAA_4X
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-	container.add_child(viewport)
+	rect.add_child(viewport)
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-55, -30, 0)
 	viewport.add_child(light)
@@ -1254,7 +1269,25 @@ func _thumbnail(def: Dictionary) -> Control:
 	cam.rotation_degrees = Vector3(-35.264, 45, 0)
 	cam.position = center + cam.basis.z * 10.0
 	viewport.add_child(cam)
-	return container
+	# Mientras tanto se ve la vista misma; en cuanto se ha dibujado se cambia por su imagen.
+	rect.texture = viewport.get_texture()
+	_keep_thumbnail.call_deferred(key, viewport, rect)
+	return rect
+
+
+func _keep_thumbnail(key: String, viewport: SubViewport, rect: TextureRect) -> void:
+	# Dos fotogramas: el de la vista dibujada (UPDATE_ONCE) y uno de margen.
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	if not is_instance_valid(viewport):
+		return
+	if not _thumb_cache.has(key):
+		var img := viewport.get_texture().get_image()
+		if img != null and not img.is_empty():
+			_thumb_cache[key] = ImageTexture.create_from_image(img)
+	if is_instance_valid(rect) and _thumb_cache.has(key):
+		rect.texture = _thumb_cache[key]
+	viewport.queue_free()
 
 
 ## Pone al día la barra de acciones y la tarjeta elegida según lo que pasa en BuildMode.

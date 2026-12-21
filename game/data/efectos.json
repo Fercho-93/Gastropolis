@@ -54,6 +54,38 @@
 			"color_inicio": "ffffffff", "color_fin": "ffffff00", "escala_final": 0.8, "giro": [-540, 540],
 			"forma": "duro", "mezcla": "mezcla", "pausa_s": 1.5
 		},
+		"polvo_obra": {
+			"evento": "mueble_colocado",
+			"cantidad": 12, "vida_s": 0.75, "explosividad": 1.0, "radio": 0.38,
+			"tamano": [0.22, 0.38], "velocidad": [0.5, 0.9],
+			"direccion": [0, 1, 0], "apertura": 88, "gravedad": 0.4, "altura": 0.06,
+			"color_inicio": "efe6d6c8", "color_fin": "efe6d600", "escala_final": 2.0,
+			"forma": "suave", "mezcla": "mezcla", "pausa_s": 0.1
+		},
+		"destellos_obra": {
+			"evento": "mueble_colocado",
+			"cantidad": 7, "vida_s": 0.6, "explosividad": 0.9, "radio": 0.3,
+			"tamano": [0.08, 0.14], "velocidad": [0.8, 1.4],
+			"direccion": [0, 1, 0], "apertura": 35, "gravedad": 1.2, "altura": 0.5,
+			"color_inicio": "ffe08aff", "color_fin": "ffe08a00", "escala_final": 0.3,
+			"forma": "suave", "mezcla": "suma", "pausa_s": 0.1
+		},
+		"nube_venta": {
+			"evento": "mueble_quitado",
+			"cantidad": 14, "vida_s": 0.7, "explosividad": 1.0, "radio": 0.3,
+			"tamano": [0.3, 0.5], "velocidad": [0.6, 1.1],
+			"direccion": [0, 1, 0], "apertura": 75, "gravedad": -0.3, "altura": 0.4,
+			"color_inicio": "ffffffd8", "color_fin": "ffffff00", "escala_final": 1.8,
+			"forma": "suave", "mezcla": "mezcla", "pausa_s": 0.1
+		},
+		"destellos_acabado": {
+			"evento": "acabado_cambiado",
+			"cantidad": 9, "vida_s": 0.7, "explosividad": 0.8, "radio": 0.45,
+			"tamano": [0.07, 0.13], "velocidad": [0.4, 0.9],
+			"direccion": [0, 1, 0], "apertura": 50, "gravedad": -0.2, "altura": 0.1,
+			"color_inicio": "fff6d2ff", "color_fin": "fff6d200", "escala_final": 0.4,
+			"forma": "suave", "mezcla": "suma", "pausa_s": 0.08
+		},
 		"vapor_olla": {
 			"continuo": true, "mientras": "cocinando",
 			"cantidad": 6, "vida_s": 1.6, "explosividad": 0.0, "radio": 0.12,
