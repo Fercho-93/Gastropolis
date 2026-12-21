@@ -2495,6 +2495,11 @@ func test_room_presets_layout() -> void:
 				if def.has("uso") and not def.get("pase", false):
 					var use: Vector2i = f["celda"] + RestaurantLayout.rotate_cell(RestaurantLayout.v2i(def["uso"]), f["rot"])
 					check(rect.has_point(use), "%s: el sitio de uso de %s queda dentro (%s)" % [name, f["tipo"], use])
+					for g in layout.furniture_in(room):
+						var gdef: Dictionary = layout.catalog[g["tipo"]]
+						if g["uid"] != f["uid"] and not gdef.get("techo", false):
+							var covered: Dictionary = layout.footprint(g["tipo"], g["celda"], g["rot"])
+							check(not (covered["solid"] + covered["seats"]).has(use), "%s: %s no tapa el sitio de uso de %s (%s)" % [name, g["tipo"], f["tipo"], use])
 			if preset["uso"] == "despacho":
 				var desk: Dictionary = layout.furniture_in(room, "ordenador")[0]
 				var chair: Vector2i = desk["celda"] + RestaurantLayout.rotate_cell(Vector2i(-1, 0), desk["rot"])
@@ -2523,6 +2528,10 @@ func test_room_presets_layout() -> void:
 		if desks.size() == 1:
 			var chair: Vector2i = desks[0]["celda"] + RestaurantLayout.rotate_cell(Vector2i(-1, 0), desks[0]["rot"])
 			check(rect.has_point(chair) and not sim.layout.wall_between(desks[0]["celda"], chair), "despacho %s: la silla, dentro y sin pared en medio" % size)
+		# Ni el jugador puede tapar la silla con otro mueble.
+		if desks.size() == 1:
+			var seat: Vector2i = desks[0]["celda"] + RestaurantLayout.rotate_cell(Vector2i(-1, 0), desks[0]["rot"])
+			check(sim.build_problem("planta_pequena", seat, 0) != "", "despacho %s: no se pone una planta en la silla" % size)
 	data.free()
 
 

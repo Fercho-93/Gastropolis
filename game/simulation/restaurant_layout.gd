@@ -362,7 +362,26 @@ func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int,
 			return "Choca con otro mueble"
 		if people.has(c):
 			return "Hay alguien en medio"
+	# La casilla desde la que se usa un mueble (la silla del ordenador, delante del inodoro)
+	# tiene que quedar libre: el gestor se sienta ahí aunque la prueba de paso dé por buena
+	# cualquier casilla «para sentarse», tenga encima lo que tenga.
+	var in_use := _use_spots(ignore_uid)
+	for c in fp["solid"] + fp["seats"]:
+		if in_use.has(c):
+			return "Ese sitio tiene que quedar libre"
+	if def.has("uso") and taken.has(cell + rotate_cell(v2i(def["uso"]), rot)):
+		return "Delante tiene que quedar sitio libre"
 	return _with_access_check(tipo, cell, rot, ignore_uid)
+
+
+## Casillas de uso de los muebles colocados (menos el que se está moviendo).
+func _use_spots(ignore_uid: int) -> Dictionary:
+	var out := {}
+	for f in furniture:
+		var def: Dictionary = catalog.get(f["tipo"], {})
+		if f["uid"] != ignore_uid and def.has("uso") and not def.get("techo", false):
+			out[f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"])] = true
+	return out
 
 
 ## Prueba de verdad que con el mueble en su sitio todo el local sigue siendo accesible.
