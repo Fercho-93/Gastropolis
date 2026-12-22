@@ -667,6 +667,7 @@ func choose_dish(who: Neighbor = null) -> String:
 ## ritmo y vive el momento (plato buenísimo, flojo, frío si se quedó esperando en el pase).
 func serve(g: CustomerGroup) -> void:
 	ai.ensure(g)
+	sim.kitchen.clear_pass(g)
 	var now := sim.minutes
 	var v := ai.cfg.get("visita", {}) as Dictionary
 	var c := ai.cfg.get("comer", {}) as Dictionary
@@ -674,7 +675,7 @@ func serve(g: CustomerGroup) -> void:
 		# Grupos sin IA (pruebas antiguas): cada plato es de un miembro, por orden.
 		for i in g.dishes.size():
 			g.items.append({ "receta": g.dishes[i], "quien": i % maxi(1, g.size) })
-	var cold := g.ready_since >= 0.0 and now - g.ready_since > float(v.get("plato_frio_tras", 5.0))
+	var cold := g.ready_since >= 0.0 and now - g.ready_since > float(v.get("plato_frio_tras", 5.0)) * sim.layout.pass_warmth
 	var quality := g.food_quality_sum / maxf(1.0, float(g.dishes_ready - g.poured))
 	var shared := 0
 	var has_food := false

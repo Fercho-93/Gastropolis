@@ -49,6 +49,22 @@
 		"descripcion": "Igual que la básica, pero con sitio para más fogones, horno o nevera."
 	},
 	{
+		"id": "cocina_completa",
+		"nombre": "Cocina completa",
+		"uso": "cocina",
+		"tamano": [5, 4],
+		"acabado": "crema",
+		"descripcion": "Lista para toda la carta: fogón, horno, nevera, mesa de trabajo, plancha, freidora y fregadero en línea contra la pared, más el pase y la cafetera.",
+		"extras": [
+			{ "tipo": "horno", "donde": "pared" },
+			{ "tipo": "nevera", "donde": "pared" },
+			{ "tipo": "mesa_acero", "donde": "pared" },
+			{ "tipo": "plancha", "donde": "pared" },
+			{ "tipo": "freidora", "donde": "pared" },
+			{ "tipo": "fregadero", "donde": "pared" }
+		]
+	},
+	{
 		"id": "despensa",
 		"nombre": "Despensa",
 		"uso": "almacen",

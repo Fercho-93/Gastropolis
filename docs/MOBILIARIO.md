@@ -445,7 +445,7 @@ niveles.
 | ✅ | `horno` | Horno de convección | E | 1 | 1.100 | horno | Kw 6 |
 | 🆕 | `horno_lena` | Horno de leña | P | 2 | 3.200 | horno, pizza | Amb 5 R4 si se ve desde el comedor · Cal 10 |
 | ✅ | `plancha` | Plancha y parrilla | E | 1 | 850 | plancha | Kw 5 |
-| 🆕 | `freidora` | Freidora doble | E | 1 | 700 | freidora | Lim −2 · Kw 4 |
+| ✅ | `freidora` | Freidora doble | E | 1 | 700 | freidora | Lim −2 · Vel 4 % · Kw 4 (pendiente) |
 | 🆕 | `wok` | Fuego de wok | E | 1 | 900 | wok | Kw 4 |
 | 🆕 | `salamandra` | Gratinador de pared | E | pared | 600 | gratinar | Vel 5 % platos gratinados |
 | 🆕 | `parrilla_carbon` | Parrilla de carbón | P | 1 | 1.400 | brasa | +5 calidad en carnes · Cal 8 · Lim −2 |
@@ -457,7 +457,7 @@ nuevas** y los tipos de cocina del GDD (italiana, asiática, hamburguesería, as
 
 | Estado | id | Nombre | Gama | Huella | Precio | Etiquetas | Efectos |
 |---|---|---|---|---|---|---|---|
-| 🆕 | `nevera_bajo` | Bajo mostrador refrigerado | B | 1 | 750 | nevera | Encimera encima · Kw 2 |
+| ✅ | `nevera_bajo` | Nevera bajo encimera | B | 1 | 750 | nevera | Encimera encima · Kw 2 (pendiente) |
 | ✅ | `nevera` | Nevera industrial (armario) | E | 1 | 1.400 | nevera | Kw 4 · conserva +2 días los frescos |
 | 🆕 | `congelador` | Arcón congelador | E | 1 | 900 | congelado | Los congelados no caducan · Kw 3 |
 | 🆕 | `abatidor` | Abatidor de temperatura | P | 1 | 2.400 | — | Vel 10 % en postres fríos · Lim +1 |
@@ -468,17 +468,23 @@ nuevas** y los tipos de cocina del GDD (italiana, asiática, hamburguesería, as
 | Estado | id | Nombre | Gama | Huella | Precio | Efectos |
 |---|---|---|---|---|---|---|
 | ✅ | `mesa_acero` | Mesa de trabajo | B | 1 | 380 | Vel 5 % |
-| 🆕 | `mesa_acero_balda` | Mesa con balda y tabla | E | 1 | 520 | Vel 7 % |
-| 🆕 | `estanteria_cocina` | Estantería de acero | B | 1 | 160 | +20 % capacidad de despensa si no hay despensa grande |
+| ✅ | `mesa_acero_balda` | Mesa con balda y tabla | E | 1 | 520 | Vel 7 % |
+| ✅ | `estanteria_cocina` | Estantería de cocina | B | 1 | 160 | Vel 2 % (lo previsto, +20 % de despensa si no hay una grande, queda pendiente) |
 | ✅ | `fregadero` | Fregadero industrial | B | 1 | 300 | Lim +2 |
 | ✅ | `lavavajillas` | Lavavajillas | E | 1 | 950 | Lim +4 · Kw 3 |
-| 🆕 | `lavavajillas_capota` | Lavavajillas de capota | P | 1 | 2.100 | Lim +6 · Vel 3 % · Kw 5 |
+| ✅ | `lavavajillas_capota` | Lavavajillas de capota | P | 1 | 2.100 | Lim +6 · Vel 3 % · Kw 5 |
 | ✅ | `campana` | Campana extractora | E | techo | 700 | Lim +3 · quita el calor de 4 fuegos |
 | 🆕 | `campana_mural` | Campana mural grande | P | techo, 2 | 1.300 | Lim +5 · quita el calor de 8 fuegos |
 | ✅ | `pase` | Mostrador de pase | B | 1 | 320 | Pase de platos |
-| 🆕 | `pase_caliente` | Pase con lámparas de calor | E | 1 | 650 | Los platos esperan 50 % más sin enfriarse |
+| ✅ | `pase_caliente` | Pase con lámparas de calor | E | 1 | 650 | Los platos esperan 50 % más sin enfriarse |
 | ✅ | `cafetera` | Cafetera de cocina | B | 1 | 160 | Café del gestor (energía) |
-| 🆕 | `cubo_reciclaje` | Cubos de reciclaje | B | 1 | 60 | Lim +1 · necesario en inspecciones (barrios con normativa) |
+| ✅ | `cubo_reciclaje` | Cubos de reciclaje | B | 1 | 60 | Lim +1 · necesario en inspecciones (barrios con normativa) |
+
+**Cómo está hecha la línea** (`kitchen_models.gd`): todos los aparatos tienen la encimera a la
+misma altura (`KitchenModels.TOP`, 0,88 m; el pase, 0,91) con su peto, así que en fila forman una
+sola encimera. Los de chapa se eligen en cinco acabados (acero, crema, verde salvia, rojo cereza y
+azul noche; ranura `cuerpo` de las variantes). Los modelos van **limpios y apagados**: lo que se
+cuece, la lumbre y los platos del pase los pone `kitchen_view.gd` según lo que se cocina de verdad.
 
 Fichas de la cocina (estilo común: **acero inoxidable** `c7ccd1`, partes negras `3d4248`,
 tiradores `b0bec5`, fuegos `e2553b` luminosos):

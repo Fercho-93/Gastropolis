@@ -1,5 +1,5 @@
 {
-	"_nota": "Cómo se hace cada receta, paso a paso: lo siguen los cocineros y el gestor cuando cocina él. 'hasta' = fracción del plato hecha al acabar el paso; 'sitio' = dónde se pone (nevera, encimera, fuego, horno, plancha, cafetera, pase; si la cocina no lo tiene, el que haga sus veces); 'actividad' = gesto y utensilios (BotCooking); 'texto' = lo que se lee en su ficha. No cambian lo que tarda el plato.",
+	"_nota": "Cómo se hace cada receta, paso a paso: lo siguen los cocineros y el gestor cuando cocina él. 'hasta' = fracción del plato hecha al acabar el paso; 'sitio' = dónde se pone (nevera, encimera, fuego, horno, plancha, freidora, cafetera, pase; si la cocina no lo tiene, el que haga sus veces); 'actividad' = gesto y utensilios (BotCooking); 'texto' = lo que se lee en su ficha. No cambian lo que tarda el plato.",
 	"recetas": {
 		"ensalada_mixta": [
 			{ "hasta": 0.15, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo la verdura" },
@@ -53,9 +53,10 @@
 			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Emplatando" }
 		],
 		"patatas_bravas": [
-			{ "hasta": 0.1, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo la salsa brava" },
-			{ "hasta": 0.36, "sitio": "encimera", "actividad": "cortar", "texto": "Cortando las patatas" },
-			{ "hasta": 0.76, "sitio": "fuego", "actividad": "freir", "texto": "Friendo las patatas" },
+			{ "hasta": 0.1, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo el tomate y el pimentón" },
+			{ "hasta": 0.32, "sitio": "encimera", "actividad": "cortar", "texto": "Cortando las patatas" },
+			{ "hasta": 0.6, "sitio": "freidora", "actividad": "freir_cesta", "texto": "Friendo las patatas" },
+			{ "hasta": 0.78, "sitio": "fuego", "actividad": "sofreir", "texto": "Haciendo la salsa brava" },
 			{ "hasta": 0.88, "sitio": "encimera", "actividad": "alinar", "texto": "Echando la salsa brava" },
 			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Emplatando" }
 		],
@@ -63,7 +64,7 @@
 			{ "hasta": 0.1, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo la leche" },
 			{ "hasta": 0.34, "sitio": "fuego", "actividad": "remover", "texto": "Ligando la bechamel" },
 			{ "hasta": 0.58, "sitio": "encimera", "actividad": "amasar", "texto": "Dando forma a las croquetas" },
-			{ "hasta": 0.88, "sitio": "fuego", "actividad": "freir", "texto": "Friendo las croquetas" },
+			{ "hasta": 0.88, "sitio": "freidora", "actividad": "freir_cesta", "texto": "Friendo las croquetas" },
 			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Emplatando" }
 		],
 		"flan": [

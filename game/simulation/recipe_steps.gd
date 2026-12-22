@@ -4,12 +4,17 @@ extends RefCounted
 ## según cómo va el plato. Los siguen igual los cocineros (Kitchen) y el gestor (ManagerCooking).
 
 const PATH := "res://data/cocina_pasos.json"
-const PLACES := ["nevera", "encimera", "fuego", "horno", "plancha", "cafetera", "pase"]
+const PLACES := ["nevera", "encimera", "fuego", "horno", "plancha", "freidora", "cafetera", "pase"]
 ## Gestos que sabe hacer un personaje (BotCooking).
-const ACTIVITIES := ["nevera", "cortar", "batir", "mezclar", "alinar", "amasar", "decorar", "remover", "sofreir", "freir",
+const ACTIVITIES := ["nevera", "cortar", "batir", "mezclar", "alinar", "amasar", "decorar", "remover", "sofreir", "freir", "freir_cesta",
 	"voltear", "echar", "vigilar", "flambear", "plancha", "hornear", "vigilar_horno", "sacar_horno", "servir", "cafe_maquina", "emplatar"]
 ## Si la cocina no tiene ese sitio, dónde se hace lo mismo (en orden); al final, en el fogón.
 const INSTEAD := { "nevera": ["encimera", "pase"], "encimera": ["pase"], "cafetera": ["encimera", "pase"], "pase": ["encimera"] }
+
+## Sitios donde un plato se hace al calor: ahí se queda mientras el cocinero hace otra cosa.
+const HEAT := ["fuego", "horno", "plancha", "freidora"]
+## Sin el aparato, el mismo gesto en el fogón (lo que no esté aquí se remueve en la olla).
+const AT_STOVE := { "freir_cesta": "freir", "plancha": "sofreir", "emplatar": "emplatar", "servir": "servir" }
 
 static var _recipes := {}
 
@@ -32,6 +37,26 @@ static func index_at(steps: Array, done: float) -> int:
 		if done < float(steps[i]["hasta"]):
 			return i
 	return steps.size() - 1
+
+
+## El paso al calor en que está (o por el que va) un plato, o {} si aún no ha llegado al fuego o
+## ya ha salido. `waiting`: lo ha dejado el gestor haciéndose solo, así que siempre está en uno.
+static func heat_step(recipe_id: String, done: float, waiting := false) -> Dictionary:
+	var steps := of(recipe_id)
+	var index := index_at(steps, done)
+	var before := {}
+	var after := {}
+	for i in steps.size():
+		if steps[i]["sitio"] in HEAT:
+			if i <= index:
+				before = steps[i]
+			elif after.is_empty():
+				after = steps[i]
+	if waiting:
+		return before if not before.is_empty() else after
+	if before.is_empty() or (after.is_empty() and not steps[index]["sitio"] in HEAT):
+		return {}
+	return before
 
 
 ## Comprueba que todas las recetas tienen pasos coherentes. Devuelve la lista de errores.

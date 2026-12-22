@@ -100,6 +100,10 @@ var open_plan := false
 const NONE := Vector2i(-999, -999)
 ## Lo que trae el plano de fábrica (en un local diáfano, nada): se le suma lo construido.
 var _fixed_cook_stations: Array[Vector2i] = []
+## Los puestos con fogón de obra (los comprados son muebles y se dibujan como tales).
+var fixed_cook_stations: Array[Vector2i]:
+	get:
+		return _fixed_cook_stations
 var _fixed_pass := NONE
 var _fixed_waiter_homes: Array[Vector2i] = []
 var _fixed_manager_home := NONE
@@ -121,6 +125,8 @@ var kitchen_buildable := {}
 ## Lo que da la cocina: equipos disponibles (etiqueta -> cuántos), platos más que cada
 ## cocinero lleva a la vez, fracción de tiempo que se ahorra y limpieza que aporta.
 var kitchen_tags := {}
+## Cuánto más aguantan calientes los platos en el pase (1 = lo normal; con lámparas, más).
+var pass_warmth := 1.0
 var kitchen_capacity := 0
 var kitchen_speed := 0.0
 var kitchen_cleanliness := 0.0
@@ -530,6 +536,7 @@ func _rebuild() -> void:
 	kitchen_capacity = 0
 	kitchen_speed = 0.0
 	kitchen_cleanliness = 0.0
+	pass_warmth = 1.0
 	stools.clear()
 	objects = _fixed_objects.duplicate(true)
 	RoomUsage.refresh(self)
@@ -546,6 +553,7 @@ func _rebuild() -> void:
 		kitchen_capacity += int(def.get("capacidad", 0))
 		kitchen_speed += float(def.get("rapidez", 0.0))
 		kitchen_cleanliness += float(def.get("limpieza", 0.0))
+		pass_warmth = maxf(pass_warmth, float(def.get("aguanta_caliente", 1.0)))
 		if def.get("taburete", false):
 			stools.append(f["celda"])
 		if def.has("objeto"):

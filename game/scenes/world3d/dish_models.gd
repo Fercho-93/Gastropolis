@@ -150,6 +150,74 @@ static func bottle(root: Node3D, recipe_id: String) -> void:
 	Shapes.lathe(root, [[0.0368, 0.04], [0.0368, 0.095]], Vector3.ZERO, Color("f7f1e2"), false)
 
 
+## Lo que se está haciendo solo en un aparato, con el origen en el centro de su casilla y el
+## frente hacia +z: "olla", "sarten", "horno", "plancha" o "freidora".
+static func cooking(recipe_id: String, kind: String) -> Node3D:
+	var root := Node3D.new()
+	var tints := look(recipe_id)
+	var top := KitchenModels.TOP
+	match kind:
+		"olla":
+			flame(root, Vector3(0, top + 0.012, 0))
+			var pot := _part(root, Vector3(0, top + 0.03, 0))
+			_pot(pot)
+			FurnitureModels._cyl(pot, 0.139, 0.139, 0.006, Vector3(0, 0.135, 0), color(tints["sarten"]), false)
+			_scatter(pot, Vector3(0, 0.14, 0), 0.1, 6, 0.014, tints["trozos"])
+		"sarten":
+			flame(root, Vector3(0, top + 0.012, 0))
+			var pan := _part(root, Vector3(0, top + 0.03, 0))
+			var radius := 0.2 if recipe_id == "paella_marisco" else 0.165
+			_pan(pan, radius, true)
+			FurnitureModels._cyl(pan, radius * 0.86, radius * 0.8, 0.01, Vector3(0, 0.018, 0), color(tints["sarten"]), false)
+			_cubes(pan, Vector3(0, 0.03, 0), radius * 0.72, 9, 0.026, tints["trozos"])
+		"horno":
+			var glow := Shapes.panel(root, Vector3(0.58, 0.32, 0.006), 0.08, 0.002, Vector3(0, 0.38, 0.481), color("c9571c"), false)
+			FurnitureModels._shine(glow, color("ff7a1e"), 0.9)
+			var food := served(recipe_id)
+			food.scale = Vector3(1.4, 1.3, 0.06)
+			food.position = Vector3(0, 0.28, 0.488)
+			root.add_child(food)
+		"plancha":
+			for k in 2:
+				var steak := _part(root, Vector3(-0.12 + k * 0.24, top + 0.04, 0.14))
+				Shapes.pad(steak, Vector3(0.17, 0.034, 0.12), 0.05, 0.014, Vector3.ZERO, color("8a3f28"), false)
+				for j in 3:
+					Shapes.pad(steak, Vector3(0.012, 0.004, 0.1), 0.004, 0.001, Vector3(-0.045 + j * 0.045, 0.018, 0), color("38190e"), false)
+		"freidora":
+			fryer(root, recipe_id, Vector3(0.21, top - 0.05, 0.05))
+	MeshMerge.merge(root, "haciendo|%s|%s" % [kind, recipe_id])
+	return root
+
+
+## La cesta de la freidora con lo que se fríe (y espuma si está dentro del aceite).
+static func fryer(root: Node3D, recipe_id: String, at: Vector3, foam := true) -> void:
+	KitchenModels.fryer_basket(root, at, false)
+	if recipe_id == "croquetas":
+		for k in 6:
+			FurnitureModels._sphere(root, 0.024, at + Vector3(-0.07 + (k % 3) * 0.07, 0.07, -0.05 + (k / 3) * 0.1), color("c98a45"), false).scale = Vector3(1.0, 0.9, 1.6)
+	else:
+		_cubes(root, at + Vector3(0, 0.055, 0), 0.1, 12, 0.032, look(recipe_id)["trozos"])
+	if foam:
+		for k in 9:
+			FurnitureModels._sphere(root, 0.016 + 0.006 * (k % 3), at + Vector3(sin(k * 2.4) * 0.12, 0.066, cos(k * 2.4) * 0.17), color("fff3cf"), false).scale.y = 0.5
+
+
+## La lumbre de un quemador encendido: corona azul con puntas naranjas.
+static func flame(root: Node3D, at: Vector3) -> void:
+	FurnitureModels._shine(FurnitureModels._ring(root, 0.092, 0.013, at, color("4aa3ff"), false), color("3a8cff"), 1.4)
+	for k in 8:
+		var a := k * TAU / 8.0
+		var tip := Shapes.lathe(root, [[0.0, 0.0], [0.014, 0.008], [0.0, 0.034]], at + Vector3(cos(a) * 0.1, 0, sin(a) * 0.1), color("ff9a3a"), false)
+		FurnitureModels._shine(tip, color("ff7a1e"), 1.3)
+
+
+static func _part(root: Node3D, at: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = at
+	root.add_child(n)
+	return n
+
+
 # --- Mientras se cocina --------------------------------------------------------------------
 
 ## Sartén de `radius`; con `handle`, el mango va hacia +z (hacia quien cocina).

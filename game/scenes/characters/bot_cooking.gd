@@ -10,7 +10,7 @@ extends RefCounted
 ## brazos, así que las manos se llevan directamente a donde hacen falta.
 
 ## Alto de lo que hay encima de cada mueble (KitchenModels).
-const TOPS := { "encimera": 0.88, "pase": 0.915, "fuego": 0.845, "plancha": 0.85, "cafetera": 0.9 }
+const TOPS := { "encimera": 0.88, "pase": 0.915, "fuego": 0.91, "plancha": 0.9, "freidora": 0.9, "cafetera": 0.88 }
 ## Cuánto se acerca al mueble y a qué altura quiere los ojos.
 const REACH := { "nevera": -0.02, "horno": -0.08 }
 const REACH_COUNTER := 0.27
@@ -18,8 +18,11 @@ const EYES_AT := 1.06
 const EYES := 0.56
 const WOOD := Color("b98a55")
 const STEEL := KitchenModels.BRIGHT
-const NO_STEP := {}
 
+## Catálogo de muebles (lo pone el mundo): de ahí sale el color de la puerta que se abre.
+static var catalog := {}
+
+var _door := STEEL
 var bot: Bot
 var station: Node3D
 ## Piezas que se mueven: nombre -> nodo.
@@ -47,7 +50,7 @@ func _init(of: Bot) -> void:
 
 ## Lo que hace ahora; vacío = deja de cocinar y recoge los utensilios.
 func set_step(step: Dictionary) -> void:
-	var key := "%s|%s|%s|%s" % [step.get("actividad", ""), step.get("receta", ""), step.get("sitio", ""), step.get("mueble", "")] if not step.is_empty() else ""
+	var key := "%s|%s|%s|%s|%s" % [step.get("actividad", ""), step.get("receta", ""), step.get("sitio", ""), step.get("mueble", ""), step.get("acabado", "")] if not step.is_empty() else ""
 	if key == _key:
 		return
 	_key = key
@@ -59,12 +62,18 @@ func set_step(step: Dictionary) -> void:
 	recipe = step.get("receta", "")
 	place = step.get("sitio", "")
 	furniture = step.get("mueble", "")
+	_door = _door_color(furniture, step.get("acabado", ""))
 	if kind != "":
 		_build()
 
 
 func active() -> bool:
 	return kind != ""
+
+
+## ¿Va de camino con algo en las manos?
+func carries() -> bool:
+	return kind.begins_with("llevar")
 
 
 func _top() -> float:
@@ -78,7 +87,7 @@ func _raise() -> float:
 ## Acerca (o devuelve a su sitio) el cuerpo, poco a poco.
 func settle(delta: float) -> void:
 	since += delta
-	var goal := Vector3(0, _raise(), -float(REACH.get(place, REACH_COUNTER))) if active() else Vector3.ZERO
+	var goal := Vector3(0, _raise(), -float(REACH.get(place, REACH_COUNTER))) if active() and not carries() else Vector3.ZERO
 	_offset = _offset.lerp(goal, minf(1.0, delta * 9.0))
 	if _offset.length() < 0.002 and not active():
 		_offset = Vector3.ZERO
@@ -91,6 +100,13 @@ func animate(t: float) -> void:
 	bot._rig.position.z = _offset.z / s
 	bot._rig.position.y += _offset.y / s
 	if not active():
+		return
+	if carries():
+		# Andando: el cuerpo va a su paso y las manos sujetan la bandeja por delante.
+		var held := Vector3(0, (0.42 + bot._torso.position.y) * s + bot._rig.position.y * s, -0.3 * s)
+		parts["util"].position = held
+		_put_hand(bot._hand_l, -1.0, held + Vector3(-0.15, 0.0, 0.03))
+		_put_hand(bot._hand_r, 1.0, held + Vector3(0.15, 0.0, 0.03))
 		return
 	bot._rig.rotation.y = 0.0
 	_lean = 0.0
@@ -126,6 +142,12 @@ func _build() -> void:
 		_crate(_raise())
 	var look := DishModels.look(recipe)
 	match kind:
+		"llevar_genero", "llevar_bol", "llevar_plato":
+			_carried(_node("util"), look)
+		"freir_cesta":
+			DishModels.fryer(_node("util"), recipe, Vector3.ZERO, false)
+			for k in 9:
+				FurnitureModels._sphere(_node("burbuja%d" % k), 0.018, Vector3.ZERO, DishModels.color("fff3cf"), false)
 		"nevera":
 			_open_fridge()
 			var item := _node("cosa")
@@ -185,6 +207,7 @@ func _build() -> void:
 			var ball := _node("pieza")
 			FurnitureModels._sphere(ball, 0.024, Vector3.ZERO, DishModels.color("e2b777"), false).scale = Vector3(0.9, 0.9, 1.6)
 		"remover":
+			DishModels.flame(station, _pot_at() + Vector3(0, -0.018, 0))
 			var pot := _node("olla", _pot_at())
 			DishModels._pot(pot)
 			FurnitureModels._cyl(pot, 0.139, 0.139, 0.006, Vector3(0, 0.135, 0), DishModels.color(look["sarten"]), false)
@@ -192,6 +215,7 @@ func _build() -> void:
 			DishModels._scatter(bits, Vector3.ZERO, 0.1, 6, 0.014, look["trozos"])
 			_spoon(0.3)
 		"sofreir", "freir", "voltear", "echar", "vigilar", "flambear":
+			DishModels.flame(station, _pan_at() + Vector3(0, -0.018, 0))
 			var pan := _node("sarten", _pan_at())
 			DishModels._pan(pan, _pan_radius(), true)
 			var frying := kind == "freir"
@@ -223,7 +247,7 @@ func _build() -> void:
 				_spoon(0.24, frying)
 		"plancha":
 			for k in 2:
-				var steak := _node("filete%d" % k, Vector3(-0.12 + k * 0.24, 0.875, -0.86))
+				var steak := _node("filete%d" % k, Vector3(-0.12 + k * 0.24, _top() + 0.02, -0.86))
 				Shapes.pad(steak, Vector3(0.17, 0.034, 0.12), 0.05, 0.014, Vector3.ZERO, DishModels.color("8a3f28"), false)
 				for j in 3:
 					Shapes.pad(steak, Vector3(0.012, 0.004, 0.1), 0.004, 0.001, Vector3(-0.045 + j * 0.045, 0.018, 0), DishModels.color("38190e"), false)
@@ -261,13 +285,29 @@ func _build() -> void:
 			food.add_child(DishModels.served(recipe))
 
 
+## Lo que lleva de un sitio a otro: el género de la nevera, lo cortado o el plato terminado.
+func _carried(held: Node3D, look: Dictionary) -> void:
+	if kind == "llevar_plato":
+		held.add_child(DishModels.served(recipe))
+		return
+	if DishModels.is_drink(recipe):
+		DishModels.bottle(held, recipe)
+		return
+	if kind == "llevar_bol":
+		DishModels._bowl(held, 0.12, STEEL)
+		DishModels._cubes(held, Vector3(0, 0.06, 0), 0.075, 9, 0.03, look["crudo"])
+		return
+	Shapes.pad(held, Vector3(0.32, 0.02, 0.22), 0.04, 0.008, Vector3(0, 0.0, 0), STEEL, false)
+	DishModels._scatter(held, Vector3(0, 0.045, 0), 0.085, 6, 0.042, look["crudo"])
+
+
 ## Donde se trabaja: a la derecha de la encimera, cerca del borde.
 func _work() -> Vector3:
 	return Vector3(0.1 if place != "pase" else 0.0, _top(), -0.71)
 
 
 func _pan_at() -> Vector3:
-	return Vector3(0.21, _top() + 0.015, -0.96)
+	return Vector3(0.21, _top(), -0.96)
 
 
 func _pot_at() -> Vector3:
@@ -315,7 +355,25 @@ func _spoon(length: float, slotted := false) -> void:
 
 
 ## La nevera abierta: el interior frío e iluminado, y la puerta girada a un lado.
+## El color de las puertas de este aparato con su acabado: el de los modelos (acero sin él).
+static func _door_color(tipo: String, finish: String) -> Color:
+	for v in catalog.get(tipo, {}).get("variantes", []):
+		if v["id"] == finish and v["colores"].has("cuerpo"):
+			var color := Color(String(v["colores"]["cuerpo"]))
+			return STEEL if color == KitchenModels.STEEL else color.lightened(0.07)
+	return STEEL
+
+
 func _open_fridge() -> void:
+	if furniture == "nevera_bajo":
+		var low := _node("dentro", Vector3(0.215, 0.38, -0.52))
+		FurnitureModels._shine(Shapes.panel(low, Vector3(0.39, 0.57, 0.012), 0.05, 0.004, Vector3.ZERO, Color("dff3fb"), false), Color("bfe6f7"), 0.7)
+		for k in 2:
+			Shapes.pad(low, Vector3(0.36, 0.014, 0.03), 0.01, 0.004, Vector3(0, -0.18 + k * 0.24, 0.02), STEEL, false)
+			DishModels._scatter(low, Vector3(0, -0.13 + k * 0.24, 0.025), 0.08, 3, 0.04, [["d23c32", "f3cf68", "6fae4a"], ["f3efe2", "b4473d", "86c25a"]][k])
+		var side := _node("puerta", Vector3(0.42, 0.38, -0.52))
+		Shapes.panel(side, Vector3(0.4, 0.6, 0.04), 0.06, 0.016, Vector3(-0.2, 0, 0.02), _door, false)
+		return
 	if furniture != "nevera":
 		return
 	var inside := _node("dentro", Vector3(0, 1.17, -0.572))
@@ -326,7 +384,7 @@ func _open_fridge() -> void:
 		DishModels._scatter(inside, Vector3(-0.2 + k * 0.05, -0.25 + k * 0.29, 0.03), 0.02, 2, 0.045, [["d23c32", "6fae4a"], ["f3efe2", "e9b64c"], ["b4473d", "f3cf68"]][k])
 		DishModels._scatter(inside, Vector3(0.17, -0.25 + k * 0.29, 0.03), 0.02, 2, 0.04, [["f3cf68", "e6c878"], ["7fc4e8", "7fc4e8"], ["86c25a", "f3efe2"]][k])
 	var hinge := _node("puerta", Vector3(0.41, 1.17, -0.57))
-	Shapes.panel(hinge, Vector3(0.8, 0.96, 0.05), 0.08, 0.02, Vector3(-0.4, 0, 0.03), STEEL, false)
+	Shapes.panel(hinge, Vector3(0.8, 0.96, 0.05), 0.08, 0.02, Vector3(-0.4, 0, 0.03), _door, false)
 
 
 ## El horno: la puerta que baja y el interior al rojo.
@@ -338,7 +396,7 @@ func _open_oven(opened: bool) -> void:
 	FurnitureModels._shine(glow, DishModels.color("ff7a1e"), 0.9)
 	if opened:
 		var hinge := _node("puerta", Vector3(0, 0.15, -0.5))
-		Shapes.panel(hinge, Vector3(0.76, 0.52, 0.035), 0.06, 0.012, Vector3(0, 0.26, 0), STEEL, false)
+		Shapes.panel(hinge, Vector3(0.76, 0.52, 0.035), 0.06, 0.012, Vector3(0, 0.26, 0), _door, false)
 	else:
 		var food := _node("comida", Vector3(0, 0.29, -0.505))
 		var shown := DishModels.served(recipe)
@@ -377,9 +435,12 @@ func _move(t: float) -> void:
 		"nevera":
 			# Abre, se asoma a buscar y saca lo que hace falta.
 			var reach := 0.5 + 0.5 * sin(t * 2.4 - 1.2)
-			_lean = 0.12 * reach
+			var low := furniture == "nevera_bajo"
+			_lean = (0.34 if low else 0.12) * reach
 			_left = Vector3(-0.2, 0.62, -0.26)
 			_right = Vector3(0.05, lerpf(0.72, 1.0, reach), lerpf(-0.3, -0.52, reach))
+			if low:
+				_right = Vector3(0.15, lerpf(0.7, 0.42, reach), lerpf(-0.3, -0.5, reach))
 			parts["cosa"].position = _right + Vector3(-0.03, 0.06, -0.04)
 			if parts.has("puerta"):
 				parts["puerta"].rotation.y = lerpf(0.0, 1.9, minf(1.0, since * 3.0))
@@ -445,6 +506,21 @@ func _move(t: float) -> void:
 			_aim_tool(_left, tip)
 			parts["comida"].position.y = 0.03 + (absf(sin(t * 16.0)) * 0.006 if kind == "freir" else 0.0)
 			parts["comida"].rotation.y = t * 0.5
+		"freir_cesta":
+			# Hunde la cesta, espera a que se doren y la sacude al sacarla.
+			var cycle := fposmod(t, 3.6) / 3.6
+			var up := smoothstep(0.62, 0.72, cycle) * (1.0 - smoothstep(0.92, 1.0, cycle))
+			var shake := sin(t * 24.0) * 0.012 * up
+			var at := Vector3(0.21 + shake, _top() - 0.07 + up * 0.2, -0.95)
+			parts["util"].position = at
+			parts["util"].rotation.x = -0.12 * up
+			_right = at + Vector3(0, 0.19, 0.36)
+			_left = Vector3(-0.16, _top() + 0.05, -0.52)
+			for k in 9:
+				var pop := fposmod(t * 2.2 + k * 0.37, 1.0)
+				parts["burbuja%d" % k].position = Vector3(0.21 + sin(k * 2.4) * 0.12, _top() - 0.004, -0.95 + cos(k * 2.4) * 0.17)
+				parts["burbuja%d" % k].scale = Vector3(1, 0.5, 1) * sin(pop * PI) * (1.0 - 0.8 * up)
+			_lean = 0.06
 		"voltear", "flambear":
 			# Baja la sartén, tira hacia arriba y la recoge en el aire.
 			var pan := _pan_at()
@@ -491,12 +567,12 @@ func _move(t: float) -> void:
 			var flip := clampf((cycle - 0.45) / 0.35, 0.0, 1.0)
 			for k in 2:
 				var steak: Node3D = parts["filete%d" % k]
-				steak.position.y = 0.875 + (sin(flip * PI) * 0.16 if k == which else 0.0)
+				steak.position.y = _top() + 0.02 + (sin(flip * PI) * 0.16 if k == which else 0.0)
 				steak.rotation.z = flip * PI if k == which else 0.0
 			var over: Vector3 = parts["filete%d" % which].position
 			_right = over + Vector3(0.05, 0.13 + 0.05 * sin(minf(cycle, 0.45) / 0.45 * PI), 0.24)
 			_tool(_right, Vector3(0.1, 0.2, 0))
-			_left = Vector3(-0.22, 0.95, -0.52)
+			_left = Vector3(-0.22, _top() + 0.07, -0.52)
 		"hornear", "sacar_horno":
 			# La bandeja entra hasta el fondo (o sale hacia él) con las dos manos.
 			var go := smoothstep(0.35, 1.5, since)

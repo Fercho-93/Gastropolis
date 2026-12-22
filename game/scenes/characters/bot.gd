@@ -297,7 +297,8 @@ func _animate() -> void:
 	_hand_plate.visible = carrying
 	_table_plate.visible = seated and eating
 	if _cooking != null:
-		_torso.rotation.x = 0.0
+		if not _cooking.carries():
+			_torso.rotation.x = 0.0
 		_cooking.animate(_idle_t)
 		if _cooking.active():
 			return

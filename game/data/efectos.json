@@ -6,7 +6,7 @@
 	"_cocina": "Efectos continuos de cada gesto de cocina (BotCooking); salen de la cazuela, la plancha o el horno mientras dura.",
 	"cocina": {
 		"remover": ["vapor_olla"], "sofreir": ["vapor_olla", "chisporroteo"], "freir": ["vapor_olla", "chisporroteo"],
-		"voltear": ["vapor_olla"], "echar": ["vapor_olla"], "vigilar": ["vapor_olla"],
+		"freir_cesta": ["vapor_olla", "chisporroteo"], "voltear": ["vapor_olla"], "echar": ["vapor_olla"], "vigilar": ["vapor_olla"],
 		"plancha": ["humo_brasa", "chisporroteo"], "flambear": ["ascuas"],
 		"hornear": ["calor_horno"], "vigilar_horno": ["calor_horno"], "sacar_horno": ["vapor_olla"],
 		"cafe_maquina": ["vapor_olla"], "nevera": ["frio"]

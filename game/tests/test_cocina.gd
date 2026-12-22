@@ -11,6 +11,10 @@ static func run(t) -> void:
 	_gestures(t)
 	_dishes(t)
 	_alone_in_kitchen(t)
+	_heat(t)
+	_full_kitchen(t)
+	_live_view(t)
+	_carrying(t)
 
 
 static func _sim(t, recipe_seed: int) -> RestaurantSim:
@@ -171,3 +175,95 @@ static func _alone_in_kitchen(t) -> void:
 	DebugActions.cook_yourself(sim)
 	t.check(sim.cooks().is_empty() and sim.manager.covering == "cocina", "«Cocinas tú»: solo cocina el gestor")
 	t.check(sim.menu.size() == sim.recipes.size(), "con todas las recetas en la carta")
+
+
+## Qué se ve haciéndose solo en cada momento de una receta.
+static func _heat(t) -> void:
+	for id in t.load_data()["recipes"]:
+		var steps := RecipeSteps.of(id)
+		var hot := steps.any(func(s): return s["sitio"] in RecipeSteps.HEAT)
+		t.check(RecipeSteps.heat_step(id, 0.0).is_empty(), "%s: al empezar no hay nada al fuego" % id)
+		t.check(RecipeSteps.heat_step(id, 1.0).is_empty(), "%s: al emplatar ya no queda nada al fuego" % id)
+		t.check(RecipeSteps.heat_step(id, 0.0, true).is_empty() != hot, "%s: lo que deja el gestor está al calor (si lo lleva)" % id)
+
+
+## La cocina completa: todo el equipo, a mano y con su acabado; y los aparatos nuevos sirven.
+static func _full_kitchen(t) -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 31)
+	data.free()
+	var missing := DebugActions.open_new_kitchen(sim)
+	t.check(missing == "", "el local con la cocina completa no echa nada en falta (%s)" % missing)
+	var layout := sim.layout
+	var types := layout.furniture.map(func(f): return f["tipo"])
+	for tipo in ["fogon", "pase", "cafetera", "horno", "nevera", "mesa_acero", "plancha", "freidora", "fregadero"]:
+		t.check(types.has(tipo), "la cocina completa trae %s" % tipo)
+	for f in layout.furniture:
+		if layout.catalog[f["tipo"]].get("zona", "") == "Cocina" and layout.catalog[f["tipo"]].has("variantes"):
+			t.check(f.get("variante", "") == "crema", "%s sale en el color de la cocina" % f["tipo"])
+	var home := sim.manager_cook_cell()
+	for place in Kitchen.PIECES:
+		t.check(sim.kitchen.spot_at(place, ManagerCooking.KEY, home) != RestaurantLayout.NONE, "en la cocina completa se llega a: %s" % place)
+	for id in sim.recipes:
+		t.check(sim.can_cook(id), "con la cocina completa se puede hacer: %s" % id)
+	t.check(sim.kitchen.appliance("freidora", ManagerCooking.KEY, home)["sitio"] == "freidora", "lo frito va a la freidora")
+	t.check(layout.fixed_cook_stations.is_empty(), "un fogón comprado no pinta otro de fábrica")
+	# Sin freidora, se fríe en la sartén.
+	var plain := _sim(t, 32)
+	var at := plain.kitchen.appliance("freidora", 1, plain.manager_cook_cell())
+	t.check(at["sitio"] == "fuego" and RecipeSteps.AT_STOVE["freir_cesta"] == "freir", "sin freidora se fríe en el fogón")
+	# Las lámparas de calor alargan lo que un plato aguanta.
+	t.check(is_equal_approx(layout.pass_warmth, 1.0), "un pase normal no calienta")
+	for f in layout.furniture:
+		if f["tipo"] == "pase":
+			f["tipo"] = "pase_caliente"
+	layout._rebuild()
+	t.check(is_equal_approx(layout.pass_warmth, 1.5) and layout.pass_cell != RestaurantLayout.NONE, "el pase caliente alarga un 50 % y sirve de pase")
+
+
+## Se ve lo que se está haciendo de verdad, y los platos del pase aparecen y desaparecen.
+static func _live_view(t) -> void:
+	var sim := _sim(t, 33)
+	for c in sim.cooks():
+		sim.fire(c)
+	var view := KitchenView.new()
+	view.sim = sim
+	view.refresh()
+	t.check(view.shown.is_empty(), "con la cocina parada no hay nada al fuego")
+	var g := CustomerGroup.new()
+	g.state = CustomerGroup.State.ESPERANDO_COMIDA
+	for id in ["macarrones_queso", "pollo_asado"]:
+		sim.manager.tickets.append({ "grupo": g, "receta": id, "tiempo": 5.0, "total": 10.0, "listo": false, "espera": 0.0 })
+	view.refresh()
+	t.check(view.shown.size() == 2, "cada plato en marcha se ve en su aparato (%s)" % [view.shown.keys()])
+	var before: Array = view.shown.values()
+	view.refresh()
+	t.check(view.shown.values() == before, "si nada cambia no se rehace nada")
+	sim.manager.tickets.clear()
+	sim.kitchen.pass_dishes.append({ "grupo": g, "receta": "pollo_asado" })
+	view.refresh()
+	t.check(view.shown.size() == 1 and String(view.shown.keys()[0]).begins_with("pase|"), "el plato terminado espera en el pase")
+	g.state = CustomerGroup.State.COMIENDO
+	view.refresh()
+	t.check(view.shown.is_empty(), "al servirlo desaparece del pase")
+	sim.kitchen.clear_pass(g)
+	t.check(sim.kitchen.pass_dishes.is_empty(), "y la cocina lo olvida")
+	view.free()
+	for id in sim.recipes:
+		for kind in ["olla", "sarten", "horno", "plancha", "freidora"]:
+			var model := DishModels.cooking(id, kind)
+			t.check(model.find_children("*", "MeshInstance3D", true, false).size() in range(1, 13), "%s en %s: pocas piezas" % [id, kind])
+			model.free()
+
+
+## De un sitio a otro se lleva algo en las manos.
+static func _carrying(t) -> void:
+	for what in ["llevar_genero", "llevar_bol", "llevar_plato"]:
+		for id in ["pollo_asado", "cana"]:
+			var bot := Bot.new()
+			bot.set_cooking({ "actividad": what, "receta": id })
+			t.check(bot._cooking.carries() and bot._cooking.parts["util"].get_child_count() > 0, "%s: lleva %s" % [id, what])
+			bot.set_cooking({})
+			t.check(not bot._cooking.carries(), "%s: al llegar lo suelta" % id)
+			bot.free()

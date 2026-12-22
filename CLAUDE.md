@@ -123,7 +123,7 @@ docs/
 |---|---|---|---|
 | Clientes (IA) | `simulation/restaurant_sim.gd`, `population.gd`, `neighbor.gd`, `person_sheet.gd`, `satisfaction.gd` | `perfiles.json`, `rasgos.json`, `demand.json` | GDD 5.1.1, 5.7 |
 | Personal (IA) | `simulation/staff_member.gd`, `schedule.gd`, `restaurant_sim.gd` | — | GDD 5.4 |
-| Cocina e inventario | `simulation/kitchen.gd`, `recipe_steps.gd` (pasos de cada receta), `manager_cooking.gd` (el gestor cocinando), `scenes/characters/bot_cooking.gd` (gestos y utensilios), `scenes/world3d/dish_models.gd` (platos), `simulation/inventory.gd`, `recipe_costing.gd`, `restaurant_sim.gd` | `recipes.json`, `cocina_pasos.json`, `ingredients.json` | GDD 5.5, 5.6 |
+| Cocina e inventario | `simulation/kitchen.gd`, `recipe_steps.gd` (pasos de cada receta), `manager_cooking.gd` (el gestor cocinando), `scenes/characters/bot_cooking.gd` (gestos y utensilios), `scenes/world3d/dish_models.gd` (platos), `kitchen_view.gd` (lo que está al fuego y en el pase), `simulation/inventory.gd`, `recipe_costing.gd`, `restaurant_sim.gd` | `recipes.json`, `cocina_pasos.json`, `ingredients.json` | GDD 5.5, 5.6 |
 | Economía y finanzas | `simulation/restaurant_sim.gd`, `ui/day_report.gd` | `restaurant_start.json`, `locales.json` | GDD 5.9 |
 | Construcción y mobiliario | `simulation/restaurant_layout.gd`, `local_expansion.gd`, `scenes/build/`, `ui/build_panel.gd` | `muebles.json`, `colecciones.json`, `habitaciones.json`, `suelos.json`, `paredes.json` | GDD 5.3, MOBILIARIO.md |
 | Baños | `simulation/bathrooms.gd`, `customers.gd`, `scenes/world3d/bathroom_models.gd`, `bathroom_view.gd` | `muebles.json`, `clientes_ia.json` | GDD 5.3 |

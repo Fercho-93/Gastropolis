@@ -72,6 +72,10 @@ func setup(restaurant_sim: RestaurantSim) -> void:
 	bathrooms = BathroomView.new()
 	add_child(bathrooms)
 	bathrooms.setup(sim)
+	BotCooking.catalog = sim.layout.catalog
+	var cooking := KitchenView.new()
+	add_child(cooking)
+	cooking.setup(sim)
 	# Efectos visuales (vapor, humo, confeti...): escuchan a la simulación.
 	fx = FxStage.new()
 	add_child(fx)
@@ -292,12 +296,24 @@ func _sync_staff(bot: Bot, s: StaffMember) -> void:
 ## Quien cocina, ya en su sitio: de cara al mueble y con los utensilios de su paso de la receta.
 func _pose_cooking(bot: Bot, mover: Mover, step: Dictionary) -> bool:
 	var there: bool = not step.is_empty() and mover.arrived() and mover.last_cell == step["celda"]
-	bot.set_cooking(step if there else {})
+	bot.set_cooking(step if there else _carried_step(mover, step))
 	if there:
 		bot.pose = Bot.Pose.DE_PIE
 		bot.activity = ""
 		bot.face_direction(Vector3(step["mira"].x, 0, step["mira"].y))
 	return there
+
+
+## De camino a otro paso de la receta, lo que lleva en las manos ({} si nada).
+func _carried_step(mover: Mover, step: Dictionary) -> Dictionary:
+	if step.is_empty() or int(step["paso"]) < 1 or not mover.is_moving() or mover.blocked:
+		return {}
+	var what := "llevar_bol"
+	if step["sitio"] == "pase" or step["actividad"] == "emplatar":
+		what = "llevar_plato"
+	elif int(step["paso"]) == 1:
+		what = "llevar_genero"
+	return { "actividad": what, "receta": step["receta"] }
 
 
 ## Postura y orientación de quien hace tareas de sala (camareros y el gestor).
@@ -522,7 +538,7 @@ func _build_furniture() -> void:
 		FixtureModels.counter(self, run[0], run[1])
 	_bar_items()
 	_build_partitions()
-	for cell in layout.cook_stations:
+	for cell in layout.fixed_cook_stations:
 		FixtureModels.stove(self, Vector3(cell.x + 1, 0, cell.y))
 	_build_office()
 	_build_coffee_machine()
@@ -548,7 +564,8 @@ func _bar_items() -> void:
 			FixtureModels.till(self, at)
 		elif i == cells.size() - 2:
 			FixtureModels.pastry_case(self, at)
-		else:
+		elif cells[i] != KitchenView.pass_surface(sim.layout):
+			# Donde salen los platos se deja sitio libre.
 			FixtureModels.counter_item(self, i % 3, at)
 
 

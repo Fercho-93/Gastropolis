@@ -338,6 +338,9 @@ Datos: `data/personal_ia.json` y `data/rasgos_personal.json`.
   `data/cocina_pasos.json`. `Kitchen.step_for` dice dónde ponerse y qué hacer según la parte del
   plato que va hecha. Si falta el mueble, se usa el que haga sus veces; si lo ocupa otro, sigue
   en su fogón. El gestor sigue los mismos pasos cuando cocina.
+- **Lo que se hace solo** (`kitchen_view.gd`): `RecipeSteps.heat_step` dice en qué aparato está un
+  plato aunque el cocinero esté en otro, y `Kitchen.appliance` dónde queda ese aparato (sin él, el
+  fogón: `AT_STOVE`). `Kitchen.pass_dishes` son los platos del pase; solo para verlos, no se guardan.
 - Respecto al GDD 5.4: no hay atributos de higiene ni resistencia; la resistencia la cubren
   la energía y los rasgos.
 

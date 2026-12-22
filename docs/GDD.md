@@ -776,7 +776,7 @@ Hito 1 en curso:
     equipo vuelve a ser una sala. No se mezclan usos: ni un fogón en unos baños ni una mesa
     en la cocina (hay que vaciarla antes).
   - **Habitaciones hechas** (Construir → Habitaciones, al final): baño individual 2×2, baños
-    de mujeres y de hombres 4×3, cocina básica 3×3, cocina amplia 5×3, despensa 3×2, despacho 2×2, ropero 2×1 y
+    de mujeres y de hombres 4×3, cocina básica 3×3, cocina amplia 5×3, cocina completa 5×4, despensa 3×2, despacho 2×2, ropero 2×1 y
     barra 5×3. Se toca el suelo, se arrastran para moverlas, «Girar» las gira y el tic las
     pone de una vez con paredes y puerta (si su uso las lleva), suelo y equipo básico. El
     precio del plano es el de verdad: se monta de prueba. Quedan como habitaciones libres.
@@ -1013,6 +1013,12 @@ Hito 1 en curso:
   pase, en la mano de quien lo lleva y en la mesa. En la cocina ya montada, el horno, la plancha
   y la nevera están en fila contra la pared: antes no se podía llegar al horno ni a la plancha.
   Menú de pruebas → «Cocinas tú».
+- **Cocina en marcha**: toda la línea de cocina rehecha a una misma altura y en cinco acabados;
+  se ve cada olla, sartén, horno, plancha y freidora con lo que se está haciendo, y los platos
+  terminados esperan en el pase; quien cocina lleva en las manos el género, lo cortado o el plato
+  de un sitio a otro. Aparatos nuevos: freidora, nevera bajo encimera, mesa con balda, estantería,
+  cubos de reciclaje, lavavajillas de capota y pase con lámparas de calor (los platos aguantan
+  calientes un 50 % más). Habitación hecha «Cocina completa». Menú de pruebas → «Cocina completa».
 - Siguiente: fases 4-7 del mobiliario (cocina por niveles, luz/ruido/temperatura,
   mantenimiento, terraza) y la gestión.
 

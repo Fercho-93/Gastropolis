@@ -86,7 +86,7 @@ static func _try(sim: RestaurantSim, id: String, origin: Vector2i, turned: bool,
 			continue
 		if layout.placement_problem(item["tipo"], item["celda"], item["rot"], -1, people) != "":
 			continue
-		layout.add_furniture(item["tipo"], item["celda"], item["rot"])
+		layout.add_furniture(item["tipo"], item["celda"], item["rot"], _finish(layout, preset, item["tipo"]))
 		cost["muebles"] += sim.furniture_price(item["tipo"])
 		if group != "":
 			placed[group] = true
@@ -153,17 +153,19 @@ static func _add_extras(sim: RestaurantSim, preset: Dictionary, room: Dictionary
 		var tipo: String = extra["tipo"]
 		if not layout.catalog.has(tipo) or cost + sim.furniture_price(tipo) > budget:
 			continue
-		for cell in _extra_spots(layout, String(extra["donde"]), rect):
+		for spot in _extra_spots(layout, String(extra["donde"]), rect):
+			var cell: Vector2i = spot[0]
+			var rot: int = spot[1]
 			# Dos adornos iguales, con al menos una casilla entre ellos (dos lámparas sobre la
 			# barra, repartidas).
 			if layout.furniture.any(func(f): return f["tipo"] == tipo and (f["celda"] - cell).length_squared() <= 1):
 				continue
-			if layout.placement_problem(tipo, cell, 0) != "":
+			if layout.placement_problem(tipo, cell, rot) != "":
 				continue
-			var uid := layout.add_furniture(tipo, cell, 0)
+			var uid := layout.add_furniture(tipo, cell, rot, _finish(layout, preset, tipo))
 			# Un adorno no puede cambiar el uso de la habitación ni dejarla sin funcionar.
 			var now := layout.room_at(rect.position)
-			if now.get("tipo", "") != room["tipo"] or not layout.room_ready(now) or layout.accessibility_problem() != "":
+			if now.get("tipo", "") != room["tipo"] or not layout.room_ready(now) or layout.accessibility_problem() != "" or not _fronts_free(layout, rect):
 				layout.remove_furniture(uid)
 				continue
 			cost += sim.furniture_price(tipo)
@@ -171,18 +173,46 @@ static func _add_extras(sim: RestaurantSim, preset: Dictionary, room: Dictionary
 	return cost
 
 
-## Casillas donde probar un adorno, en orden: «sobre:<tipo>» = encima de ese mueble (lo que
-## cuelga del techo); «rincon» = las esquinas, primero las del fondo.
-static func _extra_spots(layout: RestaurantLayout, where: String, rect: Rect2i) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	if where.begins_with("sobre:"):
+## El acabado de la habitación hecha («acabado» del JSON), si este mueble lo tiene.
+static func _finish(layout: RestaurantLayout, preset: Dictionary, tipo: String) -> String:
+	var wanted: String = preset.get("acabado", "")
+	for v in layout.catalog.get(tipo, {}).get("variantes", []):
+		if v["id"] == wanted:
+			return wanted
+	return ""
+
+
+## ¿Se puede uno poner delante de cada aparato de la cocina?
+static func _fronts_free(layout: RestaurantLayout, rect: Rect2i) -> bool:
+	for f in layout.furniture:
+		if rect.has_point(f["celda"]) and layout.catalog[f["tipo"]].get("zona", "") == "Cocina" \
+				and not layout.can_stand(f["celda"] + RestaurantLayout.rotate_cell(Vector2i(0, 1), f["rot"])):
+			return false
+	return true
+
+
+## [casilla, giro] donde probar un extra, en orden: «sobre:<tipo>» = encima de ese mueble (lo
+## que cuelga del techo); «rincon» = las esquinas, primero las del fondo; «pared» = de espaldas a
+## la pared, en fila: primero la del fondo y luego las de los lados.
+static func _extra_spots(layout: RestaurantLayout, where: String, rect: Rect2i) -> Array:
+	var out := []
+	if where == "pared":
+		for x in range(rect.position.x, rect.end.x):
+			out.append([Vector2i(x, rect.position.y), 0])
+		for y in range(rect.position.y, rect.end.y):
+			out.append([Vector2i(rect.position.x, y), 3])
+		for y in range(rect.position.y, rect.end.y):
+			out.append([Vector2i(rect.end.x - 1, y), 1])
+		for x in range(rect.position.x, rect.end.x):
+			out.append([Vector2i(x, rect.end.y - 1), 2])
+	elif where.begins_with("sobre:"):
 		for f in layout.furniture:
 			if f["tipo"] == where.substr(6) and rect.has_point(f["celda"]):
-				out.append(f["celda"])
+				out.append([f["celda"], 0])
 	elif where == "rincon":
 		var a := rect.position
 		var b := rect.end - Vector2i.ONE
 		for c in [a, Vector2i(b.x, a.y), Vector2i(a.x, b.y), b]:
-			if not out.has(c):
-				out.append(c)
+			if not out.has([c, 0]):
+				out.append([c, 0])
 	return out

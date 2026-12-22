@@ -68,7 +68,7 @@ func _update_steam() -> void:
 		_want(wanted, "m", m.cooking, m.mover)
 	elif m.tickets.any(func(t): return not t["listo"]):
 		var home := sim.manager_cook_cell()
-		var side: Vector2i = sim.kitchen._station_look(home)[0]
+		var side: Vector2i = sim.kitchen.station_look(home)[0]
 		wanted["m|vapor_olla"] = Vector2(home) + Vector2(side) * 0.97
 	var quality := FxSettings.quality()
 	var speed: int = Game.clock.speed if Game.has_game() else 1
