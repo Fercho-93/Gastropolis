@@ -359,8 +359,8 @@ hace la sala. El módulo Personal del ordenador muestra la aptitud de cada uno p
 4. **Nuevas necesidades**: aseos para clientes, sala de descanso para el personal.
 5. **Vida visual**: día y noche, luces, fachada y calle según el barrio, sonido.
 6. **Empezar de cero**: elegir un local vacío del barrio (tamaño, forma, precio) y montarlo.
-   - ✅ Primer paso: tras elegir barrio se **compra un local** (5 tamaños, de 9×8 a 16×14
-     casillas) con un presupuesto inicial de 66.000 € igual para todos; el precio del local
+   - ✅ Primer paso: tras elegir barrio se **compra un local** (5 tamaños, de 12×10 a 21×18
+     casillas, ampliables con obras hasta 28×22) con un presupuesto inicial de 66.000 € igual para todos; el precio del local
      se multiplica por lo caro que es el suelo del barrio. El local es un **espacio diáfano
      y en bruto**, como un solar de los Sims: solera de hormigón, paredes de bloque sin
      enlucir y sin ventanas; solo trae el hueco de la puerta a la calle. Suelos, pintura y
@@ -691,16 +691,21 @@ Hito 1 en curso:
 - ✅ Decorar y Construir más dinámicos (apartado 5.3, paso 4): coger y arrastrar muebles con
   tic verde y aspa roja, planos de habitaciones por aceptar, y ampliar el local comprado
   con licencia de obras arrastrando sus paredes.
+- ✅ Locales más grandes: los cinco que se venden miden bastante más (de 12×10 a 21×18
+  casillas; antes, de 9×8 a 16×14) **por el mismo precio**, y con obras se llega a 28×22. Al
+  comprar se anuncian las mesas de 4 que caben de verdad (de unas 8 a unas 30). Lo que frena
+  un local grande es llenarlo: levantarlo, amueblarlo y el personal. Las partidas ya
+  empezadas conservan el tamaño de su local, y el restaurante montado sigue siendo de 12×10.
 - ✅ Gráficos de las salas, primera mejora: sillas tapizadas con patas y respaldo, mesas de
   pie central con florero, plantas y árboles con flores, lámparas de latón, banco corrido,
   paredes con rodapié, zócalo y moldura, barra de madera con encimera de mármol y luz
-  cálida, fogones con ollas y campana, almacén con estanterías, y toldo a rayas. Fuera, como
-  una **maqueta**: el local sobre una parcela de césped con su trozo de calle (calzada,
-  bordillo, farolas y un seto), la acera de atrás, tres árboles y dos arriates de flores; la
-  parcela acaba en un corte de tierra y alrededor solo hay cielo (suave de día, azul noche de
-  noche), para que la vista se centre en el restaurante. La cámara empieza cerca, con
-  el restaurante llenando la pantalla, y alejarse tiene tope (se ve la parcela entera, sin
-  hueco vacío alrededor).
+  cálida, fogones con ollas y campana, almacén con estanterías, y toldo a rayas. Fuera, lo
+  mínimo para situar el restaurante: césped liso, una calle estrecha con su acera, bordillo y
+  farolas, tres árboles y dos arriates de flores. El césped y la calle siguen más allá de lo
+  que alcanza la cámara, así que nunca se ve hueco vacío alrededor (antes era una maqueta
+  recortada sobre el cielo). La cámara empieza con el local **llenando la pantalla, sea del
+  tamaño que sea**, y vuelve a ese encuadre al salir de Construir; alejarse tiene tope según
+  el tamaño del local: cabe entero, y poco más.
 - ✅ Cámara giratoria: girando los dos dedos (o con uno quieto y el otro alrededor; Q / E o el
   botón derecho en el ordenador) se gira la vista. Con dos dedos se mueve, se acerca y se gira
   a la vez, como en un mapa (`scenes/world3d/iso_camera.gd`): cada cosa se activa al pasar

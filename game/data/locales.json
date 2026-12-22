@@ -3,7 +3,7 @@
 		"id": "pequeno",
 		"nombre": "Local pequeño",
 		"descripcion": "Un bajo estrecho en una calle poco transitada. Barato y fácil de llevar con poco personal, pero hay que conocerlo para encontrarlo.",
-		"comedor": [5, 8],
+		"comedor": [8, 10],
 		"precio": 16000,
 		"calle": "Calle secundaria",
 		"visibilidad": 0.8
@@ -12,7 +12,7 @@
 		"id": "alargado",
 		"nombre": "Local alargado",
 		"descripcion": "Largo y estrecho, con la puerta en plena calle principal: lo ve todo el que pasa. Hay que cuidar los pasillos.",
-		"comedor": [6, 12],
+		"comedor": [8, 15],
 		"precio": 24000,
 		"calle": "Calle principal",
 		"visibilidad": 1.25
@@ -20,8 +20,8 @@
 	{
 		"id": "mediano",
 		"nombre": "Local mediano",
-		"descripcion": "El tamaño de siempre: comedor cuadrado y espacio para crecer, en una bocacalle tranquila.",
-		"comedor": [8, 10],
+		"descripcion": "Comedor casi cuadrado y espacio para crecer, en una bocacalle tranquila.",
+		"comedor": [12, 13],
 		"precio": 32000,
 		"calle": "Calle secundaria",
 		"visibilidad": 0.9
@@ -30,7 +30,7 @@
 		"id": "amplio",
 		"nombre": "Local amplio",
 		"descripcion": "En una esquina con dos fachadas: mucha visibilidad y sitio para muchas mesas.",
-		"comedor": [10, 12],
+		"comedor": [14, 15],
 		"precio": 44000,
 		"calle": "Esquina",
 		"visibilidad": 1.3
@@ -39,7 +39,7 @@
 		"id": "salon",
 		"nombre": "Gran salón",
 		"descripcion": "El más grande del barrio, en una plaza: mucho aforo, mucho que equipar y mucho que pagar.",
-		"comedor": [12, 14],
+		"comedor": [17, 18],
 		"precio": 58000,
 		"calle": "Plaza",
 		"visibilidad": 1.15

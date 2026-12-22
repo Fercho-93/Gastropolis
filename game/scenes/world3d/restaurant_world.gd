@@ -21,10 +21,15 @@ const WOOD := Color("a0673a")
 ## Lado de los trozos del césped y la calzada (ver _build_surroundings).
 const CHUNK := 6.0
 ## Ancho de la calzada de delante del local.
-const ROAD_WIDTH := 4.0
-## Césped que se deja a la derecha y delante del local (sitio para ampliar) y acera de atrás.
-const PLOT_MARGIN := 3.0
-const PLOT_MARGIN_BACK := 2.8
+const ROAD_WIDTH := 2.4
+## Casillas alrededor del local que se dibujan al detalle (lo que alumbran las farolas).
+const PLOT_MARGIN := 5.0
+## Cuánto siguen el césped y la calle más allá: más de lo que se ve al alejarse del todo.
+const GROUND_REACH := 40.0
+## Colores apagados, para que destaque el restaurante.
+const GRASS := Color("86ad74")
+const ROAD := Color("8d959b")
+const PAVEMENT := Color("c3c7c5")
 ## Hacia dónde se mira para "mirar a la cámara".
 const TOWARDS_CAMERA := Vector3(1, 0, 1)
 
@@ -630,47 +635,31 @@ func _build_storage(rect: Rect2i) -> void:
 				_cyl(0.16, 0.18, 0.34, p + Vector3(-0.25, 0.17, 0.3), Color("efe6cf"))
 
 
-## Fuera del local, como una maqueta: el local sobre una parcela de césped con su trozo de
-## calle delante (calzada, bordillo y farolas), la acera de atrás, unos pocos árboles y
-## arriates de flores. La parcela acaba en un corte limpio de tierra y alrededor solo queda el
-## cielo, para que la vista se centre en el restaurante (y haya pocas piezas que dibujar).
+## Fuera del local, lo justo para situarlo: césped liso, una calle estrecha delante con su
+## acera y sus farolas, tres árboles y dos arriates. El césped y la calle siguen hasta más allá
+## de lo que alcanza la cámara, así nunca se ve hueco vacío alrededor del restaurante.
 func _build_surroundings() -> void:
 	var plot := plot_rect()
 	var street_x := float(sim.layout.region.position.x)
 	var road_x := street_x - 0.5 - ROAD_WIDTH / 2.0
-	# Bloque de tierra bajo todo: se ve en los bordes, como el corte de una maqueta.
-	var soil := _box(Vector3(plot.size.x, 0.7, plot.size.y), Vector3(plot.get_center().x, -0.6, plot.get_center().y), Color("6f5c4c"))
-	soil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Césped en trozos: cada pieza recibe un número limitado de luces y así cada farola
-	# ilumina su trozo.
-	var gx := plot.position.x
-	while gx < plot.end.x - 0.01:
-		var sx := minf(CHUNK, plot.end.x - gx)
-		var gz := plot.position.y
-		while gz < plot.end.y - 0.01:
-			var sz := minf(CHUNK, plot.end.y - gz)
-			var piece := _box(Vector3(sx, 0.1, sz), Vector3(gx + sx / 2.0, -0.2, gz + sz / 2.0), Color("93c47d"))
-			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			gz += sz
-		gx += sx
-	# Calzada delante del local, de punta a punta de la parcela, con bordillo y rayas.
-	var gz2 := plot.position.y
-	while gz2 < plot.end.y - 0.01:
-		var sz2 := minf(CHUNK, plot.end.y - gz2)
-		var road := _box(Vector3(ROAD_WIDTH, 0.1, sz2), Vector3(road_x, -0.17, gz2 + sz2 / 2.0), Color("8d959b"))
-		road.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		gz2 += sz2
-	_box(Vector3(0.25, 0.14, plot.size.y), Vector3(street_x - 0.62, -0.12, plot.get_center().y), Color("d9dcdc"))
-	var z := plot.position.y + 1.0
-	while z < plot.end.y - 1.0:
-		_box(Vector3(0.12, 0.02, 1.4), Vector3(road_x, -0.115, z + 0.7), Color("f3f3ee")).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		z += 3.0
-	# Al otro lado de la calzada, un seto bajo que cierra la calle.
-	_box(Vector3(0.5, 0.4, plot.size.y - 0.3), Vector3(plot.position.x + 0.35, 0.05, plot.get_center().y), Color("5f9a48"))
-	# Acera detrás del local.
+	var far := plot.grow(GROUND_REACH)
+	# Cerca del local, el césped y la calzada van en trozos: cada pieza recibe un número
+	# limitado de luces y así cada farola ilumina su trozo. Lejos, donde no llega ninguna,
+	# bastan cuatro piezas grandes de césped y dos de calzada.
+	for piece in _chunks(plot):
+		_ground(piece, -0.15, GRASS)
+	for ring in _ring(far, plot):
+		_ground(ring, -0.15, GRASS)
+	var road := Rect2(road_x - ROAD_WIDTH / 2.0, plot.position.y, ROAD_WIDTH, plot.size.y)
+	for piece in _chunks(road):
+		_ground(piece, -0.12, ROAD)
+	_ground(Rect2(road.position.x, far.position.y, ROAD_WIDTH, plot.position.y - far.position.y), -0.12, ROAD)
+	_ground(Rect2(road.position.x, plot.end.y, ROAD_WIDTH, far.end.y - plot.end.y), -0.12, ROAD)
+	# Acera y bordillo a lo largo de toda la calle.
+	_ground(Rect2(street_x - 0.5, far.position.y, 1.2, far.size.y), -0.11, PAVEMENT)
+	_box(Vector3(0.2, 0.14, far.size.y), Vector3(street_x - 0.6, -0.12, far.get_center().y), Color("d9dcdc"))
 	var w := float(sim.layout.size.x)
 	var h := float(sim.layout.size.y)
-	_box(Vector3(plot.end.x - street_x - 0.5, 0.1, 1.6), Vector3((street_x + 0.5 + plot.end.x) / 2.0, -0.16, -1.6), Color("d5d8d6"))
 	# Farolas a lo largo del bordillo (de noche alumbran la calle).
 	for lz in range(-1, int(h) + 2, 4):
 		_street_lamp(Vector3(street_x - 0.45, 0, lz + 3.0))
@@ -678,18 +667,46 @@ func _build_surroundings() -> void:
 	_tree(Vector3(w + 1.6, 0, 0.6), 1.0)
 	_tree(Vector3(w + 1.8, 0, h + 1.4), 0.9)
 	_tree(Vector3(1.2, 0, h + 1.8), 0.95)
-	_flower_bed(Vector3(w * 0.45, 0, h + 1.2), 2.4)
-	_flower_bed(Vector3(w + 1.4, 0, h * 0.5), 2.0, true)
+	_flower_bed(Vector3(w * 0.45, 0, h + 0.6), 2.4)
+	_flower_bed(Vector3(w + 0.6, 0, h * 0.5), 2.0, true)
 	# Lo de la fachada lo pone el jugador: lo dibuja FacadeView (ver Facade).
 
 
-## Parcela que se dibuja alrededor del local (en casillas): el local, la calle de delante,
-## la acera de atrás y un margen de césped para ampliar.
+## Alrededores del local que se dibujan al detalle (en casillas): hasta donde llega la luz de
+## las farolas.
 func plot_rect() -> Rect2:
-	var street_x := float(sim.layout.region.position.x)
-	var x0 := street_x - 0.5 - ROAD_WIDTH - 0.8
-	var z0 := -PLOT_MARGIN_BACK
-	return Rect2(x0, z0, float(sim.layout.size.x) + PLOT_MARGIN - x0, float(sim.layout.size.y) + PLOT_MARGIN - z0)
+	var x0 := float(sim.layout.region.position.x) - 0.5 - PLOT_MARGIN
+	var z0 := -PLOT_MARGIN
+	return Rect2(x0, z0, float(sim.layout.size.x) + PLOT_MARGIN - x0, float(sim.layout.size.y) + PLOT_MARGIN * 2.0)
+
+
+## Pieza lisa de suelo con la cara de arriba a la altura `top`. No da sombra.
+func _ground(rect: Rect2, top: float, color: Color) -> void:
+	var piece := _box(Vector3(rect.size.x, 0.1, rect.size.y), Vector3(rect.get_center().x, top - 0.05, rect.get_center().y), color)
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Parte un rectángulo en trozos de CHUNK casillas de lado como mucho.
+static func _chunks(rect: Rect2) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var x := rect.position.x
+	while x < rect.end.x - 0.01:
+		var z := rect.position.y
+		while z < rect.end.y - 0.01:
+			out.append(Rect2(x, z, minf(CHUNK, rect.end.x - x), minf(CHUNK, rect.end.y - z)))
+			z += CHUNK
+		x += CHUNK
+	return out
+
+
+## Lo que queda de `outer` al quitarle `inner`, en cuatro rectángulos.
+static func _ring(outer: Rect2, inner: Rect2) -> Array[Rect2]:
+	return [
+		Rect2(outer.position.x, outer.position.y, outer.size.x, inner.position.y - outer.position.y),
+		Rect2(outer.position.x, inner.end.y, outer.size.x, outer.end.y - inner.end.y),
+		Rect2(outer.position.x, inner.position.y, inner.position.x - outer.position.x, inner.size.y),
+		Rect2(inner.end.x, inner.position.y, outer.end.x - inner.end.x, inner.size.y),
+	]
 
 
 ## Arriate: un marco de madera con tierra y matas de flores de colores.
