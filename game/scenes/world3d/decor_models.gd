@@ -30,6 +30,8 @@ static func build(root: Node3D, style: String, ghost: bool) -> bool:
 			_pendant(root, style, ghost)
 		"arco":
 			_arc_lamp(root, ghost)
+		"sombrilla":
+			_parasol(root, ghost)
 		"barril":
 			_barrel(root, ghost)
 		"bolas":
@@ -248,6 +250,39 @@ static func _arc_lamp(root: Node3D, ghost: bool) -> void:
 
 
 # --- Decoración ----------------------------------------------------------------------------
+
+## Cada paño llega desde el mástil hasta el volante festoneado. Los ocho usan la misma
+## malla y alternan dos telas para que se distinga la sombrilla también desde arriba.
+static func _canopy_panel() -> ArrayMesh:
+	var rings := []
+	for k in range(-3, 4):
+		var t := k / 3.0
+		var angle := t * PI / 8.0
+		var ray := Vector3(sin(angle), 0, cos(angle))
+		var edge := 1.445 + 0.073 * t * t
+		var profile := []
+		for p in [[0.495, 1.56], [0.32, 1.665], [0.018, 1.76], [0.018, 1.748],
+				[0.32, 1.653], [0.483, 1.55], [0.483, edge], [0.495, edge]]:
+			profile.append(ray * p[0] + Vector3.UP * p[1])
+		rings.append(profile)
+	return Shapes.sweep(rings, false, false)
+
+
+static func _parasol(root: Node3D, ghost: bool) -> void:
+	var stripe := FurnitureModels._c("tela", Color("2e5e74"))
+	var wood := FurnitureModels.WOOD
+	Shapes.lathe(root, [[0.205, 0.0], [0.214, 0.035], [0.2, 0.06], [0.046, 0.075], [0.04, 0.17]], Vector3.ZERO, Color("c4b8a5"), ghost)
+	FurnitureModels._cyl(root, 0.023, 0.026, 1.62, Vector3(0, 0.97, 0), wood, ghost)
+	FurnitureModels._cyl(root, 0.04, 0.042, 0.09, Vector3(0, 1.4, 0), FurnitureModels.BRASS, ghost)
+	var panel := FurnitureModels._mesh("sombrilla", _canopy_panel)
+	for k in 8:
+		var angle := k * TAU / 8.0
+		var color := stripe if k % 2 == 0 else FurnitureModels.CLOTH
+		FurnitureModels._add(root, panel, Vector3.ZERO, color, ghost).rotation.y = angle
+		var ray := Vector3.BACK.rotated(Vector3.UP, angle + PI / 8.0)
+		FurnitureModels._rod(root, Vector3(0, 1.4, 0), Vector3(0, 1.57, 0) + ray * 0.41, 0.009, wood, ghost)
+	FurnitureModels._sphere(root, 0.037, Vector3(0, 1.778, 0), FurnitureModels.BRASS, ghost)
+
 
 static func _barrel(root: Node3D, ghost: bool) -> void:
 	var wood := Color("8a5a35")

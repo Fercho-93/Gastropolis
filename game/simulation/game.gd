@@ -15,8 +15,8 @@ const MENU_SCENE := "res://scenes/start/main_menu.tscn"
 const NEW_GAME_SCENE := "res://scenes/start/start_screen.tscn"
 ## Tiempo real mínimo entre dos guardados seguidos por cambios (obras, compras...).
 const SAVE_COOLDOWN := 2.0
-const BUILT_LOCAL_MESSAGE := "El edificio ya está en pie. Pon habitaciones ya hechas (cocina, despensa, baños...) o dibuja una vacía: sus muebles deciden qué es. Suelos, pintura y muebles, en Decorar."
-const EMPTY_LOCAL_MESSAGE := "Has comprado un solar. Levanta el edificio: «Edificio entero» de una vez o «Habitación» a habitación. Luego, en Habitaciones, cocina y despensa ya hechas."
+const BUILT_LOCAL_MESSAGE := "Elige habitaciones equipadas o dibuja una vacía. En Sala y terrazas puedes montar un comedor o servir al aire libre."
+const EMPTY_LOCAL_MESSAGE := "Levanta el edificio de una vez o por habitaciones. Añade despensa y cocina o monta un bar de bebidas y tapas frías."
 
 var clock := SimClock.new(1, 11, 30)
 var sim: RestaurantSim:
@@ -234,6 +234,7 @@ func fast_forward_to(hour: float) -> void:
 ## carta ni género (el camino de la comida desde el principio); "cocina_completa": local nuevo con
 ## la cocina hecha más grande y el gestor solo; "cocinas_tu": el montado, sin cocineros y con toda
 ## la carta; "habitaciones": un salón con todas las habitaciones hechas y el despacho estropeado;
+## "bar_tapas": bar con terraza, mirador y servicio sin cocina.
 ## "comida" y "cena": el montado, ya en hora
 ## punta; "quiebra": el montado, casi sin dinero; "oficinistas": distrito de oficinas un
 ## martes a la hora de comer; "familias": barrio acomodado un domingo a mediodía.
@@ -241,6 +242,15 @@ func start_scenario(scenario: String) -> void:
 	var barrio_id: String = _sim.barrio.get("id", DEFAULT_BARRIO) if _sim != null else DEFAULT_BARRIO
 	if scenario == "vacio":
 		start(barrio_id, GameData.locales.keys()[0])
+		return
+	if scenario == "bar_tapas":
+		start(barrio_id, "mediano")
+		resume_build = {}
+		DebugActions.tapas_bar(_sim)
+		fast_forward_to(12.0)
+		for size in [2, 4, 2]:
+			DebugActions.spawn_group(_sim, size)
+		fast_forward(10.0)
 		return
 	if scenario == "cocina_completa":
 		start(barrio_id, "mediano")

@@ -92,7 +92,7 @@ static func faces_dining(layout: RestaurantLayout, e: Vector2i) -> bool:
 ## habitaciones, o de un comedor)
 static func _faces_dining(layout: RestaurantLayout, e: Vector2i) -> bool:
 	for c in EdgeGrid.edge_cells(e):
-		if layout.inside(c) and layout.room_at(c).get("tipo", "comedor") == "comedor":
+		if layout.inside(c) and layout.dining_at(c):
 			return true
 	return false
 
@@ -288,6 +288,9 @@ static func own_border(layout: RestaurantLayout, room: Dictionary) -> Array[Vect
 		var shared := false
 		for other in layout.rooms:
 			if other["id"] == room["id"]:
+				continue
+			# Una terraza abierta contigua no necesita el muro de la galería.
+			if other["tipo"] == "terraza":
 				continue
 			for c in EdgeGrid.edge_cells(e):
 				if (other["rect"] as Rect2i).has_point(c):

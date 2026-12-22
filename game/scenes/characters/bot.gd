@@ -12,6 +12,8 @@ const WHITE := Color(0.96, 0.95, 0.93)
 const ACCENTS := [Color("e05a5a"), Color("4f8fdb"), Color("58b368"), Color("e0a23b"), Color("9b6fd1"), Color("e07fb1"), Color("3fb3b0")]
 ## Altura de la silla: cuánto se eleva el personaje al sentarse.
 const SEAT_HEIGHT := 0.16
+## El plato cuelga de la raíz del personaje y queda a 25 cm del centro del tablero.
+const TABLE_PLATE := Vector3(0, 0.458, -0.75 + TableModels.CHAIR_INSET)
 const FOOT_Z := -0.03
 
 ## Mallas, materiales y texturas compartidos por todos los personajes.
@@ -111,7 +113,7 @@ func setup(bot_role: Role, seed_value: int) -> void:
 	_add_plate(_hand_plate, accent)
 	_torso.add_child(_hand_plate)
 	_table_plate = Node3D.new()
-	_table_plate.position = Vector3(0, 0.46 - SEAT_HEIGHT, -0.4)
+	_table_plate.position = TABLE_PLATE
 	_add_plate(_table_plate, accent)
 	add_child(_table_plate)
 
@@ -191,6 +193,7 @@ func set_thought(icon: String, tint: Color = Color.WHITE) -> void:
 ## Los niños son más pequeños.
 func make_child() -> void:
 	scale = Vector3.ONE * 0.72
+	_table_plate.position = TABLE_PLATE / scale
 
 
 ## Gira poco a poco para mirar en la dirección indicada (en el plano del suelo).

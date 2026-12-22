@@ -6,7 +6,8 @@
 			"precio": 0,
 			"ambiente": 0,
 			"color": "f3e6d3",
-			"descripcion": "El color de siempre."
+			"zocalo": "7f9f83",
+			"descripcion": "Pintura crema con zócalo verde de cuarterones."
 		},
 		{
 			"id": "azul",
@@ -14,6 +15,7 @@
 			"precio": 12,
 			"ambiente": 0,
 			"color": "b9d2ea",
+			"zocalo": "5f7fa6",
 			"descripcion": "Fresca y luminosa."
 		},
 		{
@@ -22,7 +24,36 @@
 			"precio": 12,
 			"ambiente": 1,
 			"color": "c4d8bf",
+			"zocalo": "6f8a6c",
 			"descripcion": "Verde suave, relajante."
+		},
+		{
+			"id": "arcilla",
+			"nombre": "Pintura arcilla",
+			"precio": 14,
+			"ambiente": 1,
+			"color": "edb496",
+			"zocalo": "a4513f",
+			"descripcion": "Pared de tono melocotón y cuarterones de color teja."
+		},
+		{
+			"id": "lino",
+			"nombre": "Lino y añil",
+			"precio": 18,
+			"ambiente": 1,
+			"color": "f4ecd8",
+			"zocalo": "365471",
+			"descripcion": "Pintura clara sobre un zócalo añil con moldura de marfil."
+		},
+		{
+			"id": "vidriado",
+			"nombre": "Azulejo esmeralda",
+			"precio": 35,
+			"ambiente": 2,
+			"color": "42887d",
+			"rugosidad": 0.24,
+			"relieve": 0.7,
+			"descripcion": "Piezas vidriadas a mano con bordes oscuros y reflejos verdes. Para la barra o la cocina."
 		},
 		{
 			"id": "ladrillo",

@@ -33,6 +33,8 @@ const TESTS := [
 	"res://tests/test_mobiliario.gd", "res://tests/test_banos.gd", "res://tests/test_cocina.gd",
 	"res://tests/test_cocina_pasos.gd", "test_camera_follows_fingers", "test_camera_centers_layout",
 	"test_editorial_list_row", "res://tests/test_deslizar.gd", "res://tests/test_puerta_calle.gd",
+	"res://tests/test_servicio_bar.gd", "res://tests/test_acabados.gd", "res://tests/test_muebles_bar.gd",
+	"res://tests/test_reformas.gd",
 ]
 
 

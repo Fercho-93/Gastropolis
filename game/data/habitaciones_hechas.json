@@ -117,5 +117,40 @@
 			{ "tipo": "colgante_edison", "donde": "sobre:barra_bar" },
 			{ "tipo": "planta_pequena", "donde": "rincon" }
 		]
+	},
+	{
+		"id": "altas",
+		"nombre": "Rincón de tapeo",
+		"uso": "comedor",
+		"tamano": [4, 3],
+		"suelo": "madera_natural",
+		"equipo": [["mesa_alta_2", 1, 0, 0], ["mesa_alta_2", 1, 2, 0]],
+		"descripcion": "Dos mesas altas para cuatro, con paso entre ambas. Prueba a colocarlas junto a la entrada o la barra."
+	},
+	{
+		"id": "bistro",
+		"nombre": "Comedor familiar",
+		"uso": "comedor",
+		"tamano": [6, 4],
+		"equipo": [["mesa_4", 1, 1, 0], ["mesa_2", 4, 1, 1]],
+		"extras": [{ "tipo": "planta_pequena", "donde": "rincon" }],
+		"descripcion": "Una mesa de cuatro y otra de dos con un pasillo central. Puedes abrir el restaurante sin instalar una barra."
+	},
+	{
+		"id": "patio",
+		"nombre": "Terraza con parasol",
+		"uso": "terraza",
+		"tamano": [4, 3],
+		"equipo": [["mesa_terraza_2", 1, 1, 0], ["sombrilla", 3, 0, 0]],
+		"descripcion": "Dos plazas a la sombra, con suelo de barro. Colócala junto a la calle o en el extremo opuesto."
+	},
+	{
+		"id": "mirador",
+		"nombre": "Mirador acristalado",
+		"uso": "galeria",
+		"tamano": [5, 4],
+		"equipo": [["mesa_terraza_2", 1, 1, 1], ["mesa_terraza_2", 3, 1, 1]],
+		"puerta": [2, 3, "abajo"],
+		"descripcion": "Cuatro plazas junto a los ventanales. La puerta central da paso a las dos mesas."
 	}
 ]

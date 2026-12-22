@@ -6,14 +6,25 @@ extends RefCounted
 
 const CHROME := Color("d8dde2")
 const OAK := Color("b07a4a")
+## El cliente sentado lleva su plato consigo. El mismo desnivel se aplica al tablero,
+## los taburetes, los personajes y los platos pendientes de recoger.
+const HIGH_RISE := 0.24
+## La silla ocupa su casilla entera para los caminos. Dentro de ella, acercamos el
+## asiento y a su ocupante al tablero para que puedan alcanzar la comida.
+const CHAIR_INSET := 0.23
 
 
-## Mesa con sus sillas alrededor (respaldo hacia fuera). El tablero queda siempre a la misma
-## altura (0,45) y el asiento a la de los personajes sentados.
+## Mesa con sus sillas alrededor (respaldo hacia fuera). El tablero normal queda a 0,45.
 static func build(root: Node3D, def: Dictionary, ghost: bool) -> void:
 	var style: String = def.get("estilo", "madera")
 	var chair := "listones"
 	match style:
+		"alta":
+			_high_table(root, ghost)
+			chair = "taburete"
+		"terraza":
+			_mosaic_table(root, ghost)
+			chair = "lona"
 		"elegante":
 			# Mesa redonda con mantel blanco que cae en pliegues, camino de tela, vela y flores.
 			FurnitureModels._cyl(root, 0.2, 0.22, 0.03, Vector3(0, 0.015, 0), FurnitureModels.IRON, ghost)
@@ -107,11 +118,46 @@ static func build(root: Node3D, def: Dictionary, ghost: bool) -> void:
 			Shapes.pad(root, Vector3(0.68, 0.06, 0.68), 0.1, 0.01, Vector3(0, 0.378, 0), edge, ghost)
 			for corner in [Vector3(-0.29, 0, -0.29), Vector3(0.29, 0, -0.29), Vector3(-0.29, 0, 0.29), Vector3(0.29, 0, 0.29)]:
 				Shapes.lathe(root, [[0.016, 0.0], [0.024, 0.05], [0.032, 0.2], [0.022, 0.27], [0.034, 0.3], [0.034, 0.36]], corner, edge, ghost)
-	if style != "baja" and style != "diner":
+	if style not in ["baja", "diner", "alta"]:
 		FurnitureModels._vase(root, Vector3(0, 0.45, 0), ghost)
 	for offset in RestaurantLayout.SEAT_OFFSETS[int(def.get("plazas", 2))]:
-		var s := Vector3(offset.x, 0, offset.y)
-		_chair(root, s, s.normalized(), chair, ghost)
+		var away := Vector3(offset.x, 0, offset.y)
+		_chair(root, away * (1.0 - CHAIR_INSET), away, chair, ghost)
+
+
+## Pie de hierro, aro de latón y madera maciza. Los objetos del centro dejan libre el
+## borde del tablero por los cuatro lados para poder servir también a grupos de cuatro.
+static func _high_table(root: Node3D, ghost: bool) -> void:
+	var wood := FurnitureModels._c("madera", OAK)
+	var h := 0.45 + HIGH_RISE
+	Shapes.lathe(root, [[0.28, 0.0], [0.27, 0.022], [0.07, 0.062], [0.042, 0.11], [0.042, h - 0.11], [0.18, h - 0.06]], Vector3.ZERO, FurnitureModels.IRON, ghost)
+	for k in 3:
+		var ray := Vector3.RIGHT.rotated(Vector3.UP, TAU * k / 3.0)
+		FurnitureModels._rod(root, Vector3(0, 0.18, 0), Vector3(0, 0.18, 0) + ray * 0.26, 0.014, FurnitureModels.IRON, ghost)
+	FurnitureModels._ring(root, 0.26, 0.014, Vector3(0, 0.18, 0), FurnitureModels.BRASS, ghost)
+	Shapes.lathe(root, [[0.39, h - 0.065], [0.416, h - 0.058], [0.416, h - 0.04]], Vector3.ZERO, FurnitureModels.BRASS, ghost)
+	Shapes.lathe(root, [[0.41, h - 0.043], [0.425, h - 0.024], [0.415, h - 0.004], [0.397, h]], Vector3.ZERO, wood, ghost)
+	for i in range(-2, 3):
+		var z := i * 0.15
+		var width := 2.0 * sqrt(0.39 * 0.39 - z * z)
+		FurnitureModels._box(root, Vector3(width, 0.002, 0.006), Vector3(0, h, z), wood.darkened(0.23), ghost)
+	# Servilletero de sobremesa con el canto de las servilletas a la vista.
+	FurnitureModels._rbox(root, Vector3(0.135, 0.095, 0.07), Vector3(0, h + 0.048, 0), FurnitureModels.IRON, ghost, 0.01)
+	FurnitureModels._box(root, Vector3(0.112, 0.026, 0.04), Vector3(0, h + 0.102, 0), FurnitureModels.CLOTH, ghost)
+	FurnitureModels._box(root, Vector3(0.13, 0.012, 0.072), Vector3(0, h + 0.035, 0), FurnitureModels.BRASS, ghost)
+
+
+## Mosaico radial de rombos vidriados sobre un pie de madera torneada.
+static func _mosaic_table(root: Node3D, ghost: bool) -> void:
+	var glaze := FurnitureModels._c("ceramica", Color("367893"))
+	Shapes.lathe(root, [[0.245, 0.0], [0.25, 0.02], [0.09, 0.06], [0.05, 0.12], [0.065, 0.18], [0.043, 0.33], [0.18, 0.395]], Vector3.ZERO, OAK, ghost)
+	Shapes.lathe(root, [[0.395, 0.392], [0.43, 0.41], [0.43, 0.438], [0.415, 0.45]], Vector3.ZERO, glaze, ghost)
+	FurnitureModels._cyl(root, 0.39, 0.39, 0.006, Vector3(0, 0.448, 0), FurnitureModels.CERAMIC, ghost)
+	for k in 12:
+		var a := k * TAU / 12.0
+		var center := Vector3(0.295 * sin(a), 0.452, 0.295 * cos(a))
+		FurnitureModels._box(root, Vector3(0.096, 0.004, 0.096), center, glaze, ghost).rotation.y = a + PI / 4.0
+	FurnitureModels._ring(root, 0.19, 0.006, Vector3(0, 0.451, 0), glaze, ghost)
 
 
 static func _candle(root: Node3D, at: Vector3, ghost: bool) -> void:
@@ -131,6 +177,23 @@ static func _chair(root: Node3D, s: Vector3, away: Vector3, kind: String, ghost:
 			for b in [-1.0, 1.0]:
 				FurnitureModels._rod(root, at.call(a * spread, top, b * spread), at.call(a * (spread + splay), radius * 0.4, b * (spread + splay)), radius, color, ghost)
 	match kind:
+		"taburete":
+			var fabric := FurnitureModels._c("tela", FurnitureModels.VELVET)
+			var h := 0.19 + HIGH_RISE
+			legs.call(FurnitureModels.IRON, h - 0.045, 0.085, 0.05, 0.016)
+			FurnitureModels._ring(root, 0.16, 0.012, at.call(0, 0.15, 0), FurnitureModels.BRASS, ghost)
+			Shapes.lathe(root, [[0.14, h - 0.07], [0.185, h - 0.058], [0.185, h - 0.044]], s, FurnitureModels.BRASS, ghost)
+			Shapes.lathe(root, [[0.175, h - 0.045], [0.19, h - 0.02], [0.16, h], [0.0, h]], s, fabric, ghost)
+		"lona":
+			var canvas := FurnitureModels._c("tela", Color("2e5e74"))
+			# Las patas en aspa y dos largueros de haya sostienen el respaldo a rayas.
+			for sign in [-1, 1]:
+				FurnitureModels._rod(root, at.call(sign * 0.145, 0.01, 0.145), at.call(sign * 0.145, 0.18, -0.15), 0.016, OAK, ghost)
+				Shapes.tube(root, [at.call(sign * 0.164, 0.01, -0.15), at.call(sign * 0.164, 0.18, 0.15), at.call(sign * 0.164, 0.55, 0.215)], 0.016, OAK, ghost, false)
+			Shapes.pad(root, Vector3(0.36, 0.034, 0.36), 0.05, 0.012, at.call(0, 0.17, 0), canvas, ghost)
+			for k in 3:
+				var cloth := canvas if k != 1 else FurnitureModels.CLOTH
+				Shapes.wrap(root, 0.43, 0.79, 0.069, 0.016, away, at.call(0, 0.318 + k * 0.068, -0.207 + k * 0.012), cloth, ghost, 0.0, 0.012)
 		"terciopelo":
 			# Butaquita de terciopelo: asiento redondo mullido y respaldo que abraza, ribeteado.
 			var fabric := FurnitureModels._c("tela", FurnitureModels.VELVET)

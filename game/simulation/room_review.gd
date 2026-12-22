@@ -34,7 +34,7 @@ static func gaps(layout: RestaurantLayout, rect: Rect2i) -> Array[Vector2i]:
 
 
 ## ¿Es un cuarto con paredes? (tiene alguna suya y no le falta más de la mitad)
-static func _walled(layout: RestaurantLayout, rect: Rect2i) -> bool:
+static func is_walled(layout: RestaurantLayout, rect: Rect2i) -> bool:
 	var own := RoomDoor.around(rect).filter(func(e: Vector2i): return not WallPlan.is_shell(layout, e))
 	return not own.is_empty() and gaps(layout, rect).size() * 2 < own.size()
 
@@ -44,7 +44,7 @@ static func issues(sim: RestaurantSim, room: Dictionary) -> Array[String]:
 	var layout := sim.layout
 	var rect: Rect2i = room["rect"]
 	var out: Array[String] = []
-	if not sim.room_has_walls(room["tipo"]) or not _walled(layout, rect):
+	if not sim.room_has_walls(room["tipo"]) or not is_walled(layout, rect):
 		return out
 	var outside := misplaced(layout, room)
 	for f in outside:

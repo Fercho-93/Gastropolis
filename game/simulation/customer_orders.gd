@@ -26,6 +26,36 @@ func poured(recipe_id: String) -> bool:
 	return cat == "bebida" or cat == "cafe"
 
 
+## Una tapa fría, igual que una bebida, se puede servir sin pasar por la cocina.
+func direct(recipe_id: String) -> bool:
+	return poured(recipe_id) or sim.recipes[recipe_id].get("en_barra", false)
+
+
+## Carta sugerida para abrir sin fogones.
+func bar_menu() -> Array[String]:
+	var ids: Array[String] = []
+	for id in sim.recipes:
+		if direct(id):
+			ids.append(id)
+	return ids
+
+
+## El tipo de servicio depende de la carta. Agotar las existencias de un plato
+## principal durante la jornada no convierte un restaurante en un bar.
+func bar_service() -> bool:
+	for id in sim.menu:
+		if not direct(id):
+			return false
+	return not sim.menu.is_empty()
+
+
+func has_mains() -> bool:
+	for id in sim.menu:
+		if category(id) == "principal":
+			return true
+	return false
+
+
 ## ¿Se puede servir ahora? (en la carta, con equipo e ingredientes).
 func available(recipe_id: String) -> bool:
 	return sim.menu.has(recipe_id) and sim.can_cook(recipe_id) \
@@ -100,6 +130,8 @@ func order_round(g: CustomerGroup) -> Array[Dictionary]:
 		"bebidas":
 			_drinks(g, list, float(ai.visit("bebida_al_sentarse", 0.85)))
 		"comida":
+			if not has_mains():
+				return _snacks(g)
 			for mind in g.minds:
 				var dish := _take("principal", mind.who, mind.is_child, mind.member)
 				if not dish.is_empty():
@@ -130,6 +162,28 @@ func order_round(g: CustomerGroup) -> Array[Dictionary]:
 				mind.wants.clear()
 		"copas":
 			_drinks(g, list, 0.8)
+	return list
+
+
+## Sin principales se pide todo junto. Cada persona puede venir a tomar solo
+## una bebida o café, o acompañarlo con una tapa. También admite una merienda.
+func _snacks(g: CustomerGroup) -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	for mind in g.minds:
+		var snack := _take("entrante", mind.who, mind.is_child, mind.member)
+		if snack.is_empty():
+			snack = _take("postre", mind.who, mind.is_child, mind.member)
+		if not snack.is_empty():
+			mind.main_dish = snack["receta"]
+			list.append(snack)
+		if g.rounds_done.has("bebidas"):
+			continue
+		var coffee := not mind.is_child and sim.rng.randf() < float(sim.customers.ai.visit("cafe_prob", 0.15))
+		var drink := _take("cafe" if coffee else "bebida", mind.who, mind.is_child, mind.member)
+		if drink.is_empty() and not mind.is_child:
+			drink = _take("bebida" if coffee else "cafe", mind.who, false, mind.member)
+		if not drink.is_empty():
+			list.append(drink)
 	return list
 
 

@@ -145,7 +145,8 @@ static func _try(sim: RestaurantSim, id: String, origin: Vector2i, turns: int, d
 		"next_room": layout._next_room_id, "next_uid": layout._next_uid,
 	}
 	var cost := { "obras": 0.0, "suelos": 0.0, "muebles": 0.0 }
-	layout.add_room(tipo, rect, true)
+	# El uso exterior depende del cerramiento, aunque cambien las mesas.
+	layout.add_room(tipo, rect, not layout.room_types[tipo].get("mesas", false))
 	var room := layout.room_at(rect.position)
 	for item in arrangement["equipo"]:
 		problem = _equipment_problem(layout, item, people)
@@ -154,7 +155,7 @@ static func _try(sim: RestaurantSim, id: String, origin: Vector2i, turns: int, d
 		layout.add_furniture(item["tipo"], item["celda"], item["rot"], _finish(layout, preset, item["tipo"]))
 		cost["muebles"] += sim.furniture_price(item["tipo"])
 	var front: Vector2i = arrangement["frente"]
-	out["natural"] = layout.inside(front) and layout.can_stand(front) and layout.room_at(front).get("tipo", "comedor") == "comedor"
+	out["natural"] = layout.inside(front) and layout.can_stand(front) and layout.dining_at(front)
 	# Paredes y puerta, si su uso las lleva (una barra o un ropero son abiertos).
 	if problem == "" and sim.room_has_walls(tipo):
 		problem = _walls_problem(layout, rect)
@@ -176,7 +177,7 @@ static func _try(sim: RestaurantSim, id: String, origin: Vector2i, turns: int, d
 		for x in range(rect.position.x, rect.end.x):
 			for y in range(rect.position.y, rect.end.y):
 				cells.append(Vector2i(x, y))
-		var material: String = layout.room_types.get(tipo, {}).get("suelo", "")
+		var material: String = preset.get("suelo", layout.room_types.get(tipo, {}).get("suelo", ""))
 		if layout.floor_catalog.has(material):
 			var changes := layout.floor_changes(cells, material)
 			cost["suelos"] = sim.floor_paint_cost(changes, material)
@@ -218,7 +219,7 @@ static func _equipment_problem(layout: RestaurantLayout, item: Dictionary, peopl
 		# El pase se recoge por fuera: ese lado tiene que dar a la sala, no a la calle ni a otro
 		# cuarto.
 		var pick_up := RoomReview.use_cell(layout, item["tipo"], item["celda"], item["rot"])
-		if not layout.inside(pick_up) or not layout.can_stand(pick_up) or layout.room_at(pick_up).get("tipo", "comedor") != "comedor":
+		if not layout.inside(pick_up) or not layout.can_stand(pick_up) or not layout.dining_at(pick_up):
 			return "El pase tiene que dar a la sala: gírala o muévela"
 	var reason := layout.placement_problem(item["tipo"], item["celda"], item["rot"], -1, people)
 	return "%s: %s" % [def["nombre"], reason.to_lower()] if reason != "" else ""

@@ -11,7 +11,7 @@ signal done
 const DECOR_TABS := [["mesas", "Mesas", "table"], ["plantas", "Plantas", "leaf"], ["decoracion", "Decoración", "gem"],
 		["luces", "Luces", "lamp"], ["servicio", "Servicio", "bell"], ["cocina", "Cocina", "chef"], ["equipo", "Equipo", "rooms"], ["suelos", "Suelos", "floor"], ["paredes", "Paredes", "roller"],
 		["ventanas", "Ventanas", "window"], ["puertas", "Puertas", "door"], ["cuadros", "Cuadros", "frame"]]
-const BUILD_TABS := [["habitaciones", "Habitaciones", "rooms"], ["tabiques", "Muros", "grid"],
+const BUILD_TABS := [["habitaciones", "Habitaciones", "rooms"], ["salas", "Sala y terrazas", "sun"], ["tabiques", "Muros", "grid"],
 		["fachada", "Fachada", "home"], ["ampliar", "Ampliar local", "building"]]
 const TABS := DECOR_TABS + BUILD_TABS
 const PAPER := UiStyle.PAPER
@@ -56,6 +56,7 @@ var _ambience_toggle: Button
 var _size_row: HBoxContainer
 ## Para encuadrar el local al entrar en el modo (y no cada vez que cambia algo).
 var _was_visible := false
+var _framed_room := 0
 ## Barra flotante de la pieza elegida: distancia a la pieza y altura mínima (bajo la cabecera).
 const FLOAT_GAP := 70.0
 const FLOAT_TOP := 200.0
@@ -123,7 +124,7 @@ func _build_ui() -> void:
 	handle_box.add_child(_handle_icon)
 
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 10)
+	header.add_theme_constant_override("separation", 7)
 	column.add_child(header)
 	# Decorar / Construir: un selector de dos posiciones dentro de una pista gris.
 	var track := PanelContainer.new()
@@ -164,7 +165,7 @@ func _build_ui() -> void:
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.add_theme_constant_override("icon_max_width", 30)
 		b.add_theme_constant_override("h_separation", 2)
-		b.custom_minimum_size = Vector2(100, 84)
+		b.custom_minimum_size = Vector2(94, 84)
 		b.add_theme_font_size_override("font_size", 16)
 		UiStyle.style_tab(b, BLUE, Color.WHITE, Color(0, 0, 0, 0), INK)
 		var tab_on := UiStyle.box(BLUE, 22, 8, true)
@@ -189,7 +190,7 @@ func _build_ui() -> void:
 	var gap2 := Control.new()
 	gap2.custom_minimum_size = Vector2(12, 0)
 	header.add_child(gap2)
-	var finish := UiStyle.button("Listo", "verde", func(): done.emit(), Vector2(190, 76), 28, "check")
+	var finish := UiStyle.button("Listo", "verde", func(): done.emit(), Vector2(160, 76), 28, "check")
 	finish.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(finish)
 
@@ -247,16 +248,19 @@ func _build_ui() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	_actions.add_child(row)
-	_message = UiStyle.label("", 25, INK, 800)
+	_message = UiStyle.label("", 25, INK, 800, true)
 	_message.custom_minimum_size = Vector2(0, 66)
 	row.add_child(_message)
 	_buttons = HBoxContainer.new()
 	_buttons.add_theme_constant_override("separation", 10)
 	row.add_child(_buttons)
 
-	for axis in ["x", "y"]:
+	for axis in ["x", "y", "este", "oeste", "norte", "sur"]:
 		var h := WallHandle.new()
 		h.axis = axis
+		if axis not in ["x", "y"]:
+			h.custom_minimum_size = Vector2(70, 70)
+			h.size = h.custom_minimum_size
 		h.visible = false
 		add_child(h)
 		_handles[axis] = h
@@ -330,7 +334,9 @@ func _process(delta: float) -> void:
 			continue
 		var at := build.wall_handle(axis)
 		var center := build.camera.unproject_position(at)
-		var dir := Vector3(1, 0, 0) if axis == "x" else Vector3(0, 0, 1)
+		var dir := Vector3.RIGHT if axis in ["x", "este", "oeste"] else Vector3.BACK
+		if axis in ["oeste", "norte"]:
+			dir = -dir
 		h.direction = (build.camera.unproject_position(at + dir) - center).normalized()
 		h.position = center - h.size / 2.0
 		h.queue_redraw()
@@ -357,14 +363,15 @@ class WallHandle extends Control:
 
 	func _draw() -> void:
 		var c := size / 2.0
-		draw_circle(c + Vector2(0, 4), 44.0, Color(0.05, 0.12, 0.3, 0.25))
-		draw_circle(c, 44.0, Color.WHITE)
-		draw_circle(c, 38.0, UiStyle.BLUE)
+		var radius := c.x - 4.0
+		draw_circle(c + Vector2(0, 4), radius, Color(0.05, 0.12, 0.3, 0.25))
+		draw_circle(c, radius, Color.WHITE)
+		draw_circle(c, radius - 5, UiStyle.BLUE)
 		var d := direction
 		var n := Vector2(-d.y, d.x)
-		for k: float in [-9.0, 9.0]:
-			var tip: Vector2 = c + d * (k + 12.0)
-			draw_polyline(PackedVector2Array([tip - d * 13.0 + n * 13.0, tip, tip - d * 13.0 - n * 13.0]), Color.WHITE, 6.0, true)
+		for k: float in [-0.12, 0.38]:
+			var tip: Vector2 = c + d * (k * radius + 3.0)
+			draw_polyline(PackedVector2Array([tip + (n - d) * radius * 0.32, tip, tip - (d + n) * radius * 0.32]), Color.WHITE, 5.0, true)
 
 
 ## Arriba a la izquierda: «Modo Construir y Decorar» y, a la derecha, el modo libre.
@@ -476,6 +483,8 @@ func _show_tab(tab: String) -> void:
 	if changing:
 		_scroll.scroll_horizontal = 0
 	var layout := build.sim.layout
+	if changing and tab == "salas" and build.mode == BuildMode.Mode.NADA:
+		build.message = ""
 	match tab:
 		"suelos":
 			for id in layout.floor_catalog:
@@ -489,7 +498,7 @@ func _show_tab(tab: String) -> void:
 				var def: Dictionary = layout.wall_catalog["estilos"][id]
 				if def.get("en_bruto", false):
 					continue
-				var texture := FinishTextures.wall_texture(id)
+				var texture := FinishTextures.wall_sample(def)
 				var thumb := _swatch(texture) if texture != null else _color_swatch(Color(def["color"]))
 				_add_card("p:estilo:" + id, def["nombre"], "%d € por tramo · amb. %+d" % [int(def["precio"]), int(def["ambiente"])], thumb, build.choose_wall.bind("estilo", id))
 		"ventanas":
@@ -511,15 +520,23 @@ func _show_tab(tab: String) -> void:
 			if _wrong_rooms > 0:
 				_review_card("%d por arreglar" % _wrong_rooms)
 			_add_card("h:" + RoomStamp.FREE, "Habitación", "Vacía: tú la llenas", Icon.new("pared", "sala"), build.choose_room.bind(RoomStamp.FREE))
+			_remodel_card()
+			_add_card("h:", "Derribar", "Vende su equipo y paredes", Icon.new("quitar", ""), build.choose_room.bind(""))
 			_add_card("t:mover", "Mover puerta", "Cámbiala de pared · %d €" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "mover"), build.choose_inner.bind("mover"))
 			for preset in RoomPresets.catalog():
-				var use: Dictionary = layout.room_types.get(preset["uso"], {})
-				var size := RoomPresets.size_of(preset)
-				var icon := Icon.new("habitacion", preset["uso"], Color(use.get("color", "ffffff")))
-				icon.badge = "%d×%d" % [size.x, size.y]
-				_add_card("hh:" + preset["id"], preset["nombre"], "Con su equipo", icon, build.choose_preset.bind(preset["id"]))
+				if preset["uso"] not in RoomRemodel.DINING:
+					_preset_card(preset)
 			if _wrong_rooms == 0:
 				_review_card("Busca y arregla lo mal puesto")
+		"salas":
+			_remodel_card()
+			for preset in RoomPresets.catalog():
+				if preset["uso"] in RoomRemodel.DINING:
+					_preset_card(preset)
+			for id in RoomRemodel.DINING:
+				var def: Dictionary = layout.room_types[id]
+				var icon := Icon.new("plano", id, Color(def["color"]))
+				_add_card("h:" + id, def["nombre"], "A medida · sin muebles", icon, build.choose_room.bind(id))
 			_add_card("h:", "Derribar", "Vende su equipo y paredes", Icon.new("quitar", ""), build.choose_room.bind(""))
 		"tabiques":
 			if LotPlan.is_lot(layout):
@@ -562,13 +579,32 @@ func _show_tab(tab: String) -> void:
 				var def: Dictionary = layout.catalog[id]
 				if def.get("categoria", "") == "equipo":
 					var where: String = layout.room_types.get(def["solo_en"], {}).get("nombre", "")
-					_add_card("m:" + id, def["nombre"], "%d € · en %s" % [int(def["precio"]), where.to_lower()], _thumbnail(def), build.choose.bind(id))
+					_add_card("m:" + id, def["nombre"], "%d € · en %s" % [int(def["precio"]), where.to_lower()], _catalog_thumb(def, _thumbnail(def)), build.choose.bind(id))
 		_:
 			for id in layout.catalog:
 				var def: Dictionary = layout.catalog[id]
 				if def.get("categoria", "") == tab:
-					_add_card("m:" + id, def["nombre"], "%d € · %s" % [int(def["precio"]), _benefit(def)], _thumbnail(def), build.choose.bind(id))
+					_add_card("m:" + id, def["nombre"], "%d € · %s" % [int(def["precio"]), _benefit(def)], _catalog_thumb(def, _thumbnail(def)), build.choose.bind(id))
 	_refresh()
+
+
+func _remodel_card() -> void:
+	_add_card("h:" + BuildMode.EDIT_ROOM, "Reformar", "Ajusta tamaño o cerramiento", Icon.new("plano", "reforma", Color("9bb9e7")), build.choose_room.bind(BuildMode.EDIT_ROOM))
+
+
+func _preset_card(preset: Dictionary) -> void:
+	var layout := build.sim.layout
+	var use: Dictionary = layout.room_types[preset["uso"]]
+	var size := RoomPresets.size_of(preset)
+	var dining: bool = preset["uso"] in RoomRemodel.DINING
+	var icon := Icon.new("plano" if dining else "habitacion", preset["uso"], Color(use["color"]))
+	icon.data = preset
+	icon.badge = "%d×%d" % [size.x, size.y]
+	var seats := 0
+	for item in preset["equipo"]:
+		seats += int(layout.catalog[item[0]].get("plazas", 0))
+	var info := "%d plazas · con mesas" % seats if seats else "Con su equipo"
+	_add_card("hh:" + preset["id"], preset["nombre"], info, icon, build.choose_preset.bind(preset["id"]))
 
 
 ## Al ampliar se aleja la cámara para ver el local entero y lo que puede crecer.
@@ -581,6 +617,17 @@ func _frame_expansion() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var top := _header.get_global_rect().end.y + 20.0
 	build.camera.frame_area(ground, Rect2(40.0, top, view.x - 80.0, view.y - _bottom.size.y - 130.0 - top))
+
+
+## Al empezar a reformar, deja hueco para los cuatro tiradores incluso en una esquina.
+func _frame_room() -> void:
+	if not build.editing_room():
+		return
+	var view := get_viewport().get_visible_rect().size
+	var rect := Rect2(RestaurantLayout.rect_between(build.drag_from, build.drag_to))
+	rect.position -= Vector2(0.5, 0.5)
+	var top := _header.get_global_rect().end.y + 48.0
+	build.camera.frame_area(rect.grow(1.6), Rect2(90, top, view.x - 180, maxf(200, view.y - SHEET_FOLDED - top - 160)))
 
 
 ## Encuadra el local entero en el hueco que dejan libre la cabecera y el catálogo.
@@ -814,6 +861,9 @@ class Icon extends Control:
 		draw_rect(Rect2(Vector2.ZERO, size), Color("f3e6d3"))
 		var c := size / 2.0
 		match kind:
+			"plano":
+				_draw_plan()
+				_draw_badge()
 			"abertura":
 				var p: Array = OPENINGS[id]
 				var wall := Rect2(Vector2(c.x - 50, 8), Vector2(100, 100))
@@ -1096,6 +1146,42 @@ class Icon extends Control:
 				draw_rect(Rect2(hole.position + Vector2(-2, 0), Vector2(64, 4)), Color("5a5f66"))
 
 	## Pastilla oscura arriba a la izquierda con el tamaño: distingue las habitaciones hechas.
+	## Vista en planta. Las mesas y sus sillas usan las posiciones reales de cada plantilla.
+	func _draw_plan() -> void:
+		var dims := RoomPresets.size_of(data) if not data.is_empty() else Vector2i(5, 3)
+		var step := minf(146.0 / dims.x, 90.0 / dims.y)
+		var area := Rect2((size - Vector2(dims) * step) * 0.5 + Vector2(9, 0), Vector2(dims) * step)
+		draw_rect(area.grow(4), Color("fffaf2"))
+		draw_rect(area, tint)
+		for i in range(1, dims.x):
+			var p := area.position + Vector2(i * step, 0)
+			draw_line(p, p + Vector2(0, area.size.y), Color(1, 1, 1, 0.38), 1.4)
+		for i in range(1, dims.y):
+			var p := area.position + Vector2(0, i * step)
+			draw_line(p, p + Vector2(area.size.x, 0), Color(1, 1, 1, 0.38), 1.4)
+		var ink := Color("315158")
+		if id == "galeria" or id == "reforma":
+			draw_rect(area, ink, false, 3)
+			draw_rect(area.grow(-4), Color.WHITE, false, 2)
+		if id == "terraza":
+			draw_line(area.position, area.position + Vector2(area.size.x, 0), ink, 4)
+			for i in 3:
+				draw_circle(area.position + Vector2(10 + 12 * i, 9), 8, Color("477d54"))
+		if data.is_empty():
+			var tool := "sun" if id == "terraza" else ("window" if id == "galeria" else ("rooms" if id == "reforma" else "table"))
+			draw_texture_rect(UiStyle.icon(tool), Rect2(area.get_center() - Vector2(20, 20), Vector2(40, 40)), false, ink)
+		for item in data.get("equipo", []):
+			var center := area.position + Vector2(float(item[1]) + 0.5, float(item[2]) + 0.5) * step
+			var seats := int(GameData.muebles[item[0]].get("plazas", 0))
+			if seats == 0:
+				draw_circle(center, step * 0.58, Color("d65e40"))
+				draw_circle(center, step * 0.36, Color("fff4df"))
+				continue
+			for off in RestaurantLayout.SEAT_OFFSETS[seats]:
+				draw_circle(center + Vector2(RestaurantLayout.rotate_cell(off, int(item[3]))) * step * 0.73, step * 0.23, ink)
+			draw_circle(center, step * 0.56, Color("b97543"))
+			draw_circle(center, step * 0.46, Color("fff6db"))
+
 	func _draw_badge() -> void:
 		if badge == "":
 			return
@@ -1237,6 +1323,15 @@ func _catalog_thumb(def: Dictionary, thumb: Control) -> Control:
 		var main := Color(col["colores"][0])
 		var fg := Color.WHITE if main.get_luminance() < 0.6 else INK
 		holder.add_child(_chip(col["nombre"], main, fg, false))
+	if build.sim.layout.catalog.has(def.get("id", "")) and not def.get("techo", false):
+		var fp := build.sim.layout.footprint(def["id"], Vector2i.ZERO, 0)
+		var bounds := Rect2i(0, 0, 1, 1)
+		for cell in fp["solid"] + fp["seats"]:
+			bounds = bounds.merge(Rect2i(cell, Vector2i.ONE))
+		var span := _chip("%d×%d" % [bounds.size.x, bounds.size.y], Color(INK, 0.84), Color.WHITE, false)
+		span.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		span.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		holder.add_child(span)
 	return holder
 
 
@@ -1329,6 +1424,15 @@ func _refresh() -> void:
 	if visible and not _was_visible:
 		_frame_local.call_deferred()
 	_was_visible = visible
+	var editing := build.edit_id if build.editing_room() else 0
+	if editing != _framed_room:
+		_framed_room = editing
+		if editing != 0:
+			_set_collapsed(true)
+			_frame_room.call_deferred()
+		elif visible:
+			_set_collapsed(false)
+			_frame_local.call_deferred()
 	# Al arreglar o estropear una habitación, la tarjeta de revisar cambia de sitio y de cuenta.
 	if visible and _tab == "habitaciones" and RoomReview.pending(build.sim).size() != _wrong_rooms:
 		_show_tab(_tab)
@@ -1343,6 +1447,9 @@ func _refresh() -> void:
 	var text := build.message
 	var color := INK
 	match build.mode:
+		BuildMode.Mode.NADA:
+			if _tab == "salas" and text == "":
+				text = "Coloca un conjunto o dibuja tu propia terraza junto a la calle o al fondo."
 		BuildMode.Mode.COLOCANDO:
 			var moving := build.uid != -1
 			var price := 0.0 if build.sim.free_build or moving else build.sim.furniture_price(build.tipo)
@@ -1368,13 +1475,19 @@ func _refresh() -> void:
 			ok.disabled = build.problem != ""
 			_variant_swatches()
 			if moving:
-				_button("Dejarlo como estaba", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "chevron_left")
+				_button("Copiar", UiStyle.SOFT, INK, build.duplicate_piece, "plus")
+				_button("Cancelar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel)
+			if build.problem != "" and not build.problem.contains("dinero"):
+				_button("Encajar", UiStyle.SOFT, INK, build.snap_piece, "target")
 		BuildMode.Mode.PINTANDO:
 			if text == "":
 				var def: Dictionary = build.sim.layout.floor_catalog.get(build.floor_material, {})
-				text = "%s: toca el suelo para pintarlo." % def.get("nombre", "Suelo")
-			for brush in [["casilla", "Casilla"], ["3x3", "3 × 3"], ["zona", "Zona entera"]]:
+				text = "Arrastra o toca dos esquinas para pintar." if build.brush == "rect" else "%s · Toca el suelo para pintarlo." % def.get("nombre", "Suelo")
+			for brush in [["casilla", "Casilla"], ["3x3", "3 × 3"], ["zona", "Zona entera"], ["rect", "Rectángulo"]]:
 				_choice(brush[1], build.brush == brush[0], build.set_brush.bind(brush[0]))
+			if build.pending:
+				_plan_buttons()
+				color = INK if build.plan_ok() else RED
 			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.PARED:
 			if build.wall_part == "puerta":
@@ -1386,6 +1499,8 @@ func _refresh() -> void:
 					text = "Toca una pared para cambiarla."
 				for scope in [["tramo", "Un tramo"], ["pared", "Pared entera"]]:
 					_choice(scope[1], build.wall_scope == scope[0], build.set_wall_scope.bind(scope[0]))
+				if build.wall_part == "estilo":
+					_choice("Habitación", build.wall_scope == "cuarto", build.set_wall_scope.bind("cuarto"))
 			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.TABIQUE:
 			if text == "":
@@ -1412,9 +1527,15 @@ func _refresh() -> void:
 					text = "Toca la habitación que quieras derribar."
 			if build.preset_id != "":
 				_button("Girar", Color(0, 0, 0, 0), INK, build.turn_preset, "rotate")
+			if build.editing_room() and build.edit_type in RoomRemodel.DINING:
+				for option in [["comedor", "Sala"], ["terraza", "Abierta"], ["galeria", "Acristalada"]]:
+					_choice(option[1], build.edit_type == option[0], build.change_enclosure.bind(option[0]))
 			if build.can_choose_door():
 				_button("Puerta", Color(0, 0, 0, 0), INK, build.next_door, "chevron_right")
-			if build.pending:
+			if build.editing_room():
+				_button("Aplicar", GREEN, Color.WHITE, build.accept_plan, "check").disabled = not build.plan_ok()
+				color = INK if build.plan_ok() or build.room_unchanged() else RED
+			elif build.pending:
 				_plan_buttons()
 				color = INK if build.plan_ok() else UiStyle.RED
 			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
@@ -1450,10 +1571,12 @@ func _refresh() -> void:
 	_room_sizes()
 	if build.can_undo():
 		_button("Deshacer", UiStyle.SOFT, INK, build.undo, "chevron_left")
+	if build.can_redo():
+		_button("Rehacer", UiStyle.SOFT, INK, build.redo, "chevron_right")
 	_float.visible = _float.get_child_count() > 0
 	var expanding := build.can_drag_walls()
 	for axis in _handles:
-		_handles[axis].visible = expanding
+		_handles[axis].visible = expanding if axis in ["x", "y"] else build.editing_room()
 	_message.text = text
 	_message.add_theme_color_override("font_color", color)
 	_actions.visible = text != "" or _buttons.get_child_count() > 0
@@ -1507,7 +1630,7 @@ func _room_sizes() -> void:
 	for child in _size_row.get_children():
 		_size_row.remove_child(child)
 		child.queue_free()
-	var shown := build.mode == BuildMode.Mode.HABITACION and build.room_type != "" and build.room_type != "__equipar" and build.preset_id == ""
+	var shown := build.mode == BuildMode.Mode.HABITACION and build.room_type not in ["", "__equipar", BuildMode.EDIT_ROOM] and build.preset_id == ""
 	_size_row.visible = shown
 	if not shown:
 		return
@@ -1564,6 +1687,11 @@ func _choice(text: String, on: bool, action: Callable) -> void:
 
 
 func _place_actions() -> void:
+	var max_width := get_viewport().get_visible_rect().size.x - _buttons.get_combined_minimum_size().x - 110
+	var needed := UiStyle.font(800).get_string_size(_message.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x + 8.0
+	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if needed > max_width else TextServer.AUTOWRAP_OFF
+	_message.custom_minimum_size.x = minf(needed, maxf(180, max_width))
+	_message.size = _message.custom_minimum_size
 	_actions.reset_size()
 	var width := _actions.get_combined_minimum_size().x
 	_actions.offset_left = -width / 2.0

@@ -23,6 +23,7 @@ var night := 0.0
 var _floor_root: Node3D
 var _wall_root: Node3D
 var _room_root: Node3D
+var _show_plan := false
 var _wall_mats := {}
 var _glass_mat: StandardMaterial3D
 var _frame_mat: StandardMaterial3D
@@ -33,6 +34,7 @@ var _side_full := {}
 var _side_stub := {}
 var _hidden_sides := {}
 var _leaves: DoorLeaves
+var _shelves := {}
 
 
 func setup(restaurant_sim: RestaurantSim) -> void:
@@ -64,6 +66,7 @@ func setup(restaurant_sim: RestaurantSim) -> void:
 	add_child(_room_root)
 	sim.finishes_changed.connect(rebuild)
 	sim.layout_changed.connect(_build_rooms)
+	sim.layout_changed.connect(_sync_kitchen_shelves)
 	sim.rooms_changed.connect(_build_rooms)
 	rebuild()
 	set_night(0.0)
@@ -81,8 +84,10 @@ func rebuild() -> void:
 		_wall_root.add_child(_side_stub[side])
 	_hidden_sides.clear()
 	_leaves.clear()
+	_shelves.clear()
 	_build_floors()
 	_build_walls()
+	_sync_kitchen_shelves()
 	_build_rooms()
 	set_night(night)
 
@@ -274,11 +279,20 @@ func _segment(e: Vector2i, seg: Dictionary) -> void:
 	var style: String = seg["estilo"]
 	var in_kitchen := _group(e) == "N" and _is_kitchen_column(e.x / 2)
 	# En la cocina, la pintura de serie se ve como azulejo blanco.
-	if in_kitchen and style == "crema":
+	if in_kitchen and not sim.layout.open_plan and style == "crema":
 		style = "azulejo"
 	var mat := _style_mat(style)
 	var t := _thick(e)
 	var opening: String = seg["abertura"]
+	# El perímetro sigue impidiendo que los clientes atraviesen la cola de la calle.
+	# Los adornos y ventanas instalados a mano siempre tienen prioridad.
+	if opening == "" and seg["adorno"] == "":
+		match _terrace_edge(e):
+			"terraza":
+				_railing(e, mat)
+				return
+			"galeria":
+				opening = "ventanal"
 	match opening:
 		"ventana_pequena":
 			_window(e, mat, 0.5, 0.95, 1.35)
@@ -295,11 +309,48 @@ func _segment(e: Vector2i, seg: Dictionary) -> void:
 	var decor: String = seg["adorno"]
 	if decor != "":
 		_decor(e, decor)
-	elif in_kitchen and opening == "":
-		_kitchen_shelf(e)
 	# Bajada: un murete con su remate.
 	_wbox(e, 0.0, STUB / 2.0, 0.0, 1.0, STUB, t, mat, true)
 	_wbox(e, 0.0, STUB + 0.015, 0.0, 1.0, 0.03, t + 0.02, _trim_mat("remate", Color("fbf8f2")), true)
+
+
+## En el límite del solar las terrazas abiertas llevan barandilla. Las galerías
+## dan al exterior o al comedor, nunca un ventanal hacia un baño o un almacén.
+func _terrace_edge(e: Vector2i) -> String:
+	var layout := sim.layout
+	var shell := WallPlan.is_shell(layout, e)
+	var gallery := false
+	for c in EdgeGrid.edge_cells(e):
+		if not layout.inside(c):
+			continue
+		var tipo: String = layout.room_at(c).get("tipo", "comedor")
+		if shell and tipo == "terraza":
+			return tipo
+		if not layout.dining_at(c):
+			return ""
+		if tipo == "galeria":
+			gallery = true
+	return "galeria" if gallery else ""
+
+
+func _railing(e: Vector2i, mat: Material) -> void:
+	var metal := _trim_mat("hierro_terraza", Color("304b48"))
+	var wood := _trim_mat("pasamanos", Color("ad663d"))
+	for low in [false, true]:
+		var height := STUB if low else 0.63
+		_wbox(e, 0, 0.06, 0, 1, 0.12, THICKNESS, mat, low)
+		_wbox(e, 0, height, 0, 1, 0.065, 0.14, wood, low)
+		for i in 4:
+			_wbox(e, -0.375 + i * 0.25, height / 2.0, 0, 0.042, height, 0.042, metal, low)
+
+
+func _pick_height(e: Vector2i) -> float:
+	if side_hidden(_group(e)):
+		return STUB
+	var seg: Dictionary = sim.layout.walls.get(e, {})
+	if seg.get("tipo", "") == "pared" and seg["abertura"] == "" and seg["adorno"] == "" and _terrace_edge(e) == "terraza":
+		return 0.66
+	return H
 
 
 ## Puerta (interior, trasera o la entrada): pared encima del dintel, las jambas y la hoja del
@@ -460,7 +511,8 @@ func _lot_corners() -> void:
 		var key: Vector2i = c[0] if layout.walls.has(c[0]) else c[1]
 		var mat := _style_mat(_style_of(key))
 		var at: Vector3 = c[2]
-		_box(Vector3(THICKNESS, H, THICKNESS), at + Vector3(0, H / 2.0, 0), mat, _side_full[c[3]])
+		var height := 0.66 if _terrace_edge(key) == "terraza" else H
+		_box(Vector3(THICKNESS, height, THICKNESS), at + Vector3(0, height / 2.0, 0), mat, _side_full[c[3]])
 		_box(Vector3(THICKNESS, STUB, THICKNESS), at + Vector3(0, STUB / 2.0, 0), mat, _side_stub[c[3]])
 
 
@@ -482,41 +534,67 @@ func _inner_posts() -> void:
 		_box(Vector3(INNER_THICKNESS + 0.02, STUB + 0.03, INNER_THICKNESS + 0.02), pos + Vector3(0, (STUB + 0.03) / 2.0, 0), mat, _side_stub["I"])
 
 
-## Molduras: rodapié de madera, remate arriba y, en las paredes pintadas, un zócalo de color
-## con su moldura (donde no lo tapa un ventanal). Las interiores, por las dos caras.
+## El zócalo forma parte de la pintura. Solo sobresalen el rodapié y la moldura.
 func _trim(e: Vector2i, style: String, opening: String) -> void:
 	var t := _thick(e)
 	var faces := [1.0, -1.0] if _group(e) == "I" else [1.0]
+	var def: Dictionary = sim.layout.wall_catalog.get("estilos", {}).get(style, {})
 	_wbox(e, 0.0, H + 0.03, 0.0, 1.0, 0.06, t + 0.08, _trim_mat("remate", Color("fbf8f2")))
 	for sign in faces:
 		var face: float = sign * t / 2.0
 		_wbox(e, 0.0, 0.06, face + sign * 0.015, 1.0, 0.12, 0.03, _trim_mat("rodapie", Color("8a5a35")))
-		if style in ["crema", "azul", "salvia"] and opening != "ventanal":
-			var color := Color("7f9f83") if style != "salvia" else Color("6f8a6c")
-			if style == "azul":
-				color = Color("5f7fa6")
-			_wbox(e, 0.0, 0.36, face + sign * 0.01, 1.0, 0.6, 0.02, _trim_mat("zocalo_" + style, color))
+		if def.has("zocalo") and opening != "ventanal":
 			_wbox(e, 0.0, 0.67, face + sign * 0.02, 1.0, 0.04, 0.04, _trim_mat("moldura", Color("fbf8f2")))
 
 
 func _is_kitchen_column(x: int) -> bool:
-	for zone in sim.layout.zones:
-		if zone["nombre"] == "Cocina":
-			var r: Rect2i = zone["rect"]
-			return x >= r.position.x and x < r.end.x
-	return false
+	return sim.layout.zone_name_at(Vector2i(x, 0)) == "Cocina"
 
 
-## Balda de acero en la pared de la cocina con tarros, botes y una sartén colgada.
-func _kitchen_shelf(e: Vector2i) -> void:
-	var face := _thick(e) / 2.0
-	var steel := _trim_mat("acero", Color("c7ccd1"))
-	_wbox(e, 0.0, 1.25, face + 0.13, 0.9, 0.03, 0.26, steel)
-	for k in 3:
-		var u := -0.28 + k * 0.28
-		var colors := [Color("e8d9b0"), Color("d1495b"), Color("f3efe7")]
-		_wbox(e, u, 1.34 + (k % 2) * 0.03, face + 0.13, 0.12, 0.16 + (k % 2) * 0.06, 0.12, _trim_mat("tarro%d" % k, colors[k]))
-	_wbox(e, 0.25, 0.98, face + 0.03, 0.26, 0.26, 0.03, _trim_mat("sarten", Color("2a2d34")))
+## La balda acompaña a cada encimera baja apoyada en una pared libre, también en tabiques
+## interiores. Se quita al separar o girar el mueble, colgar una campana o abrir una ventana.
+func _sync_kitchen_shelves() -> void:
+	var layout := sim.layout
+	var overhead := {}
+	var needed := {}
+	for item in layout.furniture:
+		if layout.catalog.get(item["tipo"], {}).get("techo", false):
+			overhead[item["celda"]] = true
+	for item in layout.furniture:
+		var cell: Vector2i = item["celda"]
+		if overhead.has(cell) or item["tipo"] not in ["fogon", "fogon_4", "horno", "plancha", "mesa_acero", "freidora", "nevera_bajo"]:
+			continue
+		var front := RestaurantLayout.rotate_cell(Vector2i.DOWN, item["rot"])
+		var edge := EdgeGrid.edge_between(cell, cell - front)
+		var seg: Dictionary = layout.walls.get(edge, {})
+		if seg.get("tipo", "") != "pared" or seg["abertura"] != "" or seg["adorno"] != "":
+			continue
+		var key := Vector3i(cell.x, cell.y, item["rot"])
+		needed[key] = true
+		if not _shelves.has(key):
+			_shelves[key] = _kitchen_shelf(edge, Vector3(front.x, 0, front.y))
+	for key in _shelves.keys():
+		if not needed.has(key):
+			_shelves[key].queue_free()
+			_shelves.erase(key)
+
+
+func _kitchen_shelf(e: Vector2i, front: Vector3) -> Node3D:
+	var shelf := Node3D.new()
+	shelf.position = _origin(e) + front * _thick(e) / 2.0
+	shelf.rotation.y = atan2(front.x, front.z)
+	_full_node(e).add_child(shelf)
+	Shapes.pad(shelf, Vector3(0.86, 0.03, 0.2), 0.025, 0.008, Vector3(0, 1.36, 0.1), KitchenModels.STEEL, false)
+	KitchenModels._spice_row(shelf, Vector3(-0.15, 1.375, 0.1), 4, false)
+	KitchenModels._condiments(shelf, Vector3(0.17, 1.375, 0.1), false)
+	var pan := Node3D.new()
+	pan.position = Vector3(0.08, 1.065, 0.08)
+	pan.rotation.x = -PI / 2.0
+	shelf.add_child(pan)
+	DishModels._pan(pan, 0.09, true)
+	FurnitureModels._cyl(pan, 0.065, 0.065, 0.006, Vector3(0, -0.002, 0), Color("b76e48"), false)
+	MeshMerge.merge(shelf, "balda_cocina")
+	return shelf
 
 
 func _trim_mat(key: String, color: Color) -> StandardMaterial3D:
@@ -769,7 +847,13 @@ func _style_mat(id: String) -> Material:
 	var mat := ShaderMaterial.new()
 	mat.shader = FINISH_SHADER
 	mat.set_shader_parameter("brush_tex", PaintLook.BRUSH)
-	if FinishTextures.wall_texture(id) != null:
+	if def.has("zocalo"):
+		# La altura del panel tiene que coincidir con la de la moldura, incluso en los
+		# trozos de pared que rodean una ventana o se ven al bajar los muros.
+		mat.set_shader_parameter("albedo_tex", FinishTextures.wall_sample(def))
+		mat.set_shader_parameter("has_texture", true)
+		mat.set_shader_parameter("uv_scale", 1.0 / H)
+	elif FinishTextures.wall_texture(id) != null:
 		_finish_params(mat, "w", id, float(def.get("rugosidad", 0.85)), float(def.get("relieve", 0.0)), 1.0)
 	else:
 		mat.set_shader_parameter("albedo", Color(def.get("color", "f3e6d3")))
@@ -853,7 +937,7 @@ func pick_wall(camera: Camera3D, screen_pos: Vector2, extra: Array[Vector2i] = [
 		if t <= 0.0 or t >= best_t:
 			continue
 		var p := origin + dir * t
-		var top := STUB if side_hidden(_group(e)) else H
+		var top := _pick_height(e)
 		if absf((p - o).dot(_along(e))) <= 0.5 and p.y >= 0.0 and p.y <= top + 0.05:
 			best_t = t
 			best = e
@@ -865,7 +949,7 @@ func highlight_wall(key: Vector2i) -> void:
 	if key == NONE:
 		_highlight.visible = false
 		return
-	var top := STUB if side_hidden(_group(key)) else H
+	var top := _pick_height(key)
 	var t := _thick(key) + 0.06
 	(_highlight.mesh as BoxMesh).size = Vector3(1.0, top, t) if EdgeGrid.runs_along_x(key) else Vector3(t, top, 1.0)
 	_highlight.position = _wpos(key, 0.0, top / 2.0, 0.0)
@@ -873,6 +957,13 @@ func highlight_wall(key: Vector2i) -> void:
 
 
 # --- Habitaciones ------------------------------------------------------------------------
+
+## Las guías y rótulos pertenecen al plano. Durante el servicio solo quedan avisos.
+func show_plan(on: bool) -> void:
+	if on != _show_plan:
+		_show_plan = on
+		_build_rooms()
+
 
 ## Cada habitación: suelo teñido con su color, cinta en el borde y un rótulo en el suelo
 ## (en rojo si le falta equipo para funcionar).
@@ -884,6 +975,8 @@ func _build_rooms() -> void:
 	var layout := sim.layout
 	for room in layout.rooms:
 		var def: Dictionary = layout.room_types.get(room["tipo"], {})
+		if not _show_plan and layout.room_ready(room) and (room["tipo"] != "aseos" or sim.wc_dirt.get(room["id"], 0) < RestaurantSim.WC_CLEAN_AT):
+			continue
 		var color := Color(def.get("color", "cccccc"))
 		var rect: Rect2i = room["rect"]
 		var center := Vector3(rect.position.x + rect.size.x / 2.0 - 0.5, 0.0, rect.position.y + rect.size.y / 2.0 - 0.5)
@@ -891,7 +984,7 @@ func _build_rooms() -> void:
 		var plane := PlaneMesh.new()
 		plane.size = Vector2(rect.size.x, rect.size.y)
 		tint.mesh = plane
-		tint.material_override = _flat(Color(color, 0.22))
+		tint.material_override = _flat(Color(color, 0.10))
 		tint.position = center + Vector3(0, 0.008, 0)
 		tint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_room_root.add_child(tint)

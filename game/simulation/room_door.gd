@@ -68,7 +68,7 @@ static func options(layout: RestaurantLayout, rect: Rect2i) -> Array[Vector2i]:
 
 ## ¿Da este tramo a la sala? (y no a otra habitación, que habría que cruzar para entrar)
 static func opens_to_dining(layout: RestaurantLayout, rect: Rect2i, e: Vector2i) -> bool:
-	return layout.room_at(outer_cell(rect, e)).get("tipo", "comedor") == "comedor"
+	return layout.dining_at(outer_cell(rect, e))
 
 
 ## La mejor puerta: que dé a la sala, que no se abra encima de quien usa un mueble y lo más

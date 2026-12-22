@@ -82,6 +82,11 @@ var exp_dw := 0
 var exp_dh := 0
 ## Fotos para deshacer (la última es el estado anterior a la última reforma).
 var _undo: Array[Dictionary] = []
+var _redo: Array[Dictionary] = []
+const EDIT_ROOM := "__reforma"
+var edit_id := 0
+var edit_type := ""
+var _removed_edges: Array[Vector2i] = []
 const MAX_UNDO := 25
 var room_type := ""
 ## Tamaño fijo de la habitación (lado en casillas; 0 = libre, se dibuja a mano). Se recuerda
@@ -161,10 +166,12 @@ func enter() -> void:
 	_speed_before = Game.clock.speed
 	Game.clock.set_speed(0)
 	sim.begin_build_session()
+	if finishes != null:
+		finishes.show_plan(true)
 	sim.stop_manager()
 	_build_area()
 	_area.visible = true
-	_undo.clear()
+	_clear_history()
 	message = "Toca un mueble para cogerlo o elige uno abajo para comprarlo."
 	var wrong := RoomReview.pending(sim).size()
 	if wrong > 0:
@@ -177,6 +184,7 @@ func exit() -> void:
 		return
 	active = false
 	if finishes != null:
+		finishes.show_plan(false)
 		finishes.highlight_wall(RoomFinishes.NONE)
 	_area.visible = false
 	_set_mode(Mode.NADA)
@@ -209,12 +217,18 @@ func choose_floor(id: String) -> void:
 
 func set_brush(new_brush: String) -> void:
 	brush = new_brush
+	pending = false
+	room_corner = RestaurantLayout.NONE
+	message = ""
+	_clear_preview()
 	_refresh()
 
 
 ## Elegir qué poner en las paredes ("estilo", "abertura" o "adorno"; id "" = quitar).
 func choose_wall(part: String, id: String) -> void:
 	_put_back()
+	if part != "estilo" and wall_scope == "cuarto":
+		wall_scope = "tramo"
 	wall_part = part
 	wall_id = id
 	message = ""
@@ -224,12 +238,16 @@ func choose_wall(part: String, id: String) -> void:
 ## Elegir una habitación para dibujarla (tipo "" = derribar la que se toque).
 func choose_room(tipo: String) -> void:
 	_put_back()
+	edit_id = 0
+	edit_type = ""
 	preset_id = ""
 	room_type = tipo
 	door_choice = RoomDoor.NONE
 	room_corner = Vector2i(-999, -999)
 	message = ""
-	if tipo == "__equipar":
+	if tipo == EDIT_ROOM:
+		message = "Toca una habitación o terraza y arrastra sus flechas para ampliarla o reducirla."
+	elif tipo == "__equipar":
 		message = "Toca una habitación para equiparla con lo básico que le falte."
 	elif tipo != "":
 		if room_size > 0 and not RoomStamp.size_fits(sim.layout, tipo, room_size):
@@ -250,7 +268,7 @@ func choose_preset(id: String) -> void:
 	door_choice = RoomDoor.NONE
 	room_type = preset["uso"]
 	room_corner = Vector2i(-999, -999)
-	message = "%s: toca el suelo para ponerla; arrástrala para moverla." % preset["nombre"]
+	message = "%s · Toca para colocar. %s" % [preset["nombre"], preset["descripcion"]]
 	_set_mode(Mode.HABITACION)
 
 
@@ -329,6 +347,8 @@ func _room_hint() -> String:
 		var how := "toca el suelo para ponerla; arrástrala para moverla" if room_size > 0 else "arrastra por el suelo para dibujarla (o toca dos esquinas)"
 		return "Habitación: %s. Salen paredes, puerta y suelo; para qué sirve lo deciden sus muebles." % how
 	var def: Dictionary = sim.layout.room_types.get(room_type, {})
+	if room_type in RoomRemodel.DINING:
+		return ("Toca el suelo. " if room_size > 0 else "Dibuja dos esquinas. ") + def["descripcion"]
 	if room_size > 0:
 		return "%s %d×%d: toca el suelo para ponerla; arrástrala para moverla." % [def.get("nombre", ""), room_size, room_size]
 	var extras := "Salen el suelo y las paredes con su puerta." if sim.room_has_walls(room_type) else "Es un espacio abierto: sin paredes."
@@ -455,6 +475,7 @@ func _checkpoint() -> Dictionary:
 
 ## Una reforma hecha: se puede deshacer y suena (golpe de madera al poner, «fium» al quitar).
 func _commit(snap: Dictionary, sound: String = "colocar") -> void:
+	_redo.clear()
 	_undo.append(snap)
 	if _undo.size() > MAX_UNDO:
 		_undo.pop_front()
@@ -472,14 +493,36 @@ func can_undo() -> bool:
 	return not _undo.is_empty()
 
 
+func can_redo() -> bool:
+	return not _redo.is_empty()
+
+
+func _clear_history() -> void:
+	_undo.clear()
+	_redo.clear()
+
+
+func redo() -> void:
+	if not can_redo():
+		return
+	cancel()
+	_undo.append(_checkpoint())
+	sim.restore(_redo.pop_back())
+	_sound("colocar")
+	message = "Rehecho."
+	_refresh()
+
+
 ## Deshace la última reforma (y devuelve lo que costó).
 func undo() -> void:
 	if _undo.is_empty():
 		return
+	cancel()
+	_redo.append(_checkpoint())
 	sim.restore(_undo.pop_back())
 	_sound("quitar")
 	message = "Deshecho."
-	_set_mode(Mode.NADA if mode == Mode.COLOCANDO and uid != -1 else mode)
+	_refresh()
 
 
 func set_room_option(option: String, on: bool) -> void:
@@ -501,7 +544,8 @@ func _room_options() -> Dictionary:
 
 ## ¿Se dibuja arrastrando con la herramienta actual?
 func is_drag_tool() -> bool:
-	return active and ((mode == Mode.HABITACION and room_type != "" and room_type != "__equipar") or (mode == Mode.TABIQUE and inner_tool in ["pared", "sala"]))
+	return active and ((mode == Mode.HABITACION and room_type not in ["", "__equipar", EDIT_ROOM]) \
+			or (mode == Mode.TABIQUE and inner_tool in ["pared", "sala"]) or (mode == Mode.PINTANDO and brush == "rect"))
 
 
 func _cell_at(screen_pos: Vector2) -> Vector2i:
@@ -623,6 +667,9 @@ func accept_plan() -> void:
 		_refresh()
 		return
 	pending = false
+	if mode == Mode.PINTANDO:
+		_paint_cells(_preview_cells, drag_from)
+		return
 	if mode == Mode.HABITACION and room_type == "":
 		_demolish()
 	elif mode == Mode.HABITACION:
@@ -649,7 +696,12 @@ func accept_plan() -> void:
 ## Aspa roja del plano: se descarta.
 func discard_plan() -> void:
 	pending = false
+	_clear_preview()
+	door_choice = RoomDoor.NONE
 	message = ""
+	if mode == Mode.HABITACION and room_type == EDIT_ROOM:
+		choose_room(EDIT_ROOM)
+		return
 	_refresh()
 
 
@@ -687,6 +739,7 @@ static func _center_of(cells: Array, height: float) -> Vector3:
 
 
 func _clear_preview() -> void:
+	_removed_edges.clear()
 	_preview_cells.clear()
 	_preview_ring.clear()
 	_preview_edges.clear()
@@ -704,8 +757,19 @@ func _add_preview_rect(rect: Rect2i) -> void:
 ## Calcula qué se vería: las casillas y si se puede, con el precio.
 func _update_preview() -> void:
 	_clear_preview()
-	if mode == Mode.HABITACION and preset_id != "":
+	if mode == Mode.PINTANDO:
+		var rect := RestaurantLayout.rect_between(drag_from, drag_to).intersection(Rect2i(Vector2i.ZERO, sim.layout.size))
+		_add_preview_rect(rect)
+		_preview_cells = sim.layout.floor_changes(_preview_cells, floor_material)
+		var cost := 0.0 if sim.free_build else sim.floor_paint_cost(_preview_cells, floor_material)
+		_preview_ok = not _preview_cells.is_empty() and (cost == 0.0 or cost <= sim.finances.money)
+		message = "%d×%d · %d casillas nuevas · %d €" % [rect.size.x, rect.size.y, _preview_cells.size(), int(cost)]
+		if not _preview_ok:
+			message = "Sin cambios en esta zona" if _preview_cells.is_empty() else "Faltan fondos · %d €" % int(cost)
+	elif mode == Mode.HABITACION and preset_id != "":
 		_preview_preset()
+	elif mode == Mode.HABITACION and (room_type == EDIT_ROOM or room_type in RoomRemodel.DINING):
+		_preview_remodel()
 	elif mode == Mode.HABITACION and room_type == RoomStamp.FREE:
 		_preview_free_room(RestaurantLayout.rect_between(drag_from, drag_to))
 	elif mode == Mode.HABITACION:
@@ -774,6 +838,15 @@ func _preview_preset() -> void:
 
 func _make_room(a: Vector2i, b: Vector2i) -> void:
 	var snap := _checkpoint()
+	if preset_id == "" and (room_type == EDIT_ROOM or room_type in RoomRemodel.DINING):
+		var target := edit_type if room_type == EDIT_ROOM else room_type
+		var plan := RoomRemodel.plan(sim, edit_id, RestaurantLayout.rect_between(a, b), target, door_choice, true)
+		message = plan["problema"]
+		if message == "":
+			_commit(snap)
+			edit_id = 0
+			message = "Obra terminada · %d €. Toca otra sala para editarla." % int(plan["coste"]) if room_type == EDIT_ROOM else "Espacio listo. Añade mesas en Decorar."
+		return
 	if room_type == RoomStamp.FREE:
 		var made := LotBuilder.build_room(sim, RestaurantLayout.rect_between(a, b), door_choice)
 		if made == "":
@@ -789,7 +862,7 @@ func _make_room(a: Vector2i, b: Vector2i) -> void:
 		var done := RoomPresets.place(sim, preset_id, a, preset_turns, door_choice)
 		if done == "":
 			_commit(snap)
-			message = "%s lista%s. Es una habitación libre: cámbiale lo que quieras." % [preset["nombre"], "" if sim.free_build else " · −%d €" % int(cost)]
+			message = "%s · %d €. Puedes ajustar el tamaño en Reformar." % [preset["nombre"], int(cost)]
 		else:
 			message = done
 		return
@@ -916,6 +989,11 @@ func lifted_uid() -> int:
 
 ## Deja donde estaba el mueble levantado, sin cambios.
 func _put_back() -> void:
+	# Dos tarjetas de la misma familia también cambian de herramienta.
+	pending = false
+	dragging = false
+	room_corner = RestaurantLayout.NONE
+	_clear_preview()
 	if mode == Mode.COLOCANDO and uid != -1:
 		cell = origin_cell
 		rot = origin_rot
@@ -1008,7 +1086,7 @@ func _tap_inner(screen_pos: Vector2) -> void:
 				result = sim.move_door(e.y / 2)
 				message = ("Entrada movida aquí.%s La cola de fuera sale de ella." % ("" if cost <= 0.0 else " (−%d €)" % int(cost))) if result == "" else result
 				if result == "":
-					_undo.clear()
+					_clear_history()
 				_refresh()
 				return
 			var snap := _checkpoint()
@@ -1123,6 +1201,21 @@ func _demolish() -> void:
 func _tap_room(screen_pos: Vector2) -> void:
 	var ground := camera.screen_to_ground(screen_pos)
 	var c := Vector2i(roundi(ground.x), roundi(ground.z))
+	if room_type == EDIT_ROOM:
+		if _tap_plan_door(screen_pos):
+			return
+		var room := sim.layout.room_at(c)
+		if room.is_empty():
+			message = "Toca dentro de una habitación que ya hayas creado."
+			pending = false
+			_refresh()
+			return
+		edit_id = room["id"]
+		edit_type = room["tipo"]
+		door_choice = RoomDoor.NONE
+		var rect: Rect2i = room["rect"]
+		_set_pending(rect.position, rect.end - Vector2i.ONE)
+		return
 	if room_type == "":
 		_plan_demolition(c)
 		return
@@ -1134,7 +1227,7 @@ func _tap_room(screen_pos: Vector2) -> void:
 			_commit(snap2)
 		_refresh()
 		return
-	if (preset_id != "" or room_type == RoomStamp.FREE) and _tap_plan_door(screen_pos):
+	if _tap_plan_door(screen_pos):
 		return
 	if preset_id != "" or room_size > 0:
 		_stamp_at(c, true)
@@ -1150,6 +1243,16 @@ func _tap_room(screen_pos: Vector2) -> void:
 
 
 func _tap_floor(screen_pos: Vector2) -> void:
+	if brush == "rect":
+		var point := _cell_at(screen_pos)
+		if room_corner == RestaurantLayout.NONE:
+			room_corner = point
+			pending = false
+			message = "Marca la esquina opuesta."
+			_refresh()
+		else:
+			_set_pending(room_corner, point)
+		return
 	if finishes != null and finishes.pick_wall(camera, screen_pos) != RoomFinishes.NONE:
 		message = "Eso es una pared. Toca el suelo para pintarlo."
 		_refresh()
@@ -1170,6 +1273,10 @@ func _tap_floor(screen_pos: Vector2) -> void:
 		message = "Ahí no se puede pintar el suelo."
 		_refresh()
 		return
+	_paint_cells(cells, c)
+
+
+func _paint_cells(cells: Array, c: Vector2i) -> void:
 	var snap := _checkpoint()
 	var result := sim.paint_floor(cells, floor_material)
 	if result["problema"] != "":
@@ -1193,20 +1300,23 @@ func _tap_wall(screen_pos: Vector2) -> void:
 	var keys: Array[Vector2i] = [key]
 	if wall_scope == "pared" and wall_part != "puerta":
 		keys = EdgeGrid.run_through(key, sim.layout.walls)
-	var done := 0
-	var spent := 0.0
-	var first_problem := ""
+	elif wall_scope == "cuarto" and wall_part == "estilo":
+		var room := sim.layout.room_at(_cell_at(screen_pos))
+		for c in EdgeGrid.edge_cells(key):
+			var touching := sim.layout.room_at(c)
+			if not touching.is_empty() and not EdgeGrid.rect_border(room.get("rect", Rect2i())).has(key):
+				room = touching
+		if room.is_empty() or not EdgeGrid.rect_border(room["rect"]).has(key):
+			message = "Toca la pared de una habitación."
+			_refresh()
+			return
+		keys = EdgeGrid.rect_border(room["rect"])
 	var wall_snap := _checkpoint()
-	for k in keys:
-		var price := 0.0 if sim.free_build else sim.wall_part_price(wall_part, wall_id)
-		var problem := sim.change_wall(k, wall_part, wall_id)
-		if problem == "":
-			done += 1
-			spent += price
-		elif first_problem == "" and not (keys.size() > 1 and problem in ["Ya está puesto", "No hay nada que quitar", "Ahí hay una ventana", "Quita antes lo que cuelga de esa pared"]):
-			first_problem = problem
+	var result := sim.change_walls(keys, wall_part, wall_id)
+	var done: int = result["tramos"]
+	var spent: float = result["coste"]
 	if done == 0:
-		message = first_problem if first_problem != "" else "Ahí no se puede."
+		message = result["problema"]
 	else:
 		_commit(wall_snap)
 		var at := EdgeGrid.world_center(key)
@@ -1249,6 +1359,40 @@ func turn() -> void:
 		_refresh()
 
 
+## Reutiliza el acabado y el giro sin soltar ni vender el original.
+func duplicate_piece() -> void:
+	if mode != Mode.COLOCANDO or uid == -1:
+		return
+	uid = -1
+	snap_piece()
+
+
+## Ajuste voluntario alrededor del dedo. Se prueba el giro actual antes de buscar
+## otras orientaciones, siempre con las reglas reales de acceso y uso.
+func snap_piece() -> void:
+	if mode != Mode.COLOCANDO:
+		return
+	var people := sim.people_cells()
+	var candidates: Array[Vector2i] = []
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			var c := cell + Vector2i(dx, dy)
+			if sim.layout.inside(c):
+				candidates.append(c)
+	candidates.sort_custom(func(a: Vector2i, b: Vector2i): return a.distance_squared_to(cell) < b.distance_squared_to(cell))
+	for c in candidates:
+		for turn_by in [0, 1, 3, 2]:
+			var direction := posmod(rot + turn_by, 4)
+			if sim.layout.placement_problem(tipo, c, direction, uid, people) == "":
+				cell = c
+				rot = direction
+				message = ""
+				_refresh()
+				return
+	message = "No cabe cerca. Prueba en otra zona."
+	_refresh()
+
+
 ## Tic verde: comprar el mueble nuevo o dejar el levantado en su sitio nuevo.
 func confirm() -> void:
 	if mode != Mode.COLOCANDO:
@@ -1260,6 +1404,8 @@ func confirm() -> void:
 		if result == "":
 			_commit(snap)
 			built.emit("mueble_colocado", Vector3(cell.x, 0, cell.y), int(sim.layout.furniture.back()["uid"]))
+			if not sim.layout.catalog[tipo].get("techo", false):
+				snap_piece()
 			message = "Comprado: %s%s. Toca otro sitio para poner otro igual." % [_name(tipo), "" if price == 0.0 else " (−%d €)" % int(price)]
 		else:
 			message = result
@@ -1361,7 +1507,7 @@ func _move_door() -> void:
 		_refresh()
 		return
 	pending = false
-	_undo.clear()
+	_clear_history()
 
 
 ## Pone o quita (id "") el toldo o el cartel. Se puede deshacer.
@@ -1387,6 +1533,55 @@ func choose_expand() -> void:
 	_set_mode(Mode.AMPLIAR)
 
 
+## Tiradores de una habitación existente. Las paredes y los accesos se calculan
+## de nuevo en cada casilla, pero el original se conserva hasta aceptar.
+func editing_room() -> bool:
+	return active and mode == Mode.HABITACION and room_type == EDIT_ROOM and pending
+
+
+func room_unchanged() -> bool:
+	if not editing_room():
+		return false
+	var current := RoomRemodel.room_by_id(sim.layout, edit_id)
+	return current.get("tipo", "") == edit_type and current.get("rect") == RestaurantLayout.rect_between(drag_from, drag_to)
+
+
+func change_enclosure(target: String) -> void:
+	if not editing_room():
+		return
+	edit_type = target
+	door_choice = RoomDoor.NONE
+	_update_preview()
+	_refresh()
+
+
+func _preview_remodel() -> void:
+	var rect := RestaurantLayout.rect_between(drag_from, drag_to)
+	var target := edit_type if room_type == EDIT_ROOM else room_type
+	var plan := RoomRemodel.plan(sim, edit_id, rect, target, door_choice)
+	_add_preview_rect(rect)
+	_preview_ok = plan["problema"] == ""
+	_preview_edges.assign(plan["bordes"])
+	_removed_edges.assign(plan["retirados"])
+	_preview_door = plan["puerta"]
+	_door_options.assign(plan["puertas"])
+	var head := "%s %d×%d" % [sim.layout.room_types[target]["nombre"], rect.size.x, rect.size.y]
+	message = "%s · %d €%s" % [head, int(plan["coste"]), _door_hint()] if _preview_ok else "%s · %s" % [head, plan["problema"]]
+
+
+func _drag_room_side(axis: String, ground: Vector3) -> void:
+	var a := drag_from
+	var b := drag_to
+	match axis:
+		"este": b.x = clampi(roundi(ground.x - 0.9), a.x, sim.layout.size.x - 1)
+		"oeste": a.x = clampi(roundi(ground.x + 0.9), 0, b.x)
+		"sur": b.y = clampi(roundi(ground.z - 0.9), a.y, sim.layout.size.y - 1)
+		"norte": a.y = clampi(roundi(ground.z + 0.9), 0, b.y)
+	if a != drag_from or b != drag_to:
+		door_choice = RoomDoor.NONE
+		_set_pending(a, b)
+
+
 ## ¿Se pueden arrastrar ya las paredes? (licencia aprobada)
 func can_drag_walls() -> bool:
 	return active and mode == Mode.AMPLIAR and sim.license.get("estado", "") == "aprobada"
@@ -1394,6 +1589,13 @@ func can_drag_walls() -> bool:
 
 ## Dónde están las flechas para arrastrar las paredes: "x" (la de la derecha) e "y" (la de abajo).
 func wall_handle(axis: String) -> Vector3:
+	if editing_room():
+		var center := Vector2(drag_from + drag_to) / 2.0
+		match axis:
+			"este": return Vector3(drag_to.x + 0.9, 0.05, center.y)
+			"oeste": return Vector3(drag_from.x - 0.9, 0.05, center.y)
+			"sur": return Vector3(center.x, 0.05, drag_to.y + 0.9)
+			"norte": return Vector3(center.x, 0.05, drag_from.y - 0.9)
 	var w := float(sim.layout.size.x + exp_dw)
 	var h := float(sim.layout.size.y + exp_dh)
 	if axis == "x":
@@ -1404,6 +1606,11 @@ func wall_handle(axis: String) -> Vector3:
 ## Arrastrar una pared: cuántas columnas o filas de más, sin pasarse de la licencia.
 func drag_wall(axis: String, screen_pos: Vector2) -> void:
 	var ground := camera.screen_to_ground(screen_pos)
+	if editing_room():
+		_drag_room_side(axis, ground)
+		return
+	if not can_drag_walls():
+		return
 	var limits := sim.expansion_limits()
 	if axis == "x":
 		var dw := clampi(roundi(ground.x - (sim.layout.size.x - 0.5) - 0.3), 0, int(limits["columnas"]))
@@ -1438,7 +1645,7 @@ func accept_expansion() -> void:
 		message = result
 		_refresh()
 		return
-	_undo.clear()
+	_clear_history()
 
 
 func discard_expansion() -> void:
@@ -1494,17 +1701,22 @@ func _refresh() -> void:
 		_show_ghost()
 		_draw_reach()
 		_draw_footprint(OK_COLOR if problem == "" else BAD_COLOR)
-	elif mode == Mode.TABIQUE or mode == Mode.HABITACION:
+	elif mode in [Mode.TABIQUE, Mode.HABITACION, Mode.PINTANDO]:
 		if dragging or pending:
 			var tearing := (mode == Mode.HABITACION and room_type == "") or (mode == Mode.TABIQUE and inner_tool == "revisar")
+			var color := BAD_COLOR if tearing or not _preview_ok else OK_COLOR
+			if room_unchanged():
+				color = Color(0.35, 0.65, 1.0, 0.38)
 			for c in _preview_cells:
-				_tiles.add_child(_tile(c, BAD_COLOR if tearing or not _preview_ok else OK_COLOR, 0.02))
+				_tiles.add_child(_tile(c, color, 0.02))
 			for c in _preview_ring:
 				_tiles.add_child(_tile(c, BAD_COLOR if tearing else Color(0.45, 0.65, 0.95, 0.5), 0.05 if tearing else 0.02))
 			var wall_color := BAD_COLOR if tearing or not _preview_ok else (OK_COLOR if mode == Mode.TABIQUE else Color(0.45, 0.65, 0.95, 0.8))
 			for e in _preview_edges:
 				if e != _preview_door:
 					_tiles.add_child(_edge_bar(e, wall_color))
+			for e in _removed_edges:
+				_tiles.add_child(_edge_bar(e, BAD_COLOR))
 			if _preview_door != RoomFinishes.NONE:
 				_tiles.add_child(_edge_bar(_preview_door, PICK_COLOR, true))
 			if can_choose_door():
@@ -1528,7 +1740,7 @@ func _refresh() -> void:
 				_tiles.add_child(_vertex_dot(inner_corner, PICK_COLOR))
 			else:
 				_tiles.add_child(_tile(inner_corner, PICK_COLOR, 0.02))
-		elif mode == Mode.HABITACION and room_corner != Vector2i(-999, -999):
+		elif mode in [Mode.HABITACION, Mode.PINTANDO] and room_corner != Vector2i(-999, -999):
 			_tiles.add_child(_tile(room_corner, PICK_COLOR, 0.02))
 	elif mode == Mode.PUERTA and pending:
 		for c in _preview_cells:

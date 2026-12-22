@@ -40,6 +40,9 @@ var _last_group_id := 0
 var _selection: MeshInstance3D
 ## Platos sucios de cada mesa (se ven mientras está sin recoger): mesa -> Node3D
 var _dirty_marks := {}
+## Desnivel de las mesas altas, por identificador. Se actualiza al reformar el local.
+var _table_lifts := {}
+var _stool_targets := {}
 ## Manchas del suelo: celda -> MeshInstance3D
 var _stain_marks := {}
 ## Muebles colocados (mesas y decoración): se rehacen al reformar el local.
@@ -153,10 +156,16 @@ func _process(delta: float) -> void:
 func _sync_customer(bot: Bot, g: CustomerGroup, member_index: int) -> void:
 	var m := g.members[member_index]
 	var moving := m.is_moving() and not m.blocked
-	var seated := m.arrived() and g.table != null and sim.layout.is_sittable(m.last_cell)
+	var seated := m.arrived() and g.table != null and m.last_cell in g.table.seats
+	var at_bar := g.at_bar and m.arrived() and m.last_cell in g.bar_cells and _stool_targets.has(m.last_cell)
 	bot.entity = g
-	bot.position = to_world(m.pos if seated else m.pos + m.jitter)
-	bot.pose = Bot.Pose.SENTADO if seated else (Bot.Pose.ANDANDO if moving else Bot.Pose.DE_PIE)
+	bot.position = to_world(m.pos if seated or at_bar else m.pos + m.jitter)
+	if at_bar:
+		bot.position.y += RoomModels.STOOL_RISE
+	elif seated:
+		bot.position += to_world(Vector2(g.table.cell - m.last_cell) * TableModels.CHAIR_INSET)
+		bot.position.y += _table_lifts.get(g.table.uid, 0.0)
+	bot.pose = Bot.Pose.SENTADO if seated or at_bar else (Bot.Pose.ANDANDO if moving else Bot.Pose.DE_PIE)
 	var mind := g.mind_of(member_index)
 	bot.eating = seated and g.state == CustomerGroup.State.COMIENDO
 	if bot.eating:
@@ -165,11 +174,13 @@ func _sync_customer(bot: Bot, g: CustomerGroup, member_index: int) -> void:
 		# Come de verdad mientras le queda plato; con el café o una bebida, bebe.
 		bot.eating = seated and mind.eat_left > 0.0 and mind.eat_kind == "plato"
 		var gesture := mind.gesture if sim.minutes < mind.activity_until else ""
-		if gesture == "" and seated and (mind.eat_kind == "cafe" or (mind.drink_left > 0.0 and not bot.eating and int(sim.minutes + member_index * 3) % 4 == 0)):
+		if gesture == "" and (seated or at_bar) and (mind.eat_kind == "cafe" or (mind.drink_left > 0.0 and not bot.eating and int(sim.minutes + member_index * 3) % 4 == 0)):
 			gesture = "beber"
 		bot.activity = gesture if gesture != "" else "reposo"
 	_sync_ai_label(bot, g, member_index)
-	if seated:
+	if at_bar:
+		bot.face_direction(to_world(Vector2(_stool_targets[m.last_cell])) - bot.position)
+	elif seated:
 		bot.face_direction(to_world(Vector2(g.table.cell)) - bot.position)
 	elif moving:
 		bot.face_direction(to_world(m.facing))
@@ -369,8 +380,16 @@ const DROP_HEIGHT := 0.35
 func _rebuild_placed_furniture() -> void:
 	for child in _furniture_root.get_children():
 		child.queue_free()
+	_table_lifts.clear()
+	_stool_targets = RoomModels.stool_targets(sim.layout)
+	var bar_styles := RoomModels.bar_styles(sim.layout)
 	for f in sim.layout.furniture:
-		var model := FurnitureModels.build(sim.layout.catalog[f["tipo"]], f["rot"], false, f.get("variante", ""), true)
+		var def: Dictionary = sim.layout.catalog[f["tipo"]]
+		if def.get("estilo") == "alta":
+			_table_lifts[f["uid"]] = TableModels.HIGH_RISE
+		elif bar_styles.has(f["celda"]) and f["tipo"] == "barra_bar":
+			def = def.merged({"estilo": bar_styles[f["celda"]]}, true)
+		var model := FurnitureModels.build(def, f["rot"], false, f.get("variante", ""), true)
 		model.position = Vector3(f["celda"].x, 0, f["celda"].y)
 		model.set_meta("uid", f["uid"])
 		model.visible = f["uid"] != _hidden_uid
@@ -406,9 +425,9 @@ func hide_furniture(uid: int) -> void:
 func _sync_dirt() -> void:
 	for t in sim.layout.tables:
 		if not _dirty_marks.has(t):
-			_dirty_marks[t] = _make_dirty_plates(t)
+			_dirty_marks[t] = _make_dirty_plates()
 		_dirty_marks[t].visible = t.dirty
-		_dirty_marks[t].position = Vector3(t.cell.x, 0.47, t.cell.y)
+		_dirty_marks[t].position = Vector3(t.cell.x, 0.47 + _table_lifts.get(t.uid, 0.0), t.cell.y)
 	for t in _dirty_marks.keys():
 		if not sim.layout.tables.has(t):
 			_dirty_marks[t].queue_free()
@@ -438,9 +457,8 @@ func _sync_dirt() -> void:
 			_stain_marks.erase(cell)
 
 
-func _make_dirty_plates(t: RestaurantLayout.Table) -> Node3D:
+func _make_dirty_plates() -> Node3D:
 	var node := Node3D.new()
-	node.position = Vector3(t.cell.x, 0.47, t.cell.y)
 	add_child(node)
 	var plate := Bot.material(Color("e8e4dc"))
 	var leftover := Bot.material(Color("8d6e4c"))

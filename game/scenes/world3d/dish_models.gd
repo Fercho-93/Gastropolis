@@ -89,6 +89,18 @@ static func served(recipe_id: String) -> Node3D:
 				var tube := FurnitureModels._cyl(root, 0.009, 0.009, 0.035, Vector3(-0.06 + (k % 4) * 0.04, 0.058, -0.025 + (k / 4) * 0.05), color(["f6d782", "e9a83a"][k % 2]), false)
 				tube.rotation = Vector3(PI / 2.0, k * 0.9, 0)
 			_scatter(root, Vector3(0, 0.057, 0), 0.06, 4, 0.01, ["b5651f"])
+		"pan_aceite", "pincho_queso":
+			_plate(root)
+			for side in [-1, 1]:
+				var x: float = 0.036 * side
+				Shapes.pad(root, Vector3(0.064, 0.023, 0.119), 0.026, 0.006, Vector3(x, 0.026, 0), color("bb722d"), false)
+				Shapes.pad(root, Vector3(0.057, 0.005, 0.111), 0.024, 0.002, Vector3(x, 0.039, 0), color("ffdda3"), false)
+				if recipe_id == "pincho_queso":
+					FurnitureModels._cyl(root, 0.03, 0.03, 0.012, Vector3(x, 0.048, 0.011), color("d23c32"), false)
+					Shapes.pad(root, Vector3(0.051, 0.015, 0.069), 0.004, 0.003, Vector3(x, 0.061, 0), color("fff1b5"), false)
+					FurnitureModels._rod(root, Vector3(x, 0.066, 0), Vector3(x + side * 0.008, 0.106, 0), 0.003, color("c79055"), false)
+				else:
+					_scatter(root, Vector3(x, 0.041, 0), 0.018, 6, 0.01, ["dfb432", "eac42b"])
 		"patatas_bravas":
 			_bowl(root, 0.1, color("c98a58"))
 			_cubes(root, Vector3(0, 0.055, 0), 0.06, 9, 0.03, ["efc75f", "e3b04a"])

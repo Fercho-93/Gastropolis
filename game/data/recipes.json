@@ -66,6 +66,16 @@
 		"tiempo_prep_min": 1, "dificultad": 1, "precio_sugerido": 1.6, "minutos_comer": 5
 	},
 	{
+		"id": "pincho_queso", "nombre": "Pincho de queso y tomate", "tipo_cocina": "mediterranea", "categoria": "entrante",
+		"ingredientes": { "pan": 0.25, "queso": 0.045, "tomate": 0.03 },
+		"en_barra": true, "tiempo_prep_min": 1, "dificultad": 0, "precio_sugerido": 3.5, "minutos_comer": 6
+	},
+	{
+		"id": "pan_aceite", "nombre": "Pan con aceite de oliva", "tipo_cocina": "mediterranea", "categoria": "entrante",
+		"ingredientes": { "pan": 0.5, "aceite_oliva": 0.02 },
+		"en_barra": true, "tiempo_prep_min": 0.5, "dificultad": 0, "precio_sugerido": 2.5, "minutos_comer": 5
+	},
+	{
 		"id": "patatas_bravas", "nombre": "Patatas bravas", "tipo_cocina": "mediterranea", "categoria": "entrante",
 		"ingredientes": { "patata": 0.25, "tomate": 0.03, "aceite_oliva": 0.04 },
 		"equipo": ["fuego"], "tiempo_prep_min": 8, "dificultad": 1, "precio_sugerido": 6.5, "minutos_comer": 5,

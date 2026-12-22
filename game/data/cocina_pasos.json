@@ -52,6 +52,14 @@
 			{ "hasta": 0.91, "sitio": "horno", "actividad": "sacar_horno", "texto": "Sacando la fuente del horno" },
 			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Emplatando" }
 		],
+		"pincho_queso": [
+			{ "hasta": 0.6, "sitio": "encimera", "actividad": "cortar", "texto": "Cortando queso y tomate" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Montando el pincho" }
+		],
+		"pan_aceite": [
+			{ "hasta": 0.6, "sitio": "encimera", "actividad": "cortar", "texto": "Cortando el pan" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "alinar", "texto": "Añadiendo el aceite" }
+		],
 		"patatas_bravas": [
 			{ "hasta": 0.1, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo el tomate y el pimentón" },
 			{ "hasta": 0.32, "sitio": "encimera", "actividad": "cortar", "texto": "Cortando las patatas" },

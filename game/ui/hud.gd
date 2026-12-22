@@ -376,7 +376,7 @@ func _process(delta: float) -> void:
 	chip_label.text = "Abierto" if open else "Cerrado"
 	chip_label.add_theme_color_override("font_color", UiStyle.GREEN.darkened(0.2) if open else UiStyle.MUTED)
 	_service_chip.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.GREEN_SOFT if open else UiStyle.SOFT, 16, 14))
-	var missing := sim.layout.missing_essentials()
+	var missing := sim.missing_essentials()
 	if not sim.layout.objects.has("ordenador") and sim.layout.open_plan:
 		missing.append("Despacho")
 	if not missing.is_empty() and sim.customers_inside() == 0:

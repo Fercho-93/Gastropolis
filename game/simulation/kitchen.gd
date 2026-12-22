@@ -13,7 +13,7 @@ extends RefCounted
 
 ## Muebles que sirven para cada sitio de una receta.
 const PIECES := {
-	"nevera": ["nevera", "nevera_bajo"], "encimera": ["mesa_acero", "mesa_acero_balda", "nevera_bajo"], "horno": ["horno"],
+	"nevera": ["nevera", "nevera_bajo", "isla_tapas"], "encimera": ["mesa_acero", "mesa_acero_balda", "nevera_bajo", "isla_tapas"], "horno": ["horno"],
 	"plancha": ["plancha"], "freidora": ["freidora"], "pase": ["pase", "pase_caliente"], "cafetera": ["cafetera"],
 }
 

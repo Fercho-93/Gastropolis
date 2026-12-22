@@ -95,7 +95,8 @@ static func build(def: Dictionary, rot: int = 0, ghost: bool = false, variant: S
 	if not ghost and not def.get("techo", false):
 		_contact_shadow(root, def)
 	if merge and not ghost:
-		MeshMerge.merge(root, "%s|%s" % [def.get("id", def.get("estilo", "")), variant])
+		# Un mismo módulo de barra cambia de aspecto al juntarlo con otro.
+		MeshMerge.merge(root, "%s|%s|%s" % [def.get("id", ""), def.get("estilo", ""), variant])
 	_pal = {}
 	_slot_of = {}
 	return root
@@ -103,7 +104,7 @@ static func build(def: Dictionary, rot: int = 0, ghost: bool = false, variant: S
 
 static func _build_style(root: Node3D, def: Dictionary, ghost: bool) -> void:
 	match def.get("estilo", ""):
-		"madera", "elegante", "bistro", "roble", "redonda", "diner", "baja", "marmol", "industrial":
+		"madera", "elegante", "bistro", "roble", "redonda", "diner", "baja", "marmol", "industrial", "alta", "terraza":
 			TableModels.build(root, def, ghost)
 		"planta":
 			_pot(root, Vector3.ZERO, 0.17, 0.3, _c("maceta", CERAMIC), ghost)

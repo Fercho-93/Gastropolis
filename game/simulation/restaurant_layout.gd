@@ -352,8 +352,8 @@ func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int,
 				return "Esto va dentro de %s" % room_types.get(def["solo_en"], {}).get("dentro_de", "una habitación")
 	elif def.get("tipo", "") == "mesa":
 		for c in fp["solid"] + fp["seats"]:
-			if not room_at(c).is_empty() and room_at(c)["tipo"] != "comedor":
-				return "Las mesas van en el comedor, no en una habitación"
+			if not dining_at(c):
+				return "Las mesas van en la sala o en una terraza"
 	var in_bathroom := Bathrooms.placement_problem(self, tipo, cell, ignore_uid)
 	if in_bathroom != "":
 		return in_bathroom
@@ -659,12 +659,17 @@ func kitchen_works() -> bool:
 
 
 ## Lo que falta construir para poder abrir (vacío si nada).
-func missing_essentials() -> Array[String]:
+func missing_essentials(bar_service := false) -> Array[String]:
 	var out: Array[String] = []
 	if not open_plan:
 		return out
 	out.append_array(LotPlan.missing(self))
-	if rooms_of("cocina").is_empty():
+	if bar_service:
+		if bar_posts().is_empty():
+			out.append("barra con mostrador, taburete y sitio para servir")
+		if tables.is_empty():
+			out.append("una mesa para servir")
+	elif rooms_of("cocina").is_empty():
 		out.append("Cocina")
 	else:
 		if cook_stations.is_empty():
@@ -972,7 +977,9 @@ func zone_floor_cells(cell: Vector2i) -> Array[Vector2i]:
 			var r: Rect2i = zone["rect"]
 			for x in range(r.position.x, r.end.x):
 				for y in range(r.position.y, r.end.y):
-					out.append(Vector2i(x, y))
+					var c := Vector2i(x, y)
+					if room_at(c).is_empty() and floor_paintable(c):
+						out.append(c)
 	return out
 
 
@@ -1208,6 +1215,12 @@ func room_at(cell: Vector2i) -> Dictionary:
 	return {}
 
 
+## Las terrazas comparten con el comedor los asientos, el servicio y el acceso a otras salas.
+func dining_at(cell: Vector2i) -> bool:
+	var tipo: String = room_at(cell).get("tipo", "comedor")
+	return tipo == "comedor" or room_types.get(tipo, {}).get("mesas", false)
+
+
 func rooms_of(tipo: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for r in rooms:
@@ -1279,7 +1292,7 @@ func room_problem(tipo: String, rect: Rect2i) -> String:
 		if r["rect"].intersects(rect):
 			return "Se solapa con otra habitación"
 	for t in tables:
-		if tipo != "comedor" and (rect.has_point(t.cell) or t.seats.any(func(c: Vector2i): return rect.has_point(c))):
+		if tipo != "comedor" and not room_types[tipo].get("mesas", false) and (rect.has_point(t.cell) or t.seats.any(func(c: Vector2i): return rect.has_point(c))):
 			return "Hay mesas dentro: muévelas antes"
 	if tipo == "cocina":
 		for f in furniture:

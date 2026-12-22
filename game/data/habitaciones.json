@@ -13,6 +13,31 @@
 		"creada": "creado"
 	},
 	{
+		"id": "terraza",
+		"nombre": "Terraza abierta",
+		"color": "a9cfac",
+		"precio_casilla": 6,
+		"minimo": 3,
+		"necesita": [],
+		"dentro_de": "la terraza",
+		"paredes": false,
+		"mesas": true,
+		"descripcion": "Junto al borde del solar, el muro se convierte en barandilla. En el centro queda un patio abierto a la sala.",
+		"suelo": "barro"
+	},
+	{
+		"id": "galeria",
+		"nombre": "Terraza acristalada",
+		"color": "add8dc",
+		"precio_casilla": 12,
+		"minimo": 4,
+		"necesita": [],
+		"dentro_de": "la galería",
+		"mesas": true,
+		"descripcion": "Una sala cerrada con ventanales y puerta. Sirve comidas y bebidas junto a la fachada o al fondo.",
+		"suelo": "hidraulico"
+	},
+	{
 		"id": "cocina",
 		"nombre": "Cocina",
 		"color": "9fd3dc",
@@ -23,7 +48,7 @@
 			"pase"
 		],
 		"dentro_de": "la cocina",
-		"descripcion": "Donde se cocina. Necesita un fogón por cocinero y un mostrador de pase en el borde para sacar los platos. Sin cocina no puedes abrir.",
+		"descripcion": "Para platos calientes necesitas un fogón y un mostrador de pase en el borde. Un bar de bebidas y tapas frías puede funcionar solo con barra.",
 		"suelo": "cocina",
 		"creada": "creada"
 	},
@@ -83,7 +108,7 @@
 		],
 		"dentro_de": "una barra de bar",
 		"paredes": false,
-		"descripcion": "Los que esperan mesa se sientan en la barra a tomar algo: aguantan más y dejan dinero.",
+		"descripcion": "El personal sirve bebidas y tapas frías desde aquí. Quienes esperan mesa pueden tomar algo en los taburetes.",
 		"suelo": "madera_natural",
 		"creada": "creada"
 	},

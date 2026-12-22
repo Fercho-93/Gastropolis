@@ -5,6 +5,13 @@ simulación del género, las reglas que deben seguir todos los muebles y el cat�
 propuesto, familia por familia, con su función en la simulación, su forma, medidas y colores.
 Complementa al GDD (§5.3 Distribución y decoración).
 
+**Sala y terrazas**. Los veladores y mesas altas de dos y cuatro plazas incluyen sus asientos.
+Ocupan 3×1 y 3×3 casillas respectivamente y necesitan paso hasta las sillas y el punto de
+servicio. El giro se aplica a la mesa completa. Los taburetes de una barra independiente son
+para la espera. Los tramos consecutivos orientados igual reparten el tirador, la vajilla
+y las tapas. La isla refrigerada de 2×1 combina encimera y nevera y aporta capacidad para
+20 kg en frío y 12 platos preparados. [Distribuciones y guía de prueba](CONSTRUCCION.md).
+
 > Solo se toman **mecánicas de género**. No se copian nombres, objetos concretos, modelos ni
 > estética de ningún juego: todo el catálogo es propio.
 

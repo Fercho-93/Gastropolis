@@ -302,7 +302,15 @@ func hour() -> int:
 
 func is_open_for_new_customers() -> bool:
 	return open_today and not menu.is_empty() and hour() >= opening_hour and hour() < last_entry_hour \
-			and layout.missing_essentials().is_empty()
+			and missing_essentials().is_empty()
+
+
+## Con cocina completa se puede ofrecer cualquier tipo de carta sin montar barra.
+## Antes de elegir la carta, reconoce también un local preparado como bar.
+func missing_essentials() -> Array[String]:
+	var use_bar := not layout.kitchen_works() and (customers.orders.bar_service() \
+			or (menu.is_empty() and not layout.rooms_of("barra").is_empty()))
+	return layout.missing_essentials(use_bar)
 
 
 ## Pone en marcha el horario de hoy según el planificador.
@@ -849,6 +857,8 @@ func furniture_locked(uid: int) -> String:
 	var def: Dictionary = layout.catalog.get(layout.furniture_by_uid(uid).get("tipo", ""), {})
 	if (def.get("puesto", false) or def.get("pase", false)) and (not groups.is_empty() or not kitchen_queue.is_empty()):
 		return "No se puede tocar la cocina con clientes dentro"
+	if def.get("solo_en", "") == "barra" and not groups.is_empty() and not layout.kitchen_works():
+		return "La barra hace de pase mientras hay clientes dentro"
 	var t := layout.table_for(uid)
 	if t != null:
 		if t.group != null:
@@ -946,17 +956,35 @@ func wall_part_price(part: String, id: String) -> float:
 
 ## Cambia el estilo, la ventana o el adorno de un segmento de pared. "" si se hizo, o el motivo.
 func change_wall(key: Vector2i, part: String, id: String) -> String:
-	var problem := layout.wall_problem(key, part, id)
-	if problem != "":
-		return problem
-	var price := 0.0 if free_build else wall_part_price(part, id)
-	if price > finances.money:
-		return "No hay dinero suficiente (cuesta %d €)" % int(price)
+	return change_walls([key], part, id)["problema"]
+
+
+## Una mano de pintura solo cobra los tramos que cambian. Antes de empezar
+## comprueba la caja para no dejar una pared a medias ni reconstruirla por tramo.
+func change_walls(keys: Array, part: String, id: String) -> Dictionary:
+	var changes: Array[Vector2i] = []
+	var first := ""
+	for key in keys:
+		var reason := layout.wall_problem(key, part, id)
+		if reason == "" and not changes.has(key):
+			changes.append(key)
+		elif first == "":
+			first = reason
+	if changes.is_empty():
+		return { "tramos": 0, "coste": 0.0, "problema": first if first != "" else "No hay tramos para cambiar" }
+	var price := 0.0 if free_build else wall_part_price(part, id) * changes.size()
+	if price > 0.0 and price > finances.money:
+		return { "tramos": 0, "coste": price, "problema": "No hay dinero suficiente (cuesta %d €)" % int(price) }
 	if price > 0.0:
 		finances.spend("paredes", price)
-	layout.set_wall_part(key, part, id)
+	for key in changes:
+		if part == "puerta":
+			DoorStyles.apply(layout, key, id)
+		else:
+			layout.walls[key][part] = id
+	layout._recompute_finish_effects()
 	finishes_changed.emit()
-	return ""
+	return { "tramos": changes.size(), "coste": price, "problema": "" }
 
 
 ## Avisa de una obra hecha desde fuera (LotBuilder): rehace caminos y acabados.
@@ -987,7 +1015,12 @@ func _allowed_for(w) -> Array:
 	if not (w is StaffMember):
 		return []
 	var tasks: Array = StaffMember.ROLE_TASKS[w.rol].duplicate()
-	if w.rol == "sala":
+	# En un bar pequeño puede bastar una sola persona para la barra y las mesas.
+	var solo_bar: bool = w.rol == "barra" and not _has_role("sala") \
+			and (not layout.kitchen_works() or customers.orders.bar_service())
+	if solo_bar:
+		tasks.append_array(StaffMember.ROLE_TASKS["sala"])
+	if w.rol == "sala" or solo_bar:
 		if not _has_role("acomodador"):
 			tasks.append("acomodar")
 		if not _has_role("limpieza"):
@@ -2173,7 +2206,9 @@ func _cooking_time(recipe: Dictionary, velocidad: float) -> float:
 
 ## ¿Hay en la cocina el equipo que pide este plato?
 func can_cook(recipe_id: String) -> bool:
-	return kitchen.can_cook(recipe_id)
+	# Una receta sin equipo específico (ensalada) aún necesita una cocina
+	# donde hacer las tandas. En barra solo salen las de servicio directo.
+	return (layout.kitchen_works() or customers.orders.direct(recipe_id)) and kitchen.can_cook(recipe_id)
 
 
 ## Platos de la carta que no se pueden hacer por falta de equipo: [{receta, falta}].
