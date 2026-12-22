@@ -26,6 +26,9 @@ El detalle de cada cambio está en los pull requests y en `docs/GDD.md`, apartad
 - Baños separados para mujeres y hombres, con cabinas individuales.
 - El ordenador del despacho se desliza con el dedo desde cualquier punto.
 - Arreglado: un cliente podía quedarse para siempre recogiendo el abrigo.
+- Arreglado: la cola de fuera tapaba la puerta y, con el local lleno, había grupos que tardaban
+  casi dos horas en salir. Ahora esperan a un lado, y nadie da la vuelta al comedor por no
+  esperar a que se aparte quien tiene delante.
 
 ## v0.0 · Base (hito 0)
 

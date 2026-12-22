@@ -898,7 +898,7 @@ Hito 1 en curso:
   partidas guardadas antes de esto conservan lo que tenían.
 - ✅ **Puerta de la calle donde quieras**, como en los Sims: en Construir → Fachada → «Puerta
   de la calle» se toca un punto de la fachada y se ve dónde quedan la puerta, la recepción y
-  la cola de fuera (que sale por la acera). La obra cuesta 900 €, se hace con el local vacío
+  la cola de fuera (que empieza al lado de la puerta y sigue por la acera). La obra cuesta 900 €, se hace con el local vacío
   de clientes, tapia el hueco viejo y no deja mover la puerta si algo estorba (una habitación
   o un mueble donde iría la recepción) o si una parte del local quedaría sin acceso.
 - ✅ **Paredes finas entre casillas, como en los Sims** (fase 1 del modo construcción de los
@@ -1102,6 +1102,11 @@ Hito 1 en curso:
 - **Aspecto de cuadro** (GDD 6): pinceladas en muebles, suelos, paredes y personajes, luz suave
   con sombras de color y, alrededor del local, un prado vivo con arboleda y calle de adoquines
   en lugar del corte de maqueta y el asfalto.
+- **Salida sin atascos** (diciembre 2026): la cola de fuera empieza al lado de la puerta, nunca
+  delante (la puerta de un solar es de una casilla y el primero de la cola la cerraba), y solo se
+  da un rodeo largo tras 3 minutos parado; antes, quien estaba a dos pasos de la puerta daba la
+  vuelta entera al comedor si alguien se le cruzaba. Vale también para las partidas empezadas.
+  Menú de pruebas → «Cola que asusta».
 - Siguiente: fases 4-7 del mobiliario (cocina por niveles, luz/ruido/temperatura,
   mantenimiento, terraza) y la gestión.
 
