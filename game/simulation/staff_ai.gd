@@ -122,14 +122,38 @@ func _add(task: Dictionary, spot: Vector2i) -> void:
 ## Dónde hay que ir para atender a un grupo (para medir la distancia).
 func _group_spot(g: CustomerGroup, kind: String) -> Vector2i:
 	match kind:
-		"servir":
-			return sim.layout.pass_cell
+		"servir", "barra":
+			if kind == "servir" and sim.layout.kitchen_works() and not sim.customers.orders.bar_service():
+				return sim.layout.pass_cell
+			# En el bar las bandejas salen del mostrador. Si la cocina está
+			# completa también puede sacarse una carta de bar desde su pase.
+			var posts := sim.layout.bar_posts()
+			if posts.is_empty():
+				return sim.layout.pass_cell if kind == "servir" and sim.layout.kitchen_works() else sim.layout.reception_cell
+			if kind == "barra":
+				return posts[0]
+			return _bar_pickup(g, posts)
 		"acomodar":
 			return sim.layout.reception_cell
-		"barra":
-			var posts := sim.layout.bar_posts()
-			return posts[0] if not posts.is_empty() else sim.layout.reception_cell
 	return g.table.service_cell if g.table != null else sim.layout.reception_cell
+
+
+## Se recoge por el extremo más cercano a la mesa. Quien atiende la barra se
+## queda en su puesto entre rondas, por eso no se cita al camarero en ese sitio.
+func _bar_pickup(g: CustomerGroup, posts: Array[Vector2i]) -> Vector2i:
+	var reserved: Array[Vector2i] = []
+	for worker in sim.staff:
+		if worker != g.waiter and worker.rol == "barra":
+			reserved.append(worker.home)
+	var origin := g.table.service_cell if g.table != null else sim.layout.reception_cell
+	var best := posts[0]
+	var nearest := INF
+	for c in posts:
+		var d := distance(origin, c)
+		if d < nearest and not reserved.has(c):
+			nearest = d
+			best = c
+	return sim.layout.nearest_free_cell(best, origin, reserved)
 
 
 func _ensure_pending() -> void:
@@ -398,7 +422,7 @@ func start_task(w, task: Dictionary) -> void:
 		"servir":
 			task["grupo"].waiter = w
 			task["fase"] = "ir_pase"
-			w.mover.go_to(layout, layout.pass_cell)
+			w.mover.go_to(layout, _group_spot(task["grupo"], "servir"))
 		"cobrar", "pedido":
 			task["grupo"].waiter = w
 			task["fase"] = "ir_mesa"
@@ -522,7 +546,8 @@ func finish(w) -> void:
 			g.service_scores.append(w.effective_trato())
 			sim._take_order(g)
 		"servir":
-			if drops_plate(w):
+			# Solo se manda repetir a cocina un plato que de verdad se cocine.
+			if drops_plate(w) and not sim.customers.orders.direct(g.dishes[0]):
 				# Se repite el plato: vuelve a la cocina y el suelo queda manchado.
 				var who: String = w.nombre if w is StaffMember else "ti"
 				sim.announcement.emit("¡A %s se le ha caído un plato!" % who if who != "ti" else "¡Se te ha caído un plato!", w.mover.last_cell)

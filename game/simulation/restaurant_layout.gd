@@ -302,7 +302,8 @@ func placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int =
 		return "Mueble desconocido"
 	# En una habitación libre el mueble puede cambiarle el uso (un fogón la hace cocina): se
 	# prueba como si ya lo tuviera.
-	var change := RoomUsage.conversion(self, tipo, footprint(tipo, cell, rot)["solid"], ignore_uid)
+	var solid: Array = [cell] if catalog[tipo].get("techo", false) else footprint(tipo, cell, rot)["solid"]
+	var change := RoomUsage.conversion(self, tipo, solid, ignore_uid)
 	if change.has("problema"):
 		return change["problema"]
 	if change.is_empty():
@@ -326,6 +327,9 @@ func _refresh_kitchen_cells() -> void:
 func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int, people: Array[Vector2i]) -> String:
 	var fp := footprint(tipo, cell, rot)
 	if catalog[tipo].get("techo", false):
+		for f in furniture:
+			if f["uid"] != ignore_uid and f["celda"] == cell and catalog[f["tipo"]].get("techo", false):
+				return "Aquí ya hay algo colgado"
 		if catalog[tipo].get("zona", "") != "":
 			# Colgar algo en la cocina (una campana): vale cualquier casilla de la cocina.
 			return "" if zone_name_at(cell) == catalog[tipo]["zona"] else "Esto va en la cocina"
@@ -338,22 +342,33 @@ func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int,
 		return Bathrooms.placement_problem(self, tipo, cell, ignore_uid)
 	var def: Dictionary = catalog[tipo]
 	var in_kitchen_only: bool = def.get("zona", "") != ""
+	var old_station := NONE
+	if ignore_uid >= 0 and def.get("puesto", false):
+		var old := furniture_by_uid(ignore_uid)
+		if not old.is_empty() and not old.get("auxiliar", false):
+			old_station = RoomReview.use_cell(self, tipo, old["celda"], old["rot"])
 	for c in fp["solid"] + fp["seats"]:
+		if c == reception_cell:
+			return "Deja libre la entrada de la calle. Mueve el mueble una casilla"
+		if not inside(c):
+			return "El mueble y sus sillas deben quedar dentro del local"
 		if not in_kitchen_only and kitchen_buildable.has(c):
 			return "En la cocina solo van los equipos de cocina"
 	if in_kitchen_only:
 		for c in fp["solid"]:
-			if not kitchen_buildable.has(c):
-				return "Esto va en la cocina"
+			if not kitchen_buildable.has(c) and (old_station == NONE or c != old_station):
+				return "Ponlo en una cocina o en una habitación libre"
+			if room_at(c).get("id") != room_at(cell).get("id"):
+				return "El equipo debe caber entero en una cocina"
 	elif def.get("solo_en", "") != "":
 		for c in fp["solid"]:
 			var room := room_at(c)
 			if room.is_empty() or room["tipo"] != def["solo_en"]:
-				return "Esto va dentro de %s" % room_types.get(def["solo_en"], {}).get("dentro_de", "una habitación")
+				return "Ponlo en %s o en una habitación libre" % room_types.get(def["solo_en"], {}).get("dentro_de", "una habitación")
 	elif def.get("tipo", "") == "mesa":
 		for c in fp["solid"] + fp["seats"]:
-			if not room_at(c).is_empty() and room_at(c)["tipo"] != "comedor":
-				return "Las mesas van en el comedor, no en una habitación"
+			if not dining_at(c):
+				return "Las mesas van en la sala o en una terraza"
 	var in_bathroom := Bathrooms.placement_problem(self, tipo, cell, ignore_uid)
 	if in_bathroom != "":
 		return in_bathroom
@@ -368,12 +383,14 @@ func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int,
 		for c in other["solid"] + other["seats"]:
 			taken[c] = true
 	for c in fp["solid"] + fp["seats"]:
-		if not (kitchen_buildable.has(c) if in_kitchen_only else buildable.has(c)):
+		if not in_kitchen_only and not buildable.has(c):
 			return "Aquí no se puede poner" if not reserved.has(c) else "Ese sitio tiene que quedar libre"
 		if taken.has(c):
 			return "Choca con otro mueble"
 		if people.has(c):
 			return "Hay alguien en medio"
+		if _doorway(c):
+			return "Deja libre el paso de la puerta"
 	# La casilla desde la que se usa un mueble (la silla del ordenador, delante del inodoro)
 	# tiene que quedar libre: el gestor se sienta ahí aunque la prueba de paso dé por buena
 	# cualquier casilla «para sentarse», tenga encima lo que tenga.
@@ -383,12 +400,39 @@ func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int,
 			return "Ese sitio tiene que quedar libre"
 	if def.has("uso"):
 		var spot := cell + rotate_cell(v2i(def["uso"]), rot)
+		var room := room_at(cell)
+		if not inside(spot):
+			return "Gíralo para poder usarlo desde dentro del local"
+		if spot == reception_cell:
+			return "Gíralo para que el puesto de trabajo no ocupe la entrada"
+		if def.get("pase", false):
+			if not dining_at(spot) or _fixed_kitchen_buildable.has(spot):
+				return "Pon el pase en el borde de la cocina, mirando a la sala"
+			var wall: Dictionary = walls.get(EdgeGrid.edge_between(cell, spot), {})
+			if wall.get("adorno", "") != "" or wall.get("abertura", "") not in ["", WallPlan.HATCH]:
+				return "Retira antes la ventana o el adorno para abrir el pase"
+		elif not room.is_empty() and RoomUsage.purpose(self, tipo) != "" and not room["rect"].has_point(spot):
+			# Las cafeteras de los locales antiguos podían abrirse hacia el comedor.
+			if tipo != "cafetera" or room.get("libre", false):
+				return "Gíralo para poder usarlo desde dentro de la habitación"
+		if def.get("puesto", false) and cook_stations.has(spot) and spot != old_station:
+			return "Cada cocinero necesita un puesto distinto"
 		if taken.has(spot):
 			return "Delante tiene que quedar sitio libre"
+		if _has_chair(def) and (_doorway(spot) or reserved.has(spot) or people.has(spot)):
+			return "Deja sitio para la silla sin tapar el paso"
 		# Dos muebles pueden usarse desde la misma casilla, salvo que en ella haya una silla.
 		if in_use.has(spot) and (in_use[spot] or _has_chair(def)):
 			return "Ahí ya hay una silla"
-	return _with_access_check(tipo, cell, rot, ignore_uid)
+	return _with_access_check(tipo, cell, rot, ignore_uid, people)
+
+
+## Respeta los dos lados de cada puerta aunque haya otro camino para entrar.
+func _doorway(cell: Vector2i) -> bool:
+	for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		if walls.get(2 * cell + d, {}).get("tipo") == "puerta":
+			return true
+	return false
 
 
 ## ¿Trae el mueble su propia silla en la casilla de uso (el escritorio)?
@@ -401,25 +445,25 @@ func _use_spots(ignore_uid: int) -> Dictionary:
 	var out := {}
 	for f in furniture:
 		var def: Dictionary = catalog.get(f["tipo"], {})
-		if f["uid"] != ignore_uid and def.has("uso") and not def.get("techo", false):
+		if f["uid"] != ignore_uid and def.has("uso") and not def.get("techo", false) and not f.get("auxiliar", false):
 			var spot: Vector2i = f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"])
 			out[spot] = out.get(spot, false) or _has_chair(def)
 	return out
 
 
 ## Prueba de verdad que con el mueble en su sitio todo el local sigue siendo accesible.
-func _with_access_check(tipo: String, cell: Vector2i, rot: int, ignore_uid: int) -> String:
+func _with_access_check(tipo: String, cell: Vector2i, rot: int, ignore_uid: int, people: Array[Vector2i]) -> String:
 	var saved := furniture.duplicate(true)
 	var saved_walls := walls.duplicate(true)
-	_open_hatch(tipo, cell, rot)
 	var moving := furniture_by_uid(ignore_uid)
 	if not moving.is_empty():
 		moving["celda"] = cell
 		moving["rot"] = rot
+		moving.erase("auxiliar")
 	else:
 		furniture.append({ "uid": -1, "tipo": tipo, "celda": cell, "rot": rot })
 	_rebuild()
-	var problem := accessibility_problem()
+	var problem := WallPlan.access_problem(self, people)
 	furniture.assign(saved)
 	walls = saved_walls
 	_rebuild()
@@ -431,9 +475,8 @@ func _open_hatch(tipo: String, cell: Vector2i, rot: int) -> void:
 	var def: Dictionary = catalog.get(tipo, {})
 	if def.get("pase", false):
 		var edge := EdgeGrid.edge_between(cell, cell + rotate_cell(v2i(def["uso"]), rot))
-		if walls.has(edge) and walls[edge]["tipo"] == "pared":
+		if walls.has(edge) and walls[edge]["tipo"] == "pared" and walls[edge]["adorno"] == "" and walls[edge]["abertura"] == "":
 			walls[edge]["abertura"] = WallPlan.HATCH
-			walls[edge]["adorno"] = ""
 
 
 ## Comprueba los muebles colocados tal y como están (al ampliar el local, por ejemplo):
@@ -445,7 +488,7 @@ func furniture_problem() -> String:
 			continue
 		var fp := footprint(f["tipo"], f["celda"], f["rot"])
 		var in_kitchen: bool = def.get("zona", "") != ""
-		if WallPlan.furniture_wall_problem(self, f["tipo"], f["celda"], f["rot"]) != "":
+		if not f.get("auxiliar", false) and WallPlan.furniture_wall_problem(self, f["tipo"], f["celda"], f["rot"]) != "":
 			return "%s: choca con una pared" % def.get("nombre", f["tipo"])
 		for c in fp["solid"] + fp["seats"]:
 			if not (kitchen_buildable.has(c) if in_kitchen else buildable.has(c)):
@@ -477,6 +520,12 @@ func accessibility_problem() -> String:
 	must_reach.append_array(bar_posts())
 	for c in must_reach:
 		if find_path(from, c).is_empty():
+			if stools.has(c):
+				return "Deja un pasillo para llegar a los taburetes de la barra"
+			if cook_stations.has(c):
+				return "El cocinero no podría llegar al fogón"
+			if c == pass_cell:
+				return "Los camareros no podrían recoger los platos del pase"
 			return "Cortaría el paso por el local"
 	for t in tables:
 		if t.service_cell == Vector2i(-999, -999):
@@ -494,7 +543,8 @@ func add_furniture(tipo: String, cell: Vector2i, rot: int = 0, variant: String =
 	var uid := _next_uid
 	_next_uid += 1
 	furniture.append({ "uid": uid, "tipo": tipo, "celda": cell, "rot": posmod(rot, 4), "variante": variant })
-	_open_hatch(tipo, cell, rot)
+	if tipo == "fogon_4":
+		furniture.back()["auxiliar"] = false
 	_rebuild()
 	return uid
 
@@ -505,7 +555,8 @@ func move_furniture(uid: int, cell: Vector2i, rot: int) -> void:
 		return
 	f["celda"] = cell
 	f["rot"] = posmod(rot, 4)
-	_open_hatch(f["tipo"], cell, rot)
+	if f.has("auxiliar"):
+		f["auxiliar"] = false
 	_rebuild()
 
 
@@ -543,6 +594,11 @@ func _rebuild() -> void:
 	_update_kitchen_cells()
 	cook_stations = _fixed_cook_stations.duplicate()
 	pass_cell = _fixed_pass
+	# Las ventanillas pertenecen al pase. Si se mueve o vende, el paño antiguo
+	# queda libre para una puerta o una ventana y conserva su pintura.
+	for segment in walls.values():
+		if segment["abertura"] == WallPlan.HATCH:
+			segment["abertura"] = ""
 	for f in furniture:
 		var def: Dictionary = catalog.get(f["tipo"], {})
 		waiting_seats += int(def.get("espera", 0))
@@ -562,7 +618,7 @@ func _rebuild() -> void:
 					"uso": f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"]), "sentado": def.get("sentado", true) }
 		# Un fogón en la cocina es el puesto de un cocinero; el mostrador de pase, donde se
 		# recogen los platos.
-		if def.get("puesto", false) and kitchen_buildable.has(f["celda"]):
+		if def.get("puesto", false) and not f.get("auxiliar", false) and kitchen_buildable.has(f["celda"]):
 			cook_stations.append(f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"]))
 		if def.get("pase", false) and pass_cell == NONE and kitchen_buildable.has(f["celda"]):
 			pass_cell = f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"])
@@ -622,7 +678,7 @@ func _find_posts() -> void:
 
 
 ## Las `count` casillas libres del local más cercanas a `anchor` (sin contar `skip`): de pie,
-## fuera de las habitaciones y de la cocina, y sin estorbar el uso de ningún mueble.
+## en la sala o sus terrazas, sin estorbar el uso de ningún mueble.
 func _free_cells_near(anchor: Vector2i, count: int, skip: Array) -> Array[Vector2i]:
 	var avoid := {}
 	for c in use_cells() + cook_stations + queue_cells:
@@ -642,11 +698,13 @@ func _free_cells_near(anchor: Vector2i, count: int, skip: Array) -> Array[Vector
 				var c := anchor + Vector2i(dx, dy)
 				if c.x < 0 or c.y < 0 or c.x >= size.x or c.y >= size.y or skip.has(c) or avoid.has(c):
 					continue
-				if not can_stand(c) or kitchen_buildable.has(c) or room_at(c).get("tipo", "comedor") != "comedor":
+				if not can_stand(c) or kitchen_buildable.has(c) or not dining_at(c):
 					continue
 				ring.append(c)
 		ring.sort_custom(func(a: Vector2i, b: Vector2i): return Vector2(a - anchor).length() < Vector2(b - anchor).length())
 		for c in ring:
+			if find_path(reception_cell, c).is_empty():
+				continue
 			found.append(c)
 			if found.size() >= count:
 				return found
@@ -659,12 +717,17 @@ func kitchen_works() -> bool:
 
 
 ## Lo que falta construir para poder abrir (vacío si nada).
-func missing_essentials() -> Array[String]:
+func missing_essentials(bar_service := false) -> Array[String]:
 	var out: Array[String] = []
 	if not open_plan:
 		return out
 	out.append_array(LotPlan.missing(self))
-	if rooms_of("cocina").is_empty():
+	if bar_service:
+		if bar_posts().is_empty():
+			out.append("barra con mostrador, taburete y sitio para servir")
+		if tables.is_empty():
+			out.append("una mesa para servir")
+	elif rooms_of("cocina").is_empty():
 		out.append("Cocina")
 	else:
 		if cook_stations.is_empty():
@@ -680,10 +743,12 @@ func missing_essentials() -> Array[String]:
 
 ## Celda junto a la mesa desde la que el camarero atiende (de pie, sin ser una silla).
 func _service_cell_for(t: Table) -> Vector2i:
+	# Las dos sillas de una mesa de cuatro pueden dejar aislada una esquina
+	# del local. En ese caso el camarero puede atender desde el otro lado.
 	for d in [Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1),
 			Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
 		var c: Vector2i = t.cell + d
-		if c.x >= 0 and can_stand(c) and not astar.wall_near(t.cell, c):
+		if not astar.wall_near(t.cell, c) and reachable_floor(c):
 			return c
 	return Vector2i(-999, -999)
 
@@ -752,6 +817,11 @@ func is_sittable(cell: Vector2i) -> bool:
 ## ¿Se puede estar de pie en esta celda? (no es mueble ni silla)
 func can_stand(cell: Vector2i) -> bool:
 	return region.has_point(cell) and not astar.is_point_solid(cell)
+
+
+## Una esquina puede estar vacía y quedar aislada entre dos sillas.
+func reachable_floor(cell: Vector2i) -> bool:
+	return inside(cell) and can_stand(cell) and not find_path(reception_cell, cell).is_empty()
 
 
 ## ¿Se puede dar un paso de una casilla a la de al lado? (libre y sin pared en medio)
@@ -830,9 +900,31 @@ func missing_equipment(tags: Array) -> Array:
 	return tags.filter(func(tag): return int(kitchen_tags.get(tag, 0)) <= 0)
 
 
-## Celdas donde se puede colocar este mueble (las de la cocina para los equipos).
+## Da prioridad a la habitación ya equipada. Si aún no existe, el primer
+## aparato se puede colocar en una zona libre y darle uso.
 func cells_for(tipo: String) -> Dictionary:
-	return kitchen_buildable if catalog.get(tipo, {}).get("zona", "") != "" else buildable
+	var purpose := RoomUsage.purpose(self, tipo)
+	if purpose == "":
+		return kitchen_buildable if catalog.get(tipo, {}).get("zona", "") != "" else buildable
+	var matching := kitchen_buildable.duplicate() if purpose == "cocina" else {}
+	var empty := {}
+	for room in rooms:
+		var free: bool = room.get("libre", false) and room["tipo"] == RoomUsage.DEFAULT
+		if not free and (room["tipo"] != purpose or purpose == "cocina"):
+			continue
+		var rect: Rect2i = room["rect"]
+		if free and reserved.keys().any(func(c): return rect.has_point(c) and room_cell_problem(purpose, c) != ""):
+			continue
+		for x in range(rect.position.x, rect.end.x):
+			for y in range(rect.position.y, rect.end.y):
+				if not buildable.has(Vector2i(x, y)):
+					continue
+				if free:
+					empty[Vector2i(x, y)] = true
+				else:
+					matching[Vector2i(x, y)] = true
+	matching.merge(empty)
+	return matching
 
 
 ## Casillas del comedor donde caben mesas y decoración.
@@ -950,8 +1042,10 @@ func set_floor(cells: Array, material: String) -> int:
 ## Casillas que cambiarían de material si se pintaran con `material`.
 func floor_changes(cells: Array, material: String) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
+	var seen := {}
 	for c in cells:
-		if floor_paintable(c) and floors[c] != material:
+		if not seen.has(c) and floor_paintable(c) and floors[c] != material:
+			seen[c] = true
 			out.append(c)
 	return out
 
@@ -972,7 +1066,9 @@ func zone_floor_cells(cell: Vector2i) -> Array[Vector2i]:
 			var r: Rect2i = zone["rect"]
 			for x in range(r.position.x, r.end.x):
 				for y in range(r.position.y, r.end.y):
-					out.append(Vector2i(x, y))
+					var c := Vector2i(x, y)
+					if room_at(c).is_empty() and floor_paintable(c):
+						out.append(c)
 	return out
 
 
@@ -1208,6 +1304,12 @@ func room_at(cell: Vector2i) -> Dictionary:
 	return {}
 
 
+## Las terrazas comparten con el comedor los asientos, el servicio y el acceso a otras salas.
+func dining_at(cell: Vector2i) -> bool:
+	var tipo: String = room_at(cell).get("tipo", "comedor")
+	return tipo == "comedor" or room_types.get(tipo, {}).get("mesas", false)
+
+
 func rooms_of(tipo: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for r in rooms:
@@ -1241,7 +1343,7 @@ func room_ready(room: Dictionary) -> bool:
 ## Una necesidad puede cumplirse con varios muebles: «inodoro|cabina».
 func _has_any(room: Dictionary, need: String) -> bool:
 	for tipo in need.split("|"):
-		if not furniture_in(room, tipo).is_empty():
+		if furniture_in(room, tipo).any(func(f): return not f.get("auxiliar", false)):
 			return true
 	return false
 
@@ -1264,22 +1366,52 @@ func room_missing(room: Dictionary) -> Array[String]:
 	return out
 
 
+## Marcar el suelo del comedor no ocupa la casilla de paso. Las habitaciones
+## cerradas o de uso exclusivo sí deben dejar la recepción fuera.
+func room_cell_problem(tipo: String, c: Vector2i, closed := false) -> String:
+	if buildable.has(c):
+		return ""
+	if not inside(c):
+		return "Dibuja dentro del local"
+	var shared := not closed and tipo in ["comedor", "terraza", "barra"]
+	if c == reception_cell:
+		return "" if shared else "Deja la entrada fuera o dibuja una zona abierta"
+	if _fixed_waiter_homes.has(c) or c == _fixed_manager_home:
+		return "" if shared and tipo != "barra" else "Deja libre el puesto del personal"
+	if c == _fixed_pass or c == kitchen_door:
+		return "Deja libre el acceso a la cocina"
+	if counter_cells.has(c) or _fixed_kitchen_buildable.has(c) or _fixed_cook_stations.has(c):
+		return "Aquí está la cocina del local"
+	return "Deja fuera las instalaciones fijas del local"
+
+
 ## Por qué no se puede crear una habitación de este tipo en este rectángulo ("" si se puede).
-func room_problem(tipo: String, rect: Rect2i) -> String:
+func room_problem(tipo: String, rect: Rect2i, libre := false, open_zone := false) -> String:
 	if not room_types.has(tipo):
 		return "Habitación desconocida"
-	var minimum := int(room_types[tipo]["minimo"])
+	var minimum := 1 if libre else int(room_types[tipo]["minimo"])
 	if rect.size.x * rect.size.y < minimum:
 		return "Es muy pequeña: necesita al menos %d casillas" % minimum
+	if rect.get_area() == 1 and rect.position == reception_cell:
+		return "Amplía la zona. La entrada debe quedar libre para pasar"
 	for x in range(rect.position.x, rect.end.x):
 		for y in range(rect.position.y, rect.end.y):
-			if not buildable.has(Vector2i(x, y)):
-				return "Ahí no cabe: choca con la cocina, la puerta o un puesto del personal"
+			var problem := room_cell_problem(tipo, Vector2i(x, y), libre and not open_zone)
+			if problem != "":
+				return problem
 	for r in rooms:
 		if r["rect"].intersects(rect):
+			if r["rect"] == rect:
+				return "Ya hay una zona aquí. Usa Reformar para cambiarla"
 			return "Se solapa con otra habitación"
+	if libre:
+		for f in furniture:
+			var fp := footprint(f["tipo"], f["celda"], f["rot"])
+			for c in fp["solid"] + fp["seats"]:
+				if rect.has_point(c) != rect.has_point(f["celda"]):
+					return "Mueve antes %s para que quepa entero" % String(catalog[f["tipo"]]["nombre"]).to_lower()
 	for t in tables:
-		if tipo != "comedor" and (rect.has_point(t.cell) or t.seats.any(func(c: Vector2i): return rect.has_point(c))):
+		if tipo != "comedor" and not room_types[tipo].get("mesas", false) and (rect.has_point(t.cell) or t.seats.any(func(c: Vector2i): return rect.has_point(c))):
 			return "Hay mesas dentro: muévelas antes"
 	if tipo == "cocina":
 		for f in furniture:
@@ -1313,7 +1445,7 @@ func use_cells(room_tipo: String = "") -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for f in furniture:
 		var def: Dictionary = catalog.get(f["tipo"], {})
-		if not def.has("uso") or def.has("objeto"):
+		if not def.has("uso") or def.has("objeto") or f.get("auxiliar", false):
 			continue
 		if room_tipo != "" and def.get("solo_en", "") != room_tipo:
 			continue

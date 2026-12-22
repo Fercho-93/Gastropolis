@@ -45,11 +45,31 @@ de arriba a la izquierda guarda a mano, carga otra partida o vuelve al menú. Al
 sigue donde se dejó, con la sala vacía. En una partida nueva se elige el barrio (universitario, acomodado, alternativo, oficinas, casco histórico, residencial, paseo marítimo u obrero): cada
 uno tiene su gente, sus precios, su alquiler y sus horas fuertes.
 
-Botón **Construir** (arriba): con el tiempo parado se compran, colocan, giran, mueven y
-venden mesas y decoración (verde = se puede, rojo = no, con el motivo). En **Habitaciones**
-se ponen ya hechas: toca el suelo para situarla, un lado para elegir dónde va la puerta y el
-tic para construirla. Con «Mover puerta» se cambia después, y «Revisar habitaciones» busca y
-arregla lo que haya quedado mal puesto.
+El botón **Construir** de la barra inferior pausa el juego. En **Decorar** puedes comprar,
+girar, copiar, mover y vender muebles. Las medidas incluyen las sillas. Si la pieza está en
+rojo, **Encajar** busca sitio y orientación cerca del dedo.
+
+Para empezar sin plantillas, pulsa **Plano → Muros → Zona abierta**. Dibuja un
+rectángulo junto a la calle, incluso sobre la entrada. Pulsa **Aplicar** y pon mesas
+o barra dejando el paso libre. **Listo** sale del editor. Puedes construir sin despacho.
+El ordenador sirve para gestionar el negocio y debe ir en otra zona.
+
+En **Muros**, dibuja las paredes a mano o prepara un **Patio al aire libre**.
+En **Habitaciones** toca dos esquinas y compara **Con muros** y **Sin muros** antes
+de confirmar. Los muebles deciden el uso de cada zona.
+También puedes elegir una habitación equipada y tocar el suelo para situarla. Usa
+**Mover puerta** para cambiar el acceso y **Revisar habitaciones** para detectar problemas.
+
+En **Construir → Sala y terrazas** puedes poner un comedor familiar, un rincón de tapeo,
+una terraza con parasol o un mirador. También puedes dibujarlos a medida. En **Reformar**
+toca una sala, arrastra las flechas azules y comprueba el importe antes de aplicar la obra.
+En **Decorar → Suelos** puedes pintar un rectángulo y en **Paredes**, un cuarto completo.
+**Deshacer** y **Rehacer** recuperan también el dinero.
+
+Para probar un bar sin fogones, abre **Pruebas → Bar de tapas con terraza** en la versión
+local o de prueba. En tu propio solar monta una barra equipada, una despensa, un despacho
+y mesas. Elige **Carta → Carta de bar** y pide el género. Para añadir tapas calientes
+necesitarás cocina. [Guía de distribución y servicio](docs/CONSTRUCCION.md).
 
 Para dar de comer: elige los platos en **Carta**, mira qué falta y a qué proveedor se lo
 compras en **Oficina → Despensa**, guarda las cajas cuando lleguen y, si quieres, adelanta

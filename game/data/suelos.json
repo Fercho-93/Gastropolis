@@ -30,6 +30,36 @@
 		"descripcion": "Tarima clara que imita al roble. Bonita y a buen precio."
 	},
 	{
+		"id": "barro",
+		"nombre": "Barro cocido",
+		"precio": 13,
+		"ambiente": 2,
+		"limpieza": 0,
+		"brillo": 0.16,
+		"relieve": 0.75,
+		"descripcion": "Losetas de barro con pequeñas piezas de cerámica azul en las esquinas. Para patios y terrazas."
+	},
+	{
+		"id": "hidraulico",
+		"nombre": "Mosaico hidráulico",
+		"precio": 22,
+		"ambiente": 4,
+		"limpieza": 1,
+		"brillo": 0.38,
+		"relieve": 0.5,
+		"descripcion": "Cuatro baldosas forman una flor azul y ocre. Un suelo vistoso para la entrada o el comedor."
+	},
+	{
+		"id": "damero",
+		"nombre": "Damero bicolor",
+		"precio": 17,
+		"ambiente": 2,
+		"limpieza": 5,
+		"brillo": 0.55,
+		"relieve": 0.6,
+		"descripcion": "Gres marfil y verde pizarra colocado en diagonal. Fácil de limpiar en cocinas y cafeterías."
+	},
+	{
 		"id": "microcemento",
 		"nombre": "Microcemento",
 		"precio": 18,

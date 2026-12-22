@@ -325,11 +325,11 @@ func _todo_items() -> Array[Dictionary]:
 		items.append(_todo("urgente", "Estás en números rojos", "Revisa los gastos y los precios de la carta.", "finanzas", "Ver finanzas", _show.bind("finanzas")))
 	var building := LotPlan.missing(sim.layout)
 	if not building.is_empty():
-		items.append(_todo("urgente", "Levanta el edificio", "Te falta: %s. En Construir › Muros: «Edificio entero» o «Habitación»." % ", ".join(building),
+		items.append(_todo("urgente", "Completa el local", "En Construir → Muros elige Edificio entero o Patio al aire libre para completar el perímetro y el suelo.",
 				"", "Ir a Construir", _go_build.bind("tabiques")))
-	var to_build := sim.layout.missing_essentials().filter(func(t: String): return not building.has(t))
+	var to_build := sim.missing_essentials().filter(func(t: String): return not building.has(t))
 	if not to_build.is_empty():
-		items.append(_todo("urgente", "Te falta construir: %s" % ", ".join(to_build), "Sin cocina y despensa no puedes abrir. Se hacen en Construir › Habitaciones.",
+		items.append(_todo("urgente", "Te falta construir: %s" % ", ".join(to_build), "En Construir › Habitaciones encontrarás la despensa y la cocina. Para bebidas y tapas frías basta una barra equipada en lugar de la cocina.",
 				"", "Ir a Construir", _go_build.bind("habitaciones")))
 	if sim.menu.is_empty():
 		items.append(_todo("urgente", "Haz la carta", "Sin ningún plato en la carta no puedes abrir.", "carta", "Elegir platos", _show.bind("carta")))
@@ -672,7 +672,17 @@ func _menu_module() -> void:
 	var on_menu: Array = sim.recipes.keys().filter(func(id: String): return sim.menu.has(id))
 	var others: Array = sim.recipes.keys().filter(func(id: String): return not sim.menu.has(id))
 
-	_card("Tu carta · %d plato(s)" % on_menu.size(), "Cambia el precio con − y +. El margen es lo que te queda de cada plato después de pagar los ingredientes.", "fork_knife")
+	var service := "Restaurante" if sim.customers.orders.has_mains() else "Tapeo con cocina"
+	if sim.customers.orders.bar_service():
+		service = "Bebidas y tapas frías"
+	if sim.menu.is_empty():
+		service = "Elige el servicio"
+	_card("Tu carta · %d %s · %s" % [on_menu.size(), "opción" if on_menu.size() == 1 else "opciones", service], "Cambia el precio con − y +. El margen descuenta los ingredientes. Sin fogones puedes servir bebidas y tapas frías con barra, despensa y mesas.", "fork_knife")
+	if not sim.customers.orders.bar_service() or on_menu.size() < sim.customers.orders.bar_menu().size():
+		var quick := _row()
+		var launch := _button("Carta de bar", "secundario", func(): _confirm_bar_menu(quick), Vector2(214, 54))
+		quick.add_child(launch)
+		quick.add_child(_label("Bebidas, café, pincho de queso y pan con aceite", 20, DIM, false))
 	if on_menu.is_empty():
 		_line("Aún no tienes platos: añade alguno de la lista de abajo. Sin carta no puedes abrir.", 22, WARN)
 	else:
@@ -746,6 +756,27 @@ func _dish_row(id: String) -> void:
 		_show("carta"), Vector2(120, 52)))
 
 
+func _confirm_bar_menu(row: HBoxContainer) -> void:
+	for child in row.get_children():
+		row.remove_child(child)
+		child.queue_free()
+	var note := _label("Se quitarán los platos de cocina y sus objetivos de preparación.", 20, WARN)
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(note)
+	row.add_child(_button("Usar carta de bar", "primario", func():
+		var sim := Game.sim
+		var dishes := sim.customers.orders.bar_menu()
+		for id in dishes:
+			if not sim.menu.has(id):
+				sim.add_dish(id)
+		for id in sim.menu.keys():
+			if not dishes.has(id):
+				sim.remove_dish(id)
+		_notify("Carta de bar lista. Revisa las existencias en la despensa.")
+		_show("carta")))
+	row.add_child(_button("Cancelar", "secundario", _show.bind("carta")))
+
+
 func _new_dish_row(id: String) -> void:
 	var sim := Game.sim
 	var recipe: Dictionary = sim.recipes[id]
@@ -755,7 +786,8 @@ func _new_dish_row(id: String) -> void:
 	name.add_theme_constant_override("separation", 0)
 	name.add_child(_label(recipe["nombre"], 24, MUTED, false))
 	var needs: Array = recipe.get("equipo", [])
-	name.add_child(_label("necesita: " + (", ".join(needs) if not needs.is_empty() else "nada especial") + (" · se puede adelantar" if sim.prepared.can_prepare(id) else ""), 17, FAINT, false))
+	var equipment := "Se sirve en barra" if sim.customers.orders.direct(id) else ("Necesita " + (", ".join(needs) if not needs.is_empty() else "cocina"))
+	name.add_child(_label(equipment + (" · se puede adelantar" if sim.prepared.can_prepare(id) else ""), 17, FAINT, false))
 	row.add_child(name)
 	row.add_child(_fixed_label("se suele cobrar %s €" % _euros(_fair_price(id)), 20, DIM, 230))
 	row.add_child(_fixed_label("coste %s €" % _euros(sim.suppliers.dish_cost(recipe)), 20, DIM, 170))

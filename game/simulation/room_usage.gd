@@ -19,7 +19,7 @@ static func purpose(layout: RestaurantLayout, tipo: String) -> String:
 	var def: Dictionary = layout.catalog.get(tipo, {})
 	if def.get("solo_en", "") != "":
 		return def["solo_en"]
-	if def.get("zona", "") == "Cocina" and not def.get("techo", false):
+	if def.get("zona", "") == "Cocina":
 		return "cocina"
 	return ""
 
@@ -49,9 +49,20 @@ static func conversion(layout: RestaurantLayout, tipo: String, solid: Array, ign
 	var room := layout.room_at(solid[0])
 	if room.is_empty() or not room.get("libre", false) or room["tipo"] == want:
 		return {}
+	if room["rect"].has_point(layout.reception_cell) and layout.room_cell_problem(want, layout.reception_cell) != "":
+		return { "problema": "Esta zona incluye la entrada. Dibuja otra zona para %s" % _name(layout, want).to_lower() }
+	for c in layout.reserved:
+		if room["rect"].has_point(c) and layout.room_cell_problem(want, c) != "":
+			return { "problema": "Esta zona incluye un puesto fijo. Dibuja otra para %s" % _name(layout, want).to_lower() }
 	for c in solid:
 		if layout.room_at(c).get("id", -1) != room["id"]:
 			return {}
+	# El centro de una mesa puede quedar fuera y una de sus sillas dentro.
+	for table in layout.tables:
+		if table.uid != ignore_uid and table.seats.any(func(c): return room["rect"].has_point(c)):
+			return { "problema": "Hay mesas dentro. Muévelas antes de cambiar el uso" }
+	if room["rect"].has_point(layout.pass_cell):
+		return { "problema": "El pase necesita espacio de recogida en la sala" }
 	# ¿Qué hay ya dentro que no se lleve con el uso nuevo?
 	for f in layout.furniture_in(room):
 		if f["uid"] == ignore_uid:

@@ -18,7 +18,7 @@ static func misplaced(layout: RestaurantLayout, room: Dictionary) -> Array[Dicti
 	var out: Array[Dictionary] = []
 	for f in layout.furniture_in(room):
 		var def: Dictionary = layout.catalog.get(f["tipo"], {})
-		if def.has("uso") and not def.get("pase", false) and not def.get("techo", false) \
+		if def.has("uso") and not def.get("pase", false) and not def.get("techo", false) and not f.get("auxiliar", false) \
 				and not (room["rect"] as Rect2i).has_point(use_cell(layout, f["tipo"], f["celda"], f["rot"])):
 			out.append(f)
 	return out
@@ -34,7 +34,7 @@ static func gaps(layout: RestaurantLayout, rect: Rect2i) -> Array[Vector2i]:
 
 
 ## ¿Es un cuarto con paredes? (tiene alguna suya y no le falta más de la mitad)
-static func _walled(layout: RestaurantLayout, rect: Rect2i) -> bool:
+static func is_walled(layout: RestaurantLayout, rect: Rect2i) -> bool:
 	var own := RoomDoor.around(rect).filter(func(e: Vector2i): return not WallPlan.is_shell(layout, e))
 	return not own.is_empty() and gaps(layout, rect).size() * 2 < own.size()
 
@@ -44,7 +44,7 @@ static func issues(sim: RestaurantSim, room: Dictionary) -> Array[String]:
 	var layout := sim.layout
 	var rect: Rect2i = room["rect"]
 	var out: Array[String] = []
-	if not sim.room_has_walls(room["tipo"]) or not _walled(layout, rect):
+	if room.get("abierta", false) or not sim.room_has_walls(room["tipo"]) or not is_walled(layout, rect):
 		return out
 	var outside := misplaced(layout, room)
 	for f in outside:
@@ -100,7 +100,7 @@ static func fix(sim: RestaurantSim, room: Dictionary) -> String:
 		var left := issues(sim, room)
 		if not left.is_empty():
 			problem = ", ".join(left)
-		elif layout.accessibility_problem() != "":
+		elif WallPlan.access_problem(layout, sim.people_cells()) != "":
 			problem = "cerraría el paso a otra parte del local"
 	if problem != "":
 		layout.walls = saved_walls

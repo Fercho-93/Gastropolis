@@ -120,7 +120,14 @@ func after_round(g: CustomerGroup) -> void:
 			else:
 				_wait_next_round(g)
 		"comida":
-			if ai.plan_after_meal(g):
+			if not orders.has_mains():
+				start_sobremesa(g)
+				# Que dé tiempo a beber antes de pedir la cuenta en un bar de copas.
+				var pace := float(ai.cfg.get("beber", {}).get("vaso_por_minuto", 0.07))
+				for mind in g.minds:
+					if pace > 0.0:
+						g.sobremesa_left = maxf(g.sobremesa_left, mind.drink_left / pace)
+			elif ai.plan_after_meal(g):
 				g.round = "postre"
 				_wait_next_round(g)
 			else:
@@ -289,7 +296,7 @@ func seat(g: CustomerGroup) -> void:
 		if g.members[0].go_to(sim.layout, spot):
 			g.coat_state = "yendo"
 			g.coat_cell = spot
-	g.round = ai.first_round(g)
+	g.round = ai.first_round(g) if orders.has_mains() else "comida"
 	g.set_state(CustomerGroup.State.YENDO_A_MESA)
 
 
@@ -567,7 +574,7 @@ func random_free_cell_near(center: Vector2i, radius: int) -> Vector2i:
 	for dx in range(-radius, radius + 1):
 		for dy in range(-radius, radius + 1):
 			var c := center + Vector2i(dx, dy)
-			if c.x >= 0 and sim.layout.can_stand(c) and not taken.has(c) and not sim.stains.has(c):
+			if not taken.has(c) and not sim.stains.has(c) and sim.layout.reachable_floor(c):
 				options.append(c)
 	return options[sim.rng.randi() % options.size()] if not options.is_empty() else NONE
 
@@ -604,8 +611,8 @@ func bother_neighbors(g: CustomerGroup, moment_id: String, radius: float) -> voi
 
 # --- Pedir, servir, comer --------------------------------------------------------------------
 
-## El camarero toma nota de la ronda que toca (g.round); lo pedido va a la cocina. Sin ningún
-## principal que servir, se van; si en otra ronda no hay nada, siguen con la visita.
+## En la ronda principal quieren comer o tomar algo. Si no queda nada que puedan
+## pedir, se marchan. Las rondas de postre y de copas son opcionales.
 func take_order(g: CustomerGroup) -> void:
 	ai.ensure(g)
 	g.dishes.clear()
@@ -619,7 +626,11 @@ func take_order(g: CustomerGroup) -> void:
 		# Nadie quiere beber (o no hay bebidas): piden directamente la comida.
 		g.round = "comida"
 		list = orders.order_round(g)
-	if g.round == "comida" and not list.any(func(it: Dictionary): return orders.category(it["receta"]) == "principal"):
+	if g.round == "comida" and list.is_empty():
+		# La carta puede haber cambiado después de servir la primera ronda.
+		if g.served_any and not orders.has_mains():
+			start_sobremesa(g)
+			return
 		leave_angry(g, "No quedaba comida")
 		return
 	if list.is_empty():
@@ -646,10 +657,14 @@ func take_order(g: CustomerGroup) -> void:
 		else:
 			for mind in g.minds:
 				mind.spent += price / g.minds.size()
-		if orders.poured(recipe_id):
-			# Bebidas y cafés los pone el camarero: listos ya, sin ocupar a los cocineros.
+		if orders.direct(recipe_id):
+			# Las tapas frías se valoran por el servicio y el género. Las bebidas
+			# no alteran la calidad media de los platos de la mesa.
 			g.dishes_ready += 1
-			g.poured += 1
+			if orders.poured(recipe_id):
+				g.poured += 1
+			else:
+				g.food_quality_sum += clampf(_service(g) + float(it.get("genero", 0.0)), 0.0, 100.0)
 			sim.day_stats["platos"][recipe_id] = sim.day_stats["platos"].get(recipe_id, 0) + 1
 			continue
 		var ticket: Dictionary = it.duplicate()
@@ -687,9 +702,10 @@ func serve(g: CustomerGroup) -> void:
 		var cat := orders.category(recipe_id)
 		var recipe: Dictionary = sim.recipes[recipe_id]
 		var mind := g.mind_of(int(it["quien"]))
+		var cooled := cold and cat != "postre" and not orders.direct(recipe_id)
 		if cat in CustomerOrders.FOOD:
 			has_food = true
-			var q := quality - (float(v.get("plato_frio_calidad", 10.0)) if cold and cat != "postre" else 0.0)
+			var q := quality - (float(v.get("plato_frio_calidad", 10.0)) if cooled else 0.0)
 			g.meal_quality_sum += q
 			g.meal_quality_count += 1
 		if cat == "entrante" and mind == null:
@@ -706,7 +722,7 @@ func serve(g: CustomerGroup) -> void:
 			_:
 				var minutes := float(recipe.get("minutos_comer", c.get("minutos_por_defecto", 18.0)))
 				_start_eating(g, mind, minutes, float(c.get("hambre", {}).get(cat, 0.0)), "plato")
-				_food_moment(g, mind, quality, cold and cat != "postre")
+				_food_moment(g, mind, quality, cooled)
 	if shared > 0:
 		# Lo de compartir alarga un poco la comida de todos y les quita algo de hambre.
 		var starter_hunger := float(c.get("hambre", {}).get("entrante", 12.0))
@@ -866,6 +882,8 @@ func satisfaction_parts(g: CustomerGroup, service: float) -> Dictionary:
 	var food := g.food_quality_sum / maxi(1, g.dishes.size() - g.poured)
 	if g.meal_quality_count > 0:
 		food = g.meal_quality_sum / g.meal_quality_count
+	elif g.served_any and g.poured == g.dishes.size():
+		food = service  # Si solo han tomado algo, valoran cómo se lo han servido.
 	return {
 		"comida": food - (g.factor("exigencia") - 1.0) * 30.0,
 		"tiempo": clampf(100.0 - g.wait_penalty * 50.0, 0.0, 100.0),

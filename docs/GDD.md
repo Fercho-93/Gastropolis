@@ -169,7 +169,8 @@ Bucle largo: local pequeño → reputación → reformas → segundo local → c
     inspector durante el servicio. Revisa la limpieza, que haya aseos para los clientes y
     el horario. La primera vez que ve un problema solo avisa; si se repite, multa. Todo
     aparece como aviso en pantalla y en el informe del día.
-  - Pendiente: permisos y tasa de terraza, cuando haya terrazas.
+  - Pendiente el permiso municipal para ocupar la vía pública. Las terrazas actuales
+    se construyen dentro de la parcela.
 - Más adelante: rivales que abren, cierran y mejoran; mudarse o abrir un segundo local.
 
 ### 5.1.1 La gente del barrio (la "IA" de los personajes)
@@ -253,8 +254,9 @@ Plan por pasos:
      que solo se puede colocar dentro de ella (fogón y mostrador de pase, estantería,
      inodoro y lavabo, perchero, mostrador y taburetes, escritorio con ordenador).
      En la **cocina** cada fogón es el puesto de un cocinero (trabaja delante) y el pase va en
-     el borde: los camareros recogen los platos por el otro lado. Sin cocina que funcione y sin
-     despensa no se puede abrir; sin despacho no hay ordenador para gestionar. Los clientes
+     el borde, donde los camareros recogen los platos por el otro lado. La despensa es
+     necesaria en un solar. Una carta de bebidas y tapas frías se puede servir con barra
+     equipada y mesas sin instalar cocina. El ordenador se coloca en el despacho. Los clientes
      las usan de verdad: van al baño mientras esperan o comen (sin baños se quejan y baja la
      valoración), el que lidera el grupo deja los abrigos en el ropero, y los que esperan mesa
      se sientan en la barra a tomar algo (dinero extra y más paciencia).
@@ -268,7 +270,7 @@ Plan por pasos:
      **Paredes: subidas / cortadas / bajadas** (como en los Sims): con «cortadas» se bajan las
      de dentro y la del local que queda delante de la cámara; con «subidas» se ven enteras,
      con sus cuadros y ventanas también en las paredes interiores.
-   - ✅ **Barra con servicio**: solo abre si hay alguien con el rol de barra tras el
+   - ✅ **Copas durante la espera**. La barra ofrece este servicio si hay alguien con el rol de barra tras el
      mostrador, bebidas en el almacén (se reponen con el pedido diario) y no está sucia.
      Cada copa ensucia la barra; la limpia el personal de limpieza (o el de la barra).
    - ✅ **Baños con aforo y limpieza**: un inodoro es un puesto, así que solo entran tantos
@@ -663,6 +665,17 @@ Cada hito termina en algo que se prueba en el móvil.
 
 ## 10. Estado actual
 
+**Construcción manual**. En la vista en planta se pueden dibujar muros por tramos,
+registrar los espacios ya delimitados o marcar zonas abiertas que toman su uso del
+mobiliario. El patio utiliza una barandilla baja en el perímetro. Las puertas y los
+puntos de trabajo se comprueban con los recorridos de clientes y personal.
+
+**Reforma y servicio de bar**. El jugador puede estirar y reducir habitaciones por sus
+cuatro lados, reaprovechar paredes y puertas, alternar entre sala, terraza y galería,
+copiar mobiliario y rehacer operaciones. Hay cuatro conjuntos nuevos de mesas y una
+carta de barra que permite abrir sin fogones. La [guía de construcción](CONSTRUCCION.md)
+explica los casos de uso y las pruebas de recorrido.
+
 Hecho (hito 0):
 - Clientes en grupos (1-4) que llegan por la calle según la hora (picos de comida y cena),
   hacen cola, se sientan, piden, esperan, comen, piden la cuenta, pagan y se van.
@@ -822,8 +835,9 @@ Hito 1 en curso:
   - **Las puertas de dentro se abren solas** cuando alguien va a cruzarlas y se cierran detrás
     (`scenes/world3d/door_leaves.gd`). Con las paredes bajadas se ven cortadas a media altura.
   - **Requisitos para abrir** (en la barra de arriba, «Para abrir: …», y en el ordenador):
-    edificio cerrado (paredes en los cuatro lados), sin césped dentro, cocina con fogón y pase
-    y despensa con estantería. Las paredes de la derecha y de abajo se bajan cuando tapan la
+    perímetro completo (incluidas las barandillas de terraza), sin césped dentro y despensa
+    con estantería. Hace falta cocina con fogón y pase o, para la carta de bar, barra
+    equipada y al menos una mesa. Las paredes de la derecha y de abajo se bajan cuando tapan la
     vista. Guardado versión 3: las partidas de antes cargan con su edificio cerrado.
 - ✅ **Vista de paredes siempre a mano** (`ui/wall_view.gd`): tres botones en el borde
   derecho, jugando y construyendo, como en los Sims: paredes subidas, cortadas (se bajan las

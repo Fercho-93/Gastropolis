@@ -113,15 +113,11 @@ static func build(root: Node3D, style: String, ghost: bool) -> bool:
 		"nevera_bajo":
 			_body(root, TOP - 0.03, _enamel(), ghost)
 			_worktop(root, BRIGHT, ghost)
-			for x in [-0.215, 0.215]:
-				Shapes.panel(root, Vector3(0.41, 0.6, 0.04), 0.06, 0.016, Vector3(x, 0.38, 0.452), _enamel(BRIGHT, 0.07), ghost, 0.006)
-				_handle(root, Vector3(x * 0.3, 0.42, 0.468), 0.26, false, ghost)
-			for k in 4:
-				FurnitureModels._box(root, Vector3(0.44, 0.009, 0.01), Vector3(-0.12, 0.735 + k * 0.02, 0.452), BLACK, ghost)
-			Shapes.panel(root, Vector3(0.15, 0.06, 0.015), 0.02, 0.005, Vector3(0.28, 0.765, 0.455), BLACK, ghost)
-			FurnitureModels._glow(FurnitureModels._box(root, Vector3(0.08, 0.024, 0.004), Vector3(0.28, 0.765, 0.465), Color("81d4fa"), ghost), ghost)
+			_fridge_front(root, 0.0, ghost)
 			# Cubetas de ingredientes ya cortados, al fondo.
 			_ingredient_tubs(root, Vector3(0, TOP, -0.3), ghost)
+		"isla_tapas":
+			_cold_island(root, ghost)
 		"mesa_acero", "mesa_acero_balda":
 			var fancy := style == "mesa_acero_balda"
 			_worktop(root, Color("c08a52") if fancy else BRIGHT, ghost)
@@ -270,6 +266,37 @@ static func build(root: Node3D, style: String, ghost: bool) -> bool:
 
 
 # --- Piezas que se repiten -------------------------------------------------------------------
+
+## Ambas mitades de la isla abren como una nevera baja. Dejamos la parte delantera
+## de la encimera libre para las tablas y utensilios que aparecen al preparar un plato.
+static func _cold_island(root: Node3D, ghost: bool) -> void:
+	Shapes.pad(root, Vector3(1.86, 0.08, 0.8), 0.06, 0.01, Vector3(0.5, 0.04, 0), BLACK, ghost)
+	Shapes.pad(root, Vector3(1.94, 0.78, 0.9), 0.07, 0.02, Vector3(0.5, 0.45, 0), _enamel(), ghost)
+	Shapes.pad(root, Vector3(1.98, 0.054, 0.95), 0.06, 0.016, Vector3(0.5, TOP - 0.027, 0), MARBLE, ghost)
+	for x in [0.0, 1.0]:
+		_fridge_front(root, x, ghost)
+	FurnitureModels._rod(root, Vector3(-0.44, 0.792, -0.474), Vector3(1.44, 0.792, -0.474), 0.014, BRASS, ghost)
+	for x in [-0.42, 0.5, 1.42]:
+		FurnitureModels._rod(root, Vector3(x, 0.792, -0.474), Vector3(x, 0.792, -0.44), 0.014, BRASS, ghost)
+	FurnitureModels._rbox(root, Vector3(0.26, 0.34, 0.024), Vector3(-0.23, 0.635, -0.49), FurnitureModels.CLOTH, ghost, 0.01)
+	for y in [0.49, 0.513]:
+		FurnitureModels._box(root, Vector3(0.25, 0.009, 0.004), Vector3(-0.23, y, -0.504), Color("b23a3f"), ghost)
+	Shapes.pad(root, Vector3(1.9, 0.025, 0.29), 0.04, 0.01, Vector3(0.5, TOP + 0.012, -0.304), FurnitureModels.WOOD, ghost)
+	_utensil_jar(root, Vector3(-0.34, TOP + 0.025, -0.31), ghost)
+	_ingredient_bowls(root, Vector3(0.07, TOP + 0.025, -0.304), ghost)
+	_condiments(root, Vector3(0.46, TOP + 0.025, -0.31), ghost)
+	_spice_row(root, Vector3(1.05, TOP + 0.025, -0.31), 5, ghost)
+
+
+static func _fridge_front(root: Node3D, center: float, ghost: bool) -> void:
+	for x in [-0.215, 0.215]:
+		Shapes.panel(root, Vector3(0.41, 0.6, 0.04), 0.06, 0.016, Vector3(center + x, 0.38, 0.452), _enamel(BRIGHT, 0.07), ghost, 0.006)
+		_handle(root, Vector3(center + x * 0.3, 0.42, 0.468), 0.26, false, ghost)
+	for k in 4:
+		FurnitureModels._box(root, Vector3(0.44, 0.009, 0.01), Vector3(center - 0.12, 0.735 + k * 0.02, 0.452), BLACK, ghost)
+	Shapes.panel(root, Vector3(0.15, 0.06, 0.015), 0.02, 0.005, Vector3(center + 0.28, 0.765, 0.455), BLACK, ghost)
+	FurnitureModels._glow(FurnitureModels._box(root, Vector3(0.08, 0.024, 0.004), Vector3(center + 0.28, 0.765, 0.465), Color("81d4fa"), ghost), ghost)
+
 
 ## Cuerpo de un aparato: zócalo metido y mueble de cantos suaves de `height` de alto.
 static func _body(root: Node3D, height: float, color: Color, ghost: bool) -> void:

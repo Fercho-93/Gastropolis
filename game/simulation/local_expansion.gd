@@ -62,6 +62,8 @@ static func build(old: RestaurantLayout, dw: int, dh: int, door_row := -1) -> Re
 	var old_office := _factory_office(old)
 	var new_office := _factory_office(fresh)
 	fresh.rooms.clear()
+	var enclosed_edges := {}
+	var seam := open_seam_y(h) if op else seam_y(h)
 	for r in old.rooms:
 		var rect: Rect2i = r["rect"]
 		if old_office.has_area() and r["tipo"] == "despacho" and rect == old_office:
@@ -74,45 +76,97 @@ static func build(old: RestaurantLayout, dw: int, dh: int, door_row := -1) -> Re
 		var b := move_cell(rect.end - Vector2i.ONE, cw, h, dw, dh, op)
 		var moved_room: Dictionary = r.duplicate(true)
 		moved_room["rect"] = RestaurantLayout.rect_between(a, b)
+		if r.has("suelo_obra"):
+			var fitted := {}
+			for cell in r["suelo_obra"]:
+				fitted[move_cell(cell, cw, h, dw, dh, op)] = r["suelo_obra"][cell]
+			moved_room["suelo_obra"] = fitted
+		if op and not r.get("abierta", false) and r["tipo"] != "terraza" and RoomReview.is_walled(old, rect):
+			for edge in EdgeGrid.rect_border(rect):
+				enclosed_edges[edge] = true
+		# Se prolonga el dibujo del suelo si las filas nuevas cruzan la habitación.
+		if op and dh > 0 and rect.position.y < seam and rect.end.y > seam:
+			for x in range(rect.position.x, rect.end.x):
+				var material: String = old.floors[Vector2i(x, seam - 1)]
+				for k in dh:
+					var cell := Vector2i(x, seam + k)
+					fresh.floors[cell] = material
+					if moved_room.has("suelo_obra"):
+						moved_room["suelo_obra"][cell] = material
 		fresh.rooms.append(moved_room)
 	fresh._next_room_id = old._next_room_id
 	# Paredes: cada una sigue a sus dos casillas. Las de la carcasa del local nuevo ya están
 	# (solo se copian sus acabados); las del jugador se trasladan.
-	var seam := open_seam_y(h) if op else seam_y(h)
+	var perimeter := LotPlan.perimeter(fresh)
 	for e in old.walls:
 		var cells := EdgeGrid.edge_cells(e)
 		var a := move_cell(cells[0], cw, h, dw, dh, op)
 		var b := move_cell(cells[1], cw, h, dw, dh, op)
 		if absi(a.x - b.x) + absi(a.y - b.y) != 1:
+			# Si el cuarto de abajo se mueve, su pared norte va con él. Cuando
+			# era medianera, se conserva un tabique para el vecino de arriba.
+			if op and enclosed_edges.has(e) and old.room_at(cells[1]).get("rect", Rect2i()).position.y == seam:
+				fresh.walls[EdgeGrid.edge_between(b + Vector2i.UP, b)] = old.walls[e].duplicate(true)
+				if old.room_at(cells[0]).is_empty():
+					continue
+				fresh.walls[e] = WallPlan.segment(old.walls[e]["tipo"], old.walls[e]["estilo"])
+				continue
 			# Entre las dos se han abierto filas o columnas nuevas: la pared se queda pegada a la
 			# casilla de arriba (o de la izquierda).
 			b = a + Vector2i(signi(b.x - a.x), signi(b.y - a.y)) * Vector2i(1 if a.y == b.y else 0, 1 if a.x == b.x else 0)
 		var to := EdgeGrid.edge_between(a, b)
 		if WallPlan.is_shell(old, e):
-			# En un solar la carcasa es del jugador: sigue donde siga siendo contorno (la que
-			# queda por dentro al ampliar, o donde ahora está la puerta, se quita).
-			if fresh.walls.has(to) or (fresh.open_plan and LotPlan.perimeter(fresh).has(to)):
+			# La fachada lateral pasa al perímetro nuevo, excepto los tramos que
+			# deben seguir cerrando una habitación del jugador.
+			if op and dw > 0 and e.x == 2 * old.size.x - 1 and not enclosed_edges.has(e):
+				to.x += 2 * dw
+			if fresh.walls.has(to) or (op and (perimeter.has(to) or (enclosed_edges.has(e) and not WallPlan.is_shell(fresh, to)))):
 				fresh.walls[to] = old.walls[e].duplicate(true)
 		else:
 			fresh.walls[to] = old.walls[e].duplicate(true)
 	if dh > 0:
 		# Una pared vertical que cruzaba por donde se abren las filas nuevas se alarga con ellas.
 		for e in old.walls:
-			if WallPlan.is_shell(old, e) or EdgeGrid.runs_along_x(e):
+			if EdgeGrid.runs_along_x(e) or (WallPlan.is_shell(old, e) and not op):
 				continue
 			var row: int = EdgeGrid.edge_cells(e)[0].y
 			if row == seam - 1 and old.walls.has(e + Vector2i(0, 2)):
+				var start: Vector2i = e
+				if op and e.x == 2 * old.size.x - 1 and not enclosed_edges.has(e):
+					start.x += 2 * dw
 				for k in dh:
-					fresh.walls[e + Vector2i(0, 2 * (k + 1))] = WallPlan.segment("pared", old.walls[e]["estilo"])
+					var segment := WallPlan.segment("pared", old.walls[e]["estilo"])
+					if old.walls[e].get("barandilla", false):
+						segment["barandilla"] = true
+					fresh.walls[start + Vector2i(0, 2 * (k + 1))] = segment
 	for c in old.floors:
 		var to := move_cell(c, cw, h, dw, dh, op)
 		if fresh.floors.has(to):
 			fresh.floors[to] = old.floors[c]
+	# Intercambiar puerta y tramo conserva la pintura o barandilla y no abre
+	# otro hueco si el solar aún no tiene solera o faltan paredes por construir.
+	if op and dw == 0 and dh == 0 and door_row != old.reception_cell.y:
+		var target := WallPlan.front_edge(door_row)
+		if old.walls.has(target):
+			fresh.walls[WallPlan.front_edge(old.reception_cell.y)] = old.walls[target].duplicate(true)
 	# Si el edificio ya estaba levantado, la obra lo deja cerrado: tapia el hueco viejo de la
 	# puerta y levanta las paredes y la solera de lo ampliado.
 	if op and LotPlan.missing_walls(old).is_empty() and LotPlan.grass_cells(old).is_empty():
+		var gaps := LotPlan.missing_walls(fresh)
 		LotPlan.raise_building(fresh)
+		for e in gaps:
+			# Las ampliaciones de un patio continúan su valla baja.
+			var source: Vector2i = e
+			if EdgeGrid.runs_along_x(e):
+				source.x = mini(e.x, 2 * old.size.x - 2)
+				source.y = mini(e.y, 2 * h - 1)
+			else:
+				source.x = mini(e.x, 2 * old.size.x - 1)
+				source.y = mini(e.y, 2 * h - 2)
+			if old.walls.get(source, {}).get("barandilla", false):
+				fresh.walls[e]["barandilla"] = true
 	fresh._rebuild()
+	fresh._recompute_finish_effects()
 	return fresh
 
 
@@ -139,8 +193,10 @@ static func problem(old: RestaurantLayout, fresh: RestaurantLayout, work := "amp
 			continue
 		for x in range(rect.position.x, rect.end.x):
 			for y in range(rect.position.y, rect.end.y):
-				if not fresh.buildable.has(Vector2i(x, y)):
-					return "%s quedaría encima de un puesto del personal: muévela antes" % fresh.room_types.get(r["tipo"], {}).get("nombre", "Una habitación")
+				var closed: bool = r.get("libre", false) and not r.get("abierta", false)
+				var reason := fresh.room_cell_problem(r["tipo"], Vector2i(x, y), closed)
+				if reason != "":
+					return "%s · %s" % [fresh.room_types.get(r["tipo"], {}).get("nombre", "Habitación"), reason]
 	var furniture := fresh.furniture_problem()
 	if furniture != "":
 		return furniture + ". Muévelo antes de " + work

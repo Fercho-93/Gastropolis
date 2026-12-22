@@ -365,7 +365,7 @@ static func _door_color(tipo: String, finish: String) -> Color:
 
 
 func _open_fridge() -> void:
-	if furniture == "nevera_bajo":
+	if furniture in ["nevera_bajo", "isla_tapas"]:
 		var low := _node("dentro", Vector3(0.215, 0.38, -0.52))
 		FurnitureModels._shine(Shapes.panel(low, Vector3(0.39, 0.57, 0.012), 0.05, 0.004, Vector3.ZERO, Color("dff3fb"), false), Color("bfe6f7"), 0.7)
 		for k in 2:
@@ -435,7 +435,7 @@ func _move(t: float) -> void:
 		"nevera":
 			# Abre, se asoma a buscar y saca lo que hace falta.
 			var reach := 0.5 + 0.5 * sin(t * 2.4 - 1.2)
-			var low := furniture == "nevera_bajo"
+			var low := furniture in ["nevera_bajo", "isla_tapas"]
 			_lean = (0.34 if low else 0.12) * reach
 			_left = Vector3(-0.2, 0.62, -0.26)
 			_right = Vector3(0.05, lerpf(0.72, 1.0, reach), lerpf(-0.3, -0.52, reach))

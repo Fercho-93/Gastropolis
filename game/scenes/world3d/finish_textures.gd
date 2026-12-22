@@ -1,7 +1,7 @@
 class_name FinishTextures
 extends RefCounted
 ## Texturas de suelos, paredes y cuadros dibujadas por código (sin ficheros de imagen).
-## Cada suelo es una baldosa que se repite por casilla; las paredes usan 1 unidad = 1 casilla.
+## Cada suelo cubre 2 × 2 casillas. Una muestra de pintura incluye el zócalo de la pared.
 
 const SIZE := 128
 static var _cache := {}
@@ -13,6 +13,14 @@ static func floor_texture(id: String) -> ImageTexture:
 
 static func wall_texture(id: String) -> ImageTexture:
 	return _cached("w_" + id, func(): return _pair("w", id)[0])
+
+
+## La pintura y sus cuarterones se ven igual en el catálogo, en el muro y en el murete bajo.
+static func wall_sample(def: Dictionary) -> ImageTexture:
+	if not def.has("zocalo"):
+		return wall_texture(def["id"])
+	return _cached("p_" + def["id"], func():
+		return _paint_image(Color(def["color"]), Color(def["zocalo"])))
 
 
 static func art_texture(id: String) -> ImageTexture:
@@ -77,6 +85,8 @@ static func _floor_image(img: Image, height: PackedFloat32Array, id: String) -> 
 	var grain := _noise(7, 0.03)
 	var fine := _noise(11, 0.35)
 	match id:
+		"barro", "hidraulico", "damero":
+			_paving(img, height, id, grain, fine)
 		"cesped":
 			# Hierba del solar: verdes que varían a manchas, con briznas más claras y oscuras.
 			var patches := _noise(53, 0.04)
@@ -168,6 +178,61 @@ static func _floor_image(img: Image, height: PackedFloat32Array, id: String) -> 
 	return true
 
 
+## Cuatro losetas por eje. En el barro, la distancia a la esquina recorta un octógono y
+## deja sitio a la pieza azul. En el damero giramos las coordenadas, incluidas las juntas.
+static func _paving(img: Image, height: PackedFloat32Array, id: String, grain: Image, fine: Image) -> void:
+	var clay := [Color("bb6d49"), Color("d98b5f"), Color("c57a53"), Color("ce7952"), Color("d2835e")]
+	var joint := Color("ceb697") if id == "barro" else Color("b7ada0")
+	for y in SIZE:
+		for x in SIZE:
+			var u := x + y if id == "damero" else x
+			var v := y - x + SIZE if id == "damero" else y
+			var dx := mini(u % 32, 32 - u % 32)
+			var dy := mini(v % 32, 32 - v % 32)
+			var edge := float(mini(dx, dy))
+			var base: Color
+			match id:
+				"barro":
+					var diagonal := (dx + dy - 7.5) * 0.7071
+					if diagonal < 0:
+						edge = -diagonal
+						base = Color("326471")
+					else:
+						edge = minf(edge, diagonal)
+						base = clay[(x / 32 * 3 + y / 32 * 2) % clay.size()]
+				"damero":
+					base = Color("f7ead3") if (u / 32 + v / 32) % 2 == 0 else Color("4a6666")
+				"hidraulico":
+					base = _rosette(x, y)
+			var n := grain.get_pixel(x, y).r - 0.5
+			var f := fine.get_pixel(x, y).r - 0.5
+			var h := smoothstep(0.0, 2.5, edge)
+			var tone := 1.0 + n * (0.13 if id == "barro" else 0.06) + f * 0.06
+			var c := Color(base.r * tone, base.g * tone, base.b * tone)
+			img.set_pixel(x, y, joint.lerp(c, smoothstep(0.05, 1.15, edge)))
+			height[y * SIZE + x] = h * (0.94 + n * 0.08 + f * 0.03)
+
+
+## Cada pieza lleva un cuarto de flor. Al reflejarlo en los dos ejes se cierran los
+## pétalos, y el ocre de las esquinas enlaza con la flor vecina.
+static func _rosette(x: int, y: int) -> Color:
+	# Los centros de las casillas están en los enteros del mundo. Así la flor queda
+	# completa incluso cuando solo se pinta una casilla bajo una mesa.
+	var u := absf((x + 32) % 64 - 32.0)
+	var v := absf((y + 32) % 64 - 32.0)
+	var r := Vector2(u, v).length()
+	if r < 5.0 or u + v > 54.0:
+		return Color("d59545")
+	if (r > 25.0 and r < 28.0) or (r > 6.0 and r < 9.0):
+		return Color("325b71")
+	var petal := Vector2((maxf(u, v) - 16.0) / 7.0, minf(u, v) / 5.0)
+	if petal.length_squared() < 1.0:
+		return Color("488787")
+	if absf(u - v) + absf(r - 17.0) * 0.7 < 5.0:
+		return Color("325b71")
+	return Color("f1e4c9")
+
+
 ## Altura de una baldosa cuadrada de `tile` píxeles: 0 en la junta (de `joint` píxeles) y 1 en
 ## la cara, subiendo en un canto de `bevel` píxeles.
 static func _tile_height(x: int, y: int, tile: int, joint: float, bevel: float) -> float:
@@ -238,8 +303,33 @@ static func _planks(img: Image, height: PackedFloat32Array, fine: Image, count: 
 
 # --- Paredes -----------------------------------------------------------------------------
 
-## Paredes que tienen textura (las demás son pintura lisa de un color).
-const WALL_TEXTURED := ["obra", "ladrillo", "azulejo", "madera"]
+## Paredes con relieve propio. El color de las pinturas se define en el catálogo.
+const WALL_TEXTURED := ["obra", "ladrillo", "azulejo", "madera", "vidriado"]
+
+
+## El paño completo ocupa una textura de alto. Pinceladas a la cal, moldura y paneles
+## rehundidos con un canto en sombra y otro claro, sin añadir mallas por cada cuarterón.
+static func _paint_image(paint: Color, panel: Color) -> Image:
+	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	var lime := _noise(87, 0.035)
+	for y in SIZE:
+		for x in SIZE:
+			var c := paint
+			if y >= 76:
+				var dx := mini(x % 32, 31 - x % 32)
+				var dy := mini(y - 76, 118 - y)
+				var d := mini(dx, dy)
+				c = panel
+				if d == 4 or d == 5:
+					var shade := x % 32 < 16 if dx < dy else y < 97
+					c = panel.darkened(0.23) if shade else panel.lightened(0.18)
+				elif d > 5 or y >= 118:
+					c = panel.darkened(0.08)
+			elif y >= 73:
+				c = Color("fbf8f2")
+			var n := (lime.get_pixel(x, y).r - 0.5) * 0.055
+			img.set_pixel(x, y, Color(c.r + n, c.g + n, c.b + n))
+	return img
 
 
 ## Degradado redondo oscuro en el centro y transparente en el borde (sombra de contacto).
@@ -287,6 +377,19 @@ static func edge_texture() -> ImageTexture:
 static func _wall_image(img: Image, height: PackedFloat32Array, id: String) -> bool:
 	var fine := _noise(31, 0.4)
 	match id:
+		"vidriado":
+			# Baldosines verticales. El esmalte se acumula en el canto y ondula en la cara.
+			var glaze := _noise(91, 0.09)
+			for y in SIZE:
+				for x in SIZE:
+					var edge := mini(mini(x % 16, 16 - x % 16), mini(y % 32, 32 - y % 32))
+					var h := smoothstep(0.0, 2.5, edge)
+					var n := glaze.get_pixel(x, y).r - 0.5
+					var tone := float((x / 16 * 3 + y / 32 * 5) % 7) / 6.0
+					var c := Color("276760").lerp(Color("65a99a"), tone).darkened((1.0 - h) * 0.3)
+					c = Color(c.r + n * 0.08, c.g + n * 0.12, c.b + n * 0.12)
+					img.set_pixel(x, y, Color("d4d8c6") if edge == 0 else c)
+					height[y * SIZE + x] = h * (0.9 + n * 0.18)
 		"obra":
 			# Bloque de hormigón sin enlucir: piezas grandes y grises con junta de mortero.
 			var h := SIZE / 4

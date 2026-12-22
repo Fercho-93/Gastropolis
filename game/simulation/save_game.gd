@@ -165,7 +165,18 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	layout.entrance_door = plan.get("puerta_entrada", "")
 	layout._next_uid = int(plan["siguiente_mueble"])
 	layout._next_room_id = int(plan["siguiente_habitacion"])
+	# La cocina de cuatro fuegos antes solo aumentaba la capacidad. Los
+	# aparatos antiguos sin hueco delante conservan esa función hasta moverlos.
+	var old_stoves: Array[int] = []
+	for f in layout.furniture:
+		if f["tipo"] == "fogon_4" and not f.has("auxiliar"):
+			f["auxiliar"] = true
+			old_stoves.append(f["uid"])
 	layout._rebuild()
+	for uid in old_stoves:
+		var stove := layout.furniture_by_uid(uid)
+		if layout.placement_problem("fogon_4", stove["celda"], stove["rot"], uid) == "":
+			layout.move_furniture(uid, stove["celda"], stove["rot"])
 	for t in layout.tables:
 		t.dirty = t.uid in plan["mesas_sucias"]
 
@@ -209,7 +220,8 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	sim.wc_dirt = dirt["banos"].duplicate()
 	sim.stains.clear()
 	for cell in dirt["manchas"]:
-		sim.stains[cell] = null
+		if sim.layout.reachable_floor(cell):
+			sim.stains[cell] = null
 
 	sim.staff.clear()
 	for d in state["personal"]:

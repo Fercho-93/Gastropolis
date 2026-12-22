@@ -13,7 +13,7 @@ extends RefCounted
 
 ## Muebles que sirven para cada sitio de una receta.
 const PIECES := {
-	"nevera": ["nevera", "nevera_bajo"], "encimera": ["mesa_acero", "mesa_acero_balda", "nevera_bajo"], "horno": ["horno"],
+	"nevera": ["nevera", "nevera_bajo", "isla_tapas"], "encimera": ["mesa_acero", "mesa_acero_balda", "nevera_bajo", "isla_tapas"], "horno": ["horno"],
 	"plancha": ["plancha"], "freidora": ["freidora"], "pase": ["pase", "pase_caliente"], "cafetera": ["cafetera"],
 }
 
@@ -191,7 +191,7 @@ func station_look(home: Vector2i) -> Array:
 	var layout := sim.layout
 	for f in layout.furniture:
 		var def: Dictionary = layout.catalog.get(f["tipo"], {})
-		if def.get("puesto", false) and f["celda"] + RestaurantLayout.rotate_cell(RestaurantLayout.v2i(def["uso"]), f["rot"]) == home:
+		if def.get("puesto", false) and not f.get("auxiliar", false) and RoomReview.use_cell(layout, f["tipo"], f["celda"], f["rot"]) == home:
 			return [f["celda"] - home, f["tipo"], f.get("variante", "")]
 	return [Vector2i(1, 0), "fogon", ""]
 

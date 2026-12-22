@@ -62,6 +62,73 @@ static func new_kitchen(sim: RestaurantSim) -> String:
 	return "Local montado: falta elegir la carta y comprar" if problems.is_empty() else ", ".join(problems)
 
 
+## Bar de tapas para el solar mediano (16 × 13). La terraza da a la calle y
+## el mirador al patio trasero. El personal trabaja sin cocineros ni fogones.
+static func tapas_bar(sim: RestaurantSim) -> String:
+	var layout := sim.layout
+	var problems: Array[String] = []
+	sim.free_build = true
+	LotBuilder.raise_building(sim)
+	layout.set_floor(layout.floors.keys(), "tarima")
+	for room in [
+		["barra", 5, 0, 0], ["despensa", 10, 0, 0], ["despacho", 14, 0, 0],
+		["patio", 0, 0, 0], ["patio", 0, 3, 0], ["patio", 0, 6, 0],
+		["banos_mujeres", 13, 3, 1], ["banos_hombres", 13, 8, 1],
+		["mirador", 7, 9, 2], ["altas", 5, 4, 0],
+	]:
+		var error := RoomPresets.place(sim, room[0], Vector2i(room[1], room[2]), room[3])
+		if error != "":
+			problems.append("%s (%s)" % [room[0], error])
+	for item in [
+		["mesa_alta_4", 10, 5], ["mesa_alta_4", 4, 10], ["mesa_alta_2", 9, 7],
+		["olivo", 0, 9], ["barril_vino", 4, 0], ["barril_vino", 4, 1],
+		["colgante_mimbre", 10, 5], ["colgante_mimbre", 4, 10],
+		["banco_espera", 1, 12], ["estacion_camareros", 10, 2],
+	]:
+		var error := sim.buy_furniture(item[0], Vector2i(item[1], item[2]), 0)
+		if error != "":
+			problems.append("%s (%s)" % [item[0], error])
+	_dress_tapas_bar(sim)
+	sim.free_build = false
+	for recipe in sim.customers.orders.bar_menu():
+		sim.add_dish(recipe)
+	sim.set_portions(FULL_PANTRY_PORTIONS)
+	sim.stock_targets["bebidas"] = FULL_PANTRY_PORTIONS
+	sim.inventory.restock_to(sim.stock_targets, sim.ingredients)
+	sim.refresh_candidates()
+	for i in 3:
+		sim.hire(0)
+	sim.set_role(sim.staff.back(), "barra")
+	sim.assign_homes(true)
+	sim.manager.mover = Mover.new(layout.manager_home)
+	sim.set_manager_covering("")
+	problems.append_array(sim.missing_essentials())
+	return ", ".join(problems)
+
+
+## El mosaico marca la entrada. La pared esmaltada y los apliques señalan la barra.
+static func _dress_tapas_bar(sim: RestaurantSim) -> void:
+	var layout := sim.layout
+	for e in layout.walls:
+		layout.walls[e]["estilo"] = "lino"
+	for x in range(5, 10):
+		layout.walls[WallPlan.back_edge(x)]["estilo"] = "vidriado"
+	for x in [5, 9]:
+		layout.walls[WallPlan.back_edge(x)]["adorno"] = "aplique"
+	layout.walls[WallPlan.back_edge(7)]["adorno"] = "estante_plantas"
+	var tiles: Array[Vector2i] = []
+	for x in 3:
+		for y in range(9, 13):
+			tiles.append(Vector2i(x, y))
+	layout.set_floor(tiles, "hidraulico")
+	for item in layout.furniture:
+		if item["tipo"] in ["sombrilla", "mesa_terraza_2"] and item["celda"].x < 4:
+			item["variante"] = ["mar", "coral", "mar"][item["celda"].y / 3]
+	for part in ["toldo_azul", "cartel_madera", "macetas_geranios", "guirnalda"]:
+		sim.set_facade(sim.facade.catalog[part]["parte"], part)
+	sim.notify_layout_changed()
+
+
 ## Pone (gratis) una de cada habitación hecha en un local vacío, para verlas todas juntas, y
 ## deja el despacho estropeado para probar «Revisar habitaciones».
 static func all_rooms(sim: RestaurantSim) -> String:
@@ -73,7 +140,8 @@ static func all_rooms(sim: RestaurantSim) -> String:
 	for preset in RoomPresets.catalog():
 		var size := RoomPresets.size_of(preset)
 		if origin.x + size.x > sim.layout.size.x:
-			origin = Vector2i(2, origin.y + row + 2)
+			# Un pasillo entre filas deja sitio para la cuarta fila de terrazas.
+			origin = Vector2i(2, origin.y + row + 1)
 			row = 0
 		var problem := RoomPresets.place(sim, preset["id"], origin)
 		if problem != "":
@@ -95,6 +163,9 @@ static func spoil_office(sim: RestaurantSim) -> String:
 		var desks := layout.furniture_in(room, "ordenador")
 		if desks.is_empty():
 			continue
+		var desk := desks[0]
+		var old_cell: Vector2i = desk["celda"]
+		var old_rot: int = desk["rot"]
 		var before := layout.walls.duplicate(true)
 		for e in RoomDoor.existing(layout, rect):
 			WallPlan.build(layout, [e], "pared")
@@ -105,15 +176,22 @@ static func spoil_office(sim: RestaurantSim) -> String:
 			for rot in 4:
 				if RoomReview.use_cell(layout, "ordenador", cell, rot) != RoomDoor.outer_cell(rect, e):
 					continue
+				# Reproduce un plano antiguo que la colocación actual ya no
+				# permite dibujar. La silla de fuera debe seguir siendo accesible.
+				var chair := RoomDoor.outer_cell(rect, e)
+				if not layout.buildable.has(chair) or sim.people_cells().has(chair) or sim.people_cells().has(cell):
+					continue
+				if not layout.can_stand(chair) or layout._use_spots(desk["uid"]).has(chair):
+					continue
 				var wall: Dictionary = layout.walls.get(e, {})
 				layout.walls.erase(e)
-				layout._rebuild()
-				if layout.placement_problem("ordenador", cell, rot, desks[0]["uid"], sim.people_cells()) == "":
-					layout.move_furniture(desks[0]["uid"], cell, rot)
+				layout.move_furniture(desk["uid"], cell, rot)
+				if layout.furniture_problem() == "":
 					sim.notify_layout_changed()
 					return "Despacho estropeado: Construir → Habitaciones → Revisar"
 				if not wall.is_empty():
 					layout.walls[e] = wall
+				layout.move_furniture(desk["uid"], old_cell, old_rot)
 		layout.walls = before
 		layout._rebuild()
 	return "No hay ningún despacho que estropear"

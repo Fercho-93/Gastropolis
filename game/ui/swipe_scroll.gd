@@ -6,7 +6,7 @@ extends Node
 ## mira antes que los botones y, si ha habido arrastre, el toque no cuenta como pulsación.
 
 ## Lo que hay que mover el dedo para que sea arrastrar y no tocar.
-const SLOP := 14.0
+const SLOP := 22.0
 ## Cuánto frena la inercia por segundo (0..1: lo que queda de velocidad tras un segundo).
 const FRICTION := 0.02
 
@@ -29,6 +29,9 @@ func just_swiped() -> bool:
 
 func _input(event: InputEvent) -> void:
 	if scroll == null or not scroll.is_visible_in_tree():
+		_finger = -1
+		_dragging = false
+		_velocity = 0.0
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -42,9 +45,17 @@ func _input(event: InputEvent) -> void:
 			_finger = -1
 			_dragging = false
 	elif event is InputEventScreenDrag and event.index == _finger:
-		if not _dragging and absf(event.position.x - _start.x) > SLOP:
-			_dragging = true
+		var delta_x: float = event.position.x - _start.x
+		if not _dragging and absf(delta_x) > SLOP:
+			# Un pequeño temblor al tocar la primera o última tarjeta, cuando
+			# la tira ya está en el tope, no debe dejar activa la herramienta anterior.
+			var bar := scroll.get_h_scroll_bar()
+			var limit := maxi(0, int(bar.max_value - bar.page))
+			var at_end: bool = scroll.scroll_horizontal >= limit if delta_x < 0 else scroll.scroll_horizontal <= 0
+			if at_end and absf(delta_x) < SLOP * 2.0:
+				return
 			_swiped = true
+			_dragging = true
 		if _dragging:
 			scroll.scroll_horizontal -= int(event.relative.x)
 			var dt := maxf(get_process_delta_time(), 1.0 / 120.0)
