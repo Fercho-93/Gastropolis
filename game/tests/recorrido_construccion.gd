@@ -3,6 +3,7 @@ extends SceneTree
 ## guardada ni activa el autoguardado. Las tarjetas usan sus señales reales y
 ## los toques y arrastres llegan a la escena por el viewport.
 ## godot --headless --path game -s res://tests/recorrido_construccion.gd [-- --abierto]
+## Para amueblar en perspectiva añade --3d después de --.
 ## Para guardar imágenes, omite --headless y añade --capturas=<directorio> detrás de --.
 
 var game
@@ -32,6 +33,8 @@ func shot(label: String) -> void:
 		await RenderingServer.frame_post_draw
 		var img := root.get_texture().get_image()
 		var prefix := "abierto-" if outside else "cerrado-"
+		if "--3d" in OS.get_cmdline_user_args():
+			prefix += "3d-"
 		check(img.save_png(captures.path_join(prefix + label + ".png")) == OK, "Guardar captura " + label)
 
 
@@ -308,6 +311,9 @@ func service() -> void:
 func go() -> void:
 	await start_lot()
 	await shell()
+	if "--3d" in OS.get_cmdline_user_args():
+		panel._plan_toggle.pressed.emit()
+		await shot("perspectiva")
 	await furnish()
 	await decorate()
 	await service()

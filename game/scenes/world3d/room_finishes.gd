@@ -324,10 +324,11 @@ func _terrace_edge(e: Vector2i) -> String:
 	for c in EdgeGrid.edge_cells(e):
 		if not layout.inside(c):
 			continue
-		var tipo: String = layout.room_at(c).get("tipo", "comedor")
+		var room := layout.room_at(c)
+		var tipo: String = room.get("tipo", "comedor")
 		if shell and tipo == "terraza":
 			return "terraza"
-		if railing and (tipo == "comedor" or layout.room_at(c).get("abierta", false)):
+		if railing and (room.is_empty() or room.get("abierta", false) or (tipo == "comedor" and not RoomReview.is_walled(layout, room["rect"]))):
 			return "terraza"
 		if not layout.dining_at(c):
 			return ""
@@ -925,18 +926,23 @@ func side_hidden(side: String) -> bool:
 	return _hidden_sides.get(side, false)
 
 
+## En planta el rayo es paralelo al muro. En 3D el centro del muro exterior
+## queda fuera de la solera, así que también se admite tocar su base visible.
+func _pick_base(camera: IsoCamera, screen_pos: Vector2, extra: Array[Vector2i]) -> Vector2i:
+	var ground := camera.screen_to_ground(screen_pos)
+	var at := Vector2(ground.x, ground.z)
+	var edge := EdgeGrid.nearest_edge(at)
+	if not sim.layout.walls.has(edge) and not extra.has(edge):
+		return NONE
+	var delta := (EdgeGrid.world_center(edge) - at).abs()
+	var tolerance := 0.23 if camera.plan_view else _thick(edge) * 0.5 + 0.03
+	return edge if (delta.y if EdgeGrid.runs_along_x(edge) else delta.x) <= tolerance else NONE
+
+
 ## Tramo de pared (su borde) bajo un punto de la pantalla, o NONE.
 func pick_wall(camera: Camera3D, screen_pos: Vector2, extra: Array[Vector2i] = []) -> Vector2i:
 	if camera is IsoCamera and camera.plan_view:
-		# En planta el rayo es paralelo a los muros. Se toca su grosor sobre el plano.
-		var ground: Vector3 = camera.screen_to_ground(screen_pos)
-		var at := Vector2(ground.x, ground.z)
-		var edge := EdgeGrid.nearest_edge(at)
-		if sim.layout.walls.has(edge) or edge in extra:
-			var delta := (EdgeGrid.world_center(edge) - at).abs()
-			if (delta.y if EdgeGrid.runs_along_x(edge) else delta.x) <= 0.23:
-				return edge
-		return NONE
+		return _pick_base(camera, screen_pos, extra)
 	var origin := camera.project_ray_origin(screen_pos)
 	var dir := camera.project_ray_normal(screen_pos)
 	var best_t := INF
@@ -956,6 +962,8 @@ func pick_wall(camera: Camera3D, screen_pos: Vector2, extra: Array[Vector2i] = [
 		if absf((p - o).dot(_along(e))) <= 0.5 and p.y >= 0.0 and p.y <= top + 0.05:
 			best_t = t
 			best = e
+	if best == NONE and camera is IsoCamera:
+		return _pick_base(camera, screen_pos, extra)
 	return best
 
 

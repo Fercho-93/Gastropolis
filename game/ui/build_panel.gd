@@ -61,8 +61,7 @@ var _size_row: HBoxContainer
 ## Para encuadrar el local al entrar en el modo (y no cada vez que cambia algo).
 var _was_visible := false
 var _framed_room := 0
-## Barra flotante de la pieza elegida: distancia a la pieza y altura mínima (bajo la cabecera).
-const FLOAT_GAP := 70.0
+## Altura de la barra de confirmación, bajo la cabecera.
 const FLOAT_TOP := 200.0
 ## Alto del catálogo desplegado y plegado (lo que tapa de la pantalla).
 const SHEET_OPEN := 356.0
@@ -327,20 +326,10 @@ func _process(delta: float) -> void:
 		var p := build.camera.unproject_position(build.focus_point())
 		_float.reset_size()
 		var size := _float.get_combined_minimum_size()
-		var pos := p - Vector2(size.x / 2.0, size.y + FLOAT_GAP)
-		var bottom_limit := view.y - _bottom.size.y - (_actions.size.y + 30.0 if _actions.visible else 16.0) - size.y
-		pos.x = clampf(pos.x, 16.0, view.x - size.x - 16.0)
-		# Si no cabe encima (bajo la cabecera), va debajo de la pieza: antes se quedaba pegada
-		# a la cabecera, justo encima de la pieza, y tapaba el sitio donde se apoya el dedo
-		# para arrastrarla.
-		if pos.y < FLOAT_TOP and p.y + FLOAT_GAP <= bottom_limit:
-			pos.y = p.y + FLOAT_GAP
-		pos.y = clampf(pos.y, FLOAT_TOP, maxf(FLOAT_TOP, bottom_limit))
-		if build.camera.plan_view:
-			# Las confirmaciones quedan junto al plano sin tapar la siguiente casilla.
-			var left := _grid_rect().end.x > view.x - size.x - 64 and p.x > view.x / 2.0
-			pos = Vector2(42 if left else view.x - size.x - 42, FLOAT_TOP + 6)
-		_float.position = pos
+		# En ambas vistas, dejar libre la siguiente casilla. Solo cambiamos
+		# de esquina si el jugador acerca la pieza a los botones con el zoom.
+		var left := p.x > view.x - size.x - 112 and p.y < FLOAT_TOP + size.y + 100
+		_float.position = Vector2(42 if left else view.x - size.x - 42, FLOAT_TOP + 6)
 	for axis in _handles:
 		var h: WallHandle = _handles[axis]
 		if not h.visible:

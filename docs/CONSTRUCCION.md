@@ -42,9 +42,12 @@ recorrido por separado.
 ```sh
 godot --headless --path game -s res://tests/recorrido_construccion.gd
 godot --headless --path game -s res://tests/recorrido_construccion.gd -- --abierto
+godot --headless --path game -s res://tests/recorrido_construccion.gd -- --3d
+godot --headless --path game -s res://tests/recorrido_construccion.gd -- --abierto --3d
 ```
 
-La prueba usa la escena del juego, activa las tarjetas del catálogo y envía toques y
+La opción `--3d` vuelve a la perspectiva tras levantar el perímetro para colocar el
+mobiliario y los acabados. La prueba activa las tarjetas del catálogo y envía toques y
 arrastres a la superficie de juego. Parte de un solar de 16×13, sin habitaciones
 prediseñadas y con el modo gratuito desactivado. Monta siete zonas y compra 27 muebles,
 entre ellos siete mesas. Para comprobar el servicio prepara la carta, el inventario
@@ -53,7 +56,7 @@ las llegadas habituales del barrio. La variante abierta deja incluso los aseos s
 tabiques para comprobar que ninguna zona obliga a construirlos.
 
 Para obtener imágenes, quita `--headless` y pasa `--capturas=<directorio>` después de
-`--` con una carpeta existente. Las capturas de ambos recorridos tienen nombres distintos.
+`--` con una carpeta existente. Las capturas de cada recorrido tienen nombres distintos.
 
 ![Servicio en la variante al aire libre con mesas, barra, cocina abierta y dos terrazas](captura_patio_manual.png)
 
