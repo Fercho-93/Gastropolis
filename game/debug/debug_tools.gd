@@ -213,6 +213,7 @@ func _build_panel() -> void:
 	_add(row, "Cola que asusta", func(): _scenario("cola"), "", false)
 	_add(row, "Personal agotado", func(): _scenario("agotado"), "", false)
 	_add(row, "Equipo con roces", func(): _scenario("roces"), "", false)
+	TouchList.prepare(scroll)
 
 
 func _section(parent: Control, title: String) -> HFlowContainer:

@@ -85,6 +85,7 @@ func _initialize() -> void:
 	await test_camera_follows_fingers()
 	await test_camera_centers_layout()
 	await test_editorial_list_row()
+	await load("res://tests/test_deslizar.gd").run(self)
 	print("\n%d comprobaciones, %d fallos" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 

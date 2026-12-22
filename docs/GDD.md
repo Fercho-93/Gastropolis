@@ -854,6 +854,8 @@ Hito 1 en curso:
     papelera);
   - en Decorar: muestras de color, alcance visible y mapa de ambiente por mesa (sale solo
     al colocar o mover un mueble; el botón **Ambiente** de la cabecera lo deja encendido).
+- ✅ Listas que se deslizan con el dedo desde cualquier punto, también sobre tarjetas y botones
+  (`ui/touch_list.gd`): ordenador, partidas guardadas y menú de pruebas.
 - ✅ Menú principal y partidas guardadas ([#3](https://github.com/Fercho-93/Gastropolis/issues/3)):
   - al abrir, directamente el menú principal (sin pantalla de presentación): el logotipo de
     **Gastrópolis** animado (la campana respira, ondas y un brillo en el título), luces que
