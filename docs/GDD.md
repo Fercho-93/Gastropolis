@@ -665,6 +665,11 @@ Cada hito termina en algo que se prueba en el móvil.
 
 ## 10. Estado actual
 
+**Construcción manual**. En la vista en planta se pueden dibujar muros por tramos,
+registrar los espacios ya delimitados o marcar zonas abiertas que toman su uso del
+mobiliario. El patio utiliza una barandilla baja en el perímetro. Las puertas y los
+puntos de trabajo se comprueban con los recorridos de clientes y personal.
+
 **Reforma y servicio de bar**. El jugador puede estirar y reducir habitaciones por sus
 cuatro lados, reaprovechar paredes y puertas, alternar entre sala, terraza y galería,
 copiar mobiliario y rehacer operaciones. Hay cuatro conjuntos nuevos de mesas y una

@@ -45,7 +45,7 @@
 		"minimo": 6,
 		"necesita": [
 			"fogon",
-			"pase"
+			"pase|pase_caliente"
 		],
 		"dentro_de": "la cocina",
 		"descripcion": "Para platos calientes necesitas un fogón y un mostrador de pase en el borde. Un bar de bebidas y tapas frías puede funcionar solo con barra.",

@@ -36,6 +36,9 @@ var target := Vector3.ZERO
 var bounds := BOUNDS
 ## Tope al alejarse (se ajusta al tamaño del local; construir puede ampliarlo).
 var max_size := MAX_SIZE
+## En planta las filas coinciden con la pantalla, incluso al hacer zoom con dos dedos.
+var plan_view := false
+var _saved_yaw := YAW_DEG
 ## Dedos en pantalla: índice -> posición.
 var _touches := {}
 ## Dónde se apoyó el dedo (para no mover la cámara con el temblor de un toque).
@@ -65,6 +68,21 @@ func _ready() -> void:
 ## Distancia máxima (en píxeles de la vista) para considerar un gesto como toque.
 func tap_slop() -> float:
 	return get_viewport().get_visible_rect().size.y * TAP_SLOP
+
+
+func set_plan_view(on: bool) -> void:
+	if on == plan_view:
+		return
+	plan_view = on
+	if on:
+		_saved_yaw = yaw
+	yaw = 0.0 if on else _saved_yaw
+	rotation_degrees = Vector3(-90.0 if on else PITCH_DEG, yaw, 0)
+	_spin = 0.0
+	_settling = false
+	_velocity = Vector3.ZERO
+	_two = {}
+	_apply()
 
 
 ## Encuadra un local de `layout_size` casillas: siempre llena la pantalla, y el tope al
@@ -106,7 +124,9 @@ func frame_area(ground: Rect2, screen_area: Rect2) -> void:
 		for corner in [Vector2(ground.end.x, ground.position.y), ground.end, Vector2(ground.position.x, ground.end.y)]:
 			box = box.expand(unproject_position(Vector3(corner.x, 0, corner.y)))
 		var scale := maxf(box.size.x / screen_area.size.x, box.size.y / screen_area.size.y)
-		size = clampf(size * scale, MIN_SIZE, maxf(MAX_SIZE, max_size))
+		# En construcción el catálogo puede ocupar un tercio de la pantalla.
+		# El límite del zoom de juego impedía llegar a las esquinas del solar.
+		size = maxf(size * scale, MIN_SIZE)
 		_apply()
 	var box2 := Rect2(unproject_position(Vector3(ground.position.x, 0, ground.position.y)), Vector2.ZERO)
 	for corner in [Vector2(ground.end.x, ground.position.y), ground.end, Vector2(ground.position.x, ground.end.y)]:
@@ -301,12 +321,14 @@ func _two_fingers() -> void:
 	var slop := tap_slop()
 	# Separación medida en el suelo: al girar, los dedos se acercan en vertical solo porque el
 	# suelo se ve achatado, y eso no es pellizcar.
-	var stretch := absf(_ground_len(gap1) - _ground_len(gap0))
+	var len0 := gap0.length() if plan_view else _ground_len(gap0)
+	var len1 := gap1.length() if plan_view else _ground_len(gap1)
+	var stretch := absf(len1 - len0)
 	# El ángulo se mide en el suelo, no en la pantalla: la cámara mira inclinada y el suelo se
 	# ve achatado; si no, lo que se toca no seguiría a los dedos.
 	var turn := angle_difference(_ground_angle(gap0), _ground_angle(gap1))
 	var arc := absf(turn) * _ground_len(gap0) / 2.0
-	var turned := absf(rad_to_deg(turn)) >= ROTATE_UNLOCK and arc > stretch
+	var turned := not plan_view and absf(rad_to_deg(turn)) >= ROTATE_UNLOCK and arc > stretch
 	if not _two["pan"] and (mid1.distance_to(mid0) >= slop or stretch >= slop or turned):
 		# Empieza el gesto: se guarda la cámara y el punto del suelo bajo los dedos.
 		# Hasta aquí la cámara no se ha movido: se cuenta desde que se apoyaron los dedos, así
@@ -315,7 +337,7 @@ func _two_fingers() -> void:
 		_two["anchor"] = screen_to_ground(mid0)
 		_two["size"] = size
 		_two["yaw"] = yaw
-		_two["len"] = maxf(_ground_len(gap0), 1.0)
+		_two["len"] = maxf(len0, 1.0)
 	if not _two["pan"]:
 		return
 	if not _two["zoom"] and stretch >= slop:
@@ -342,7 +364,7 @@ func _two_fingers() -> void:
 		_two["len"] = maxf(_ground_len(gap1), 1.0)
 	var new_size: float = _two["size"]
 	if _two["zoom"]:
-		new_size = _two["size"] * _two["len"] / maxf(_ground_len(gap1), 1.0)
+		new_size = _two["size"] * _two["len"] / maxf(len1, 1.0)
 	size = clampf(new_size, MIN_SIZE, max_size)
 	var new_yaw: float = _two["yaw"]
 	if _two["turn"]:
@@ -354,7 +376,7 @@ func _two_fingers() -> void:
 		new_yaw += rad_to_deg(since + _two["t0"] - _two["owed"])
 		_spin_sample()
 	yaw = fposmod(new_yaw, 360.0)
-	rotation_degrees = Vector3(PITCH_DEG, yaw, 0)
+	rotation_degrees = Vector3(-90.0 if plan_view else PITCH_DEG, yaw, 0)
 	_apply()
 	target += _two["anchor"] - screen_to_ground(_pivot_screen(mid1))
 	target.y = 0.0
@@ -485,6 +507,8 @@ func turn_step(direction: int) -> void:
 
 
 func _process_turn(delta: float) -> void:
+	if plan_view:
+		return
 	var center := get_viewport().get_visible_rect().size / 2.0
 	if _spin != 0.0:
 		rotate_around(center, _spin * delta)
@@ -520,6 +544,8 @@ func _clamp_target() -> void:
 
 ## Gira la cámara `degrees` dejando quieto el punto del suelo bajo `pivot`.
 func rotate_around(pivot: Vector2, degrees: float) -> void:
+	if plan_view:
+		return
 	var anchor := screen_to_ground(pivot)
 	yaw = fposmod(yaw + degrees, 360.0)
 	rotation_degrees = Vector3(PITCH_DEG, yaw, 0)

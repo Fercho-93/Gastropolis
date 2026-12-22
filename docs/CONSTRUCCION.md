@@ -7,6 +7,56 @@ El personal sirve desde la barra y el contador de cocina se mantiene a cero.
 
 ![Bar en servicio con terraza delantera y mirador al fondo](captura_bar_terraza.png)
 
+## Empezar con el solar vacío
+
+1. Pulsa **Construir → Plano**. Con **Centrar** verás las cuatro esquinas. Arrastra con
+   un dedo para dibujar y usa dos para desplazar o ampliar la vista. Las puertas
+   existentes se marcan en verde agua.
+2. En **Muros → Pared**, sigue las líneas de la cuadrícula. Un trazo que recorra
+   toda la fachada respetará la entrada. Para un local al aire libre elige
+   **Patio al aire libre**. Completa el suelo y los límites que falten con una
+   barandilla baja, dejando espacio para la cola en la calle.
+3. En **Habitaciones**, elige **Habitación** o **Zona abierta**. Toca dos esquinas
+   o dibuja el rectángulo. Alterna **Con muros** y **Sin muros** antes de confirmar.
+   Si ya levantaste las paredes y la puerta, delimita el mismo espacio para registrarlo
+   sin volver a pagar esos tramos. El primer mueble especializado define el uso.
+4. Coloca un fogón y un pase en el borde de la cocina, con la recogida hacia la sala.
+   Reserva el espacio delante de cada puesto. Añade estanterías de despensa, barra,
+   taburetes, ordenador y sanitarios en sus respectivas zonas. Deja paso a ambos lados
+   de las puertas y entre las sillas.
+5. En **Sala y terrazas**, busca las opciones **A medida**. Puedes dibujar una terraza
+   junto a la calle y otra al fondo, abierta o acristalada. Añade las mesas una a una.
+   Para ver los nombres de las zonas en el plano, cierra la herramienta actual.
+6. Para mover una puerta, pulsa **Muros → Mover puerta**, toca la puerta y luego el
+   nuevo tramo. Trasladar la entrada de la calle cambia también la recepción y la cola.
+   Si el tramo tenía una ventana o un adorno, pasa al hueco anterior. Confirma el
+   importe solo cuando estés conforme, porque esta obra borra el historial de deshacer.
+
+![Plano del restaurante construido a mano con cocina, barra, despacho, baños, despensa y dos terrazas](captura_plano_manual.png)
+
+## Repetir los dos montajes
+
+Desde la raíz del proyecto con Godot 4.5 y los recursos importados, ejecuta cada
+recorrido por separado.
+
+```sh
+godot --headless --path game -s res://tests/recorrido_construccion.gd
+godot --headless --path game -s res://tests/recorrido_construccion.gd -- --abierto
+```
+
+La prueba usa la escena del juego, activa las tarjetas del catálogo y envía toques y
+arrastres a la superficie de juego. Parte de un solar de 16×13, sin habitaciones
+prediseñadas y con el modo gratuito desactivado. Monta siete zonas y compra 27 muebles,
+entre ellos siete mesas. Para comprobar el servicio prepara la carta, el inventario
+y el personal en la simulación, añade tres grupos y deja transcurrir 210 minutos con
+las llegadas habituales del barrio. La variante abierta deja incluso los aseos sin
+tabiques para comprobar que ninguna zona obliga a construirlos.
+
+Para obtener imágenes, quita `--headless` y pasa `--capturas=<directorio>` después de
+`--` con una carpeta existente. Las capturas de ambos recorridos tienen nombres distintos.
+
+![Servicio en la variante al aire libre con mesas, barra, cocina abierta y dos terrazas](captura_patio_manual.png)
+
 ## Cómo cambiar una distribución
 
 1. Pulsa **Construir** para pausar. En **Sala y terrazas**, elige un conjunto amueblado

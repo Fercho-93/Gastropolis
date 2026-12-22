@@ -1,0 +1,316 @@
+extends SceneTree
+## Recorrido de integración del editor y del servicio. No arranca una partida
+## guardada ni activa el autoguardado. Las tarjetas usan sus señales reales y
+## los toques y arrastres llegan a la escena por el viewport.
+## godot --headless --path game -s res://tests/recorrido_construccion.gd [-- --abierto]
+## Para guardar imágenes, omite --headless y añade --capturas=<directorio> detrás de --.
+
+var game
+var scene
+# Estas dos clases dependen de los autoload, que aún no existen al compilar -s.
+var build
+var panel
+var sim: RestaurantSim
+var camera: IsoCamera
+var failed := 0
+var count := 0
+var outside := "--abierto" in OS.get_cmdline_user_args()
+var captures := ""
+
+
+func _initialize() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--capturas=") and DisplayServer.get_name() != "headless":
+			captures = arg.trim_prefix("--capturas=")
+	go.call_deferred()
+
+
+func shot(label: String) -> void:
+	for i in 4:
+		await process_frame
+	if captures != "":
+		await RenderingServer.frame_post_draw
+		var img := root.get_texture().get_image()
+		var prefix := "abierto-" if outside else "cerrado-"
+		check(img.save_png(captures.path_join(prefix + label + ".png")) == OK, "Guardar captura " + label)
+
+
+func point(x: float, z: float) -> Vector2:
+	return camera.unproject_position(Vector3(x, 0, z))
+
+
+func finger(pos: Vector2, down: bool, index := 3) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.pressed = down
+	event.position = pos
+	root.push_input(event, true)
+
+
+func tap(pos: Vector2) -> void:
+	check(not scene.hud.blocks_point(pos), "El panel deja tocar " + str(pos))
+	finger(pos, true)
+	finger(pos, false)
+
+
+func slide(p: Vector2, q: Vector2) -> void:
+	for j in [0.5, 1.0]:
+		var move := InputEventScreenDrag.new()
+		move.index = 3
+		move.position = p.lerp(q, j)
+		move.relative = (q - p) / 2
+		root.push_input(move, true)
+
+
+func drag(p: Vector2, q: Vector2) -> void:
+	check(not scene.hud.blocks_point(p), "El panel deja empezar el trazo en " + str(p))
+	finger(p, true)
+	slide(p, q)
+	finger(q, false)
+
+
+func card(tab: String, key: String) -> void:
+	if panel.current_tab() != tab or panel._collapsed:
+		panel.show_tab(tab)
+	if not panel._card_buttons.has(key):
+		check(false, "Falta la tarjeta " + key)
+		return
+	panel._card_buttons[key].pressed.emit()
+
+
+func start_lot() -> void:
+	game = root.get_node("Game")
+	game.set_process(false)
+	game.clock.set_speed(0)
+	var data = root.get_node("GameData")
+	sim = RestaurantSim.new(data.sim_data("universitario", "mediano"), 690.0, 12)
+	game._sim = sim
+	game.resume_build = game._first_build_step()
+	scene = load("res://scenes/main/main.tscn").instantiate()
+	root.add_child(scene)
+	current_scene = scene
+	camera = scene.camera
+	build = scene.build
+	panel = scene.hud.build_panel
+	await shot("cero")
+	check(sim.layout.walls.is_empty() and sim.layout.rooms.is_empty() and sim.layout.furniture.is_empty(), "Solar vacío")
+	check(not sim.free_build and build.active, "Edición con presupuesto")
+
+
+func check(test: bool, note: String) -> void:
+	count += 1
+	if not test:
+		failed += 1
+		printerr("FALLO ", note, " ", build.message, " ", build.problem)
+
+
+func apply_plan(note: String) -> void:
+	check(build.pending and build.plan_ok(), note)
+	if build.pending and build.plan_ok():
+		build.accept_plan()
+		check(not build.pending, note + " confirmación")
+
+
+func room(key: String, a: Vector2i, b: Vector2i, door = null) -> void:
+	var rooms := sim.layout.rooms.size()
+	var tab := "salas" if key in RoomRemodel.DINING else "habitaciones"
+	card(tab, "h:" + key)
+	check(build.preset_id.is_empty(), "Habitación a mano, sin plantilla")
+	await process_frame
+	await process_frame
+	if rooms % 2 == 1:
+		tap(point(a.x, a.y))
+		tap(point(b.x, b.y))
+	else:
+		drag(point(a.x, a.y), point(b.x, b.y))
+	if rooms == 1:
+		var cash := sim.finances.money
+		build.set_partitioned(outside)
+		check(build.pending and build.room_type != key, "Comparar el mismo plano con y sin tabiques")
+		build.set_partitioned(not outside)
+		check(build.pending and build.room_type == key and cash == sim.finances.money, "Volver al plano sin pagar")
+	if door != null:
+		tap(point(door.x, door.y))
+		check(build._preview_door == Vector2i(door * 2), "Puerta manual %s" % door)
+	apply_plan(key + str(a))
+	check(sim.layout.rooms.size() == rooms + 1, "Registrar " + key)
+	await process_frame
+
+
+func place(id: String, x: int, y: int, rot := 0) -> void:
+	card(sim.layout.catalog[id].categoria, "m:" + id)
+	await process_frame
+	await process_frame
+	for i in posmod(rot - build.rot, 4):
+		build.turn()
+	tap(point(x, y))
+	check(build.cell == Vector2i(x, y) and build.problem == "", "Colocar %s en (%d,%d)" % [id, x, y])
+	if build.cell == Vector2i(x, y) and build.problem == "":
+		var n := sim.layout.furniture.size()
+		build.confirm()
+		check(sim.layout.furniture.size() == n + 1 and sim.layout.furniture.back().tipo == id
+				and sim.layout.furniture.back().celda == Vector2i(x, y), "Comprar " + id)
+	await process_frame
+
+
+func shell() -> void:
+	panel._plan_toggle.pressed.emit()
+	card("tabiques", "t:pared")
+	await shot("plano")
+	# Soltar un dedo tras tocar con dos no debe dejar un trazo fantasma.
+	var origin := point(2.5, 3.5)
+	finger(origin, true)
+	finger(point(6, 6), true, 4)
+	finger(point(6, 6), false, 4)
+	slide(origin, point(5.5, 3.5))
+	finger(point(5.5, 3.5), false)
+	check(not build.pending and not build.dragging, "Fin de gesto con dos dedos")
+	panel._center_view()
+	await process_frame
+	var cash := sim.finances.money
+	drag(point(1.5, 1.5), point(2.5, 1.5))
+	apply_plan("Pared de una sola casilla")
+	check(sim.layout.walls.size() == 1, "Un solo tramo con el plano alejado")
+	build.undo()
+	check(sim.layout.walls.is_empty() and cash == sim.finances.money, "Deshacer la pared y recuperar el dinero")
+	if outside:
+		card("tabiques", "t:patio")
+		apply_plan("Patio abierto")
+	else:
+		card("tabiques", "t:pared")
+		await process_frame
+		var corners := [Vector2(-0.5, -0.5), Vector2(15.5, -0.5), Vector2(15.5, 12.5),
+				Vector2(-0.5, 12.5), Vector2(-0.5, -0.5)]
+		var kitchen := [Vector2(7.5, -0.5), Vector2(7.5, 3.5), Vector2(12.5, 3.5), Vector2(12.5, -0.5)]
+		for line in [corners, kitchen]:
+			for i in range(1, line.size()):
+				var a: Vector2 = line[i - 1]
+				var b: Vector2 = line[i]
+				drag(point(a.x, a.y), point(b.x, b.y))
+				apply_plan("Trazar hasta " + str(b))
+				await process_frame
+		card("tabiques", "t:puerta")
+		await process_frame
+		tap(point(10, 3.5))
+		check(sim.layout.walls.get(Vector2i(20, 7), {}).get("tipo") == "puerta", "Puerta nueva")
+		card("tabiques", "t:mover")
+		await process_frame
+		tap(point(10, 3.5))
+		tap(point(11, 3.5))
+		check(sim.layout.walls.get(Vector2i(22, 7), {}).get("tipo") == "puerta", "Mover puerta en muro manual")
+	await shot("tabiques")
+	var before := sim.snapshot()
+	card("tabiques", "t:mover")
+	await process_frame
+	tap(point(-0.5, sim.layout.reception_cell.y))
+	tap(point(-0.5, 4))
+	check(build.mode == build.Mode.PUERTA and build.pending and build.plan_ok(), "Previsualizar la entrada")
+	build.discard_plan()
+	check(sim.snapshot() == before and not build.pending, "Cancelar el cambio de entrada sin gastos")
+
+
+func furnish() -> void:
+	var kind = RoomStamp.OPEN if outside else RoomStamp.FREE
+	await room(kind, Vector2i(8, 0), Vector2i(12, 3))
+	var cash := sim.finances.money
+	await place("fogon", 8, 0)
+	build.undo()
+	check(sim.layout.furniture.is_empty() and sim.finances.money == cash, "Deshacer equipo y cambio de uso")
+	build.redo()
+	check(sim.layout.rooms_of("cocina").size() == 1 and sim.finances.money < cash, "Rehacer la cocina")
+	await place("pase_caliente", 9, 3)
+	await place("isla_tapas", 9, 0)
+	await place("cafetera", 12, 0)
+	await place("nevera", 11, 0)
+	await room(kind, Vector2i(13, 0), Vector2i(15, 3), null if outside else Vector2(14, 3.5))
+	await place("estanteria_despensa", 13, 0)
+	await place("estanteria_despensa", 14, 0)
+	await place("estanteria_despensa", 15, 0)
+	await room(kind, Vector2i(13, 6), Vector2i(15, 8), null if outside else Vector2(12.5, 8))
+	await place("inodoro", 15, 6)
+	await place("lavabo", 14, 6)
+	await room(kind, Vector2i(13, 9), Vector2i(15, 12), null if outside else Vector2(12.5, 11))
+	await place("ordenador", 15, 10)
+	await room(RoomStamp.OPEN, Vector2i(2, 0), Vector2i(6, 2))
+	for x in range(2, 6):
+		await place("barra_bar", x, 1)
+		await place("taburete", x, 2)
+	await room("terraza", Vector2i(0, 4), Vector2i(3, 7))
+	await place("mesa_terraza_2", 1, 5)
+	await place("mesa_terraza_2", 1, 7)
+	await place("sombrilla", 3, 4)
+	if outside:
+		await room("terraza", Vector2i(7, 9), Vector2i(11, 12))
+	else:
+		await room("galeria", Vector2i(7, 9), Vector2i(11, 12), Vector2(9, 8.5))
+	await place("mesa_terraza_2", 8, 10, 1)
+	await place("mesa_terraza_2", 10, 10, 1)
+	await place("mesa_4_roble", 6, 6)
+	await place("mesa_4_redonda", 4, 10)
+	await place("mesa_alta_2", 10, 6)
+	await shot("mobiliario")
+
+
+func decorate() -> void:
+	for part in [["tarima", 6, 4], ["cocina", 8, 2], ["cocina", 14, 2],
+			["gres", 14, 8], ["oficina", 14, 11], ["madera_natural", 5, 0]]:
+		card("suelos", "f:" + part[0])
+		build.set_brush("zona")
+		await process_frame
+		await process_frame
+		tap(point(part[1], part[2]))
+		check(sim.layout.floors.get(Vector2i(part[1], part[2])) == part[0], "Material " + str(part))
+	if not outside:
+		card("paredes", "p:estilo:vidriado")
+		build.set_wall_scope("cuarto")
+		await process_frame
+		tap(point(9, -0.5))
+		check(sim.layout.walls[Vector2i(18, -1)].estilo == "vidriado", "Pintar cocina")
+	check(sim.layout.furniture.size() == 27 and sim.layout.tables.size() == 7, "27 muebles y siete mesas")
+	check(sim.layout.rooms.size() == 7 and sim.missing_essentials().is_empty(), "Siete zonas listas para abrir")
+	check(sim.layout.accessibility_problem() == "" and RoomReview.pending(sim).is_empty(), "Accesos y revisión")
+	if outside:
+		check(sim.layout.walls.values().all(func(w): return w.get("barandilla", false)), "Solo vallas, sin muros")
+	print(sim.layout.rooms.map(func(r): return r.tipo), " · Saldo ", sim.finances.money, " €")
+	build.cancel()
+	panel._set_collapsed(true)
+	panel._center_view()
+	await shot("terminado")
+	panel.done.emit()
+	await shot("local")
+	check(not camera.plan_view, "Salir del plano")
+
+
+func service() -> void:
+	# La carta y la plantilla se preparan en la simulación. El servicio usa la
+	# IA normal con tres grupos iniciales y las llegadas naturales del barrio.
+	for dish in ["ensalada_mixta", "tortilla_patatas", "agua_mineral", "cana", "cafe"]:
+		sim.add_dish(dish)
+	sim.set_portions(30)
+	sim.inventory.restock_to(sim.stock_targets, sim.ingredients)
+	sim.refresh_candidates()
+	for i in 3:
+		sim.hire(0)
+	sim.set_role(sim.staff.back(), "cocina")
+	sim.assign_homes(true)
+	sim.set_manager_covering("")
+	game.fast_forward(32)
+	for n in [2, 4, 2]:
+		DebugActions.spawn_group(sim, n)
+	game.fast_forward(18)
+	await shot("servicio")
+	game.fast_forward(160)
+	print("Servicio de 210 minutos · ", sim.day_stats["grupos_servidos"], " grupos, ",
+			sim.day_stats["clientes_servidos"], " clientes, ", sim.finances.income, " ", sim.day_stats["platos"])
+	check(sim.day_stats["clientes_servidos"] >= 8 and sim.finances.income.get("ventas", 0) > 0, "Servicio y cobros")
+
+
+func go() -> void:
+	await start_lot()
+	await shell()
+	await furnish()
+	await decorate()
+	await service()
+	print(count, " comprobaciones, ", failed, " fallos")
+	game._sim = null
+	quit(1 if failed > 0 else 0)

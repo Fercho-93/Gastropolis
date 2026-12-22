@@ -52,6 +52,12 @@ static func conversion(layout: RestaurantLayout, tipo: String, solid: Array, ign
 	for c in solid:
 		if layout.room_at(c).get("id", -1) != room["id"]:
 			return {}
+	# El centro de una mesa puede quedar fuera y una de sus sillas dentro.
+	for table in layout.tables:
+		if table.uid != ignore_uid and table.seats.any(func(c): return room["rect"].has_point(c)):
+			return { "problema": "Hay mesas dentro. Muévelas antes de cambiar el uso" }
+	if room["rect"].has_point(layout.pass_cell):
+		return { "problema": "El pase necesita espacio de recogida en la sala" }
 	# ¿Qué hay ya dentro que no se lleve con el uso nuevo?
 	for f in layout.furniture_in(room):
 		if f["uid"] == ignore_uid:

@@ -35,6 +35,10 @@ var _actions: PanelContainer
 var _message: Label
 var _buttons: HBoxContainer
 var _free_toggle: CheckButton
+var _plan_toggle: Button
+var _last_frame_size := 0.0
+var _last_frame_target := Vector3.ZERO
+var _last_grid := Rect2()
 var _header: PanelContainer
 var _section_buttons := {}
 const GAMAS := { "B": "Básica", "E": "Estándar", "P": "Premium" }
@@ -306,6 +310,11 @@ func _process(delta: float) -> void:
 	RoomFinishes.show_facade = build != null and build.active and is_visible_in_tree() and _tab == "fachada"
 	if build == null or not build.active:
 		return
+	if build.camera.plan_view:
+		var grid := _grid_rect()
+		if grid != _last_grid:
+			_last_grid = grid
+			queue_redraw()
 	# Mientras se arrastra un mueble o se dibuja, el catálogo se vuelve casi transparente
 	# para ver qué hay debajo del dedo (como en los Sims al llevar un objeto).
 	var busy := build.carrying or build.dragging
@@ -327,6 +336,10 @@ func _process(delta: float) -> void:
 		if pos.y < FLOAT_TOP and p.y + FLOAT_GAP <= bottom_limit:
 			pos.y = p.y + FLOAT_GAP
 		pos.y = clampf(pos.y, FLOAT_TOP, maxf(FLOAT_TOP, bottom_limit))
+		if build.camera.plan_view:
+			# Las confirmaciones quedan junto al plano sin tapar la siguiente casilla.
+			var left := _grid_rect().end.x > view.x - size.x - 64 and p.x > view.x / 2.0
+			pos = Vector2(42 if left else view.x - size.x - 42, FLOAT_TOP + 6)
 		_float.position = pos
 	for axis in _handles:
 		var h: WallHandle = _handles[axis]
@@ -401,6 +414,10 @@ func _build_header() -> void:
 	divider.custom_minimum_size = Vector2(2, 40)
 	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(divider)
+	_plan_toggle = UiStyle.button("Plano", "claro", _switch_view, Vector2(130, 50), 20, "grid")
+	_plan_toggle.tooltip_text = "Alternar entre vista en planta y vista 3D"
+	row.add_child(_plan_toggle)
+	row.add_child(UiStyle.button("Centrar", "claro", _center_view, Vector2(116, 50), 20, "target"))
 	_ambience_toggle = Button.new()
 	_ambience_toggle.toggle_mode = true
 	_ambience_toggle.text = "Ambiente"
@@ -428,8 +445,108 @@ func _build_header() -> void:
 
 func _on_free_toggled(on: bool) -> void:
 	build.sim.free_build = on
-	build.message = "Modo libre: los muebles no cuestan nada." if on else ""
-	build.refresh()
+	build.refresh_budget()
+
+
+func _switch_view() -> void:
+	build.camera.set_plan_view(not build.camera.plan_view)
+	_plan_toggle.text = "Vista 3D" if build.camera.plan_view else "Plano"
+	_center_view()
+	queue_redraw()
+
+
+func _center_view() -> void:
+	if build.editing_room():
+		_frame_room()
+	elif build.mode == BuildMode.Mode.AMPLIAR:
+		_frame_expansion()
+	else:
+		_frame_local()
+
+
+func _grid_rect() -> Rect2:
+	var origin := build.camera.unproject_position(Vector3(-0.5, 0, -0.5))
+	var cell := build.camera.unproject_position(Vector3(0.5, 0, 0.5)) - origin
+	return Rect2(origin, cell * Vector2(build.sim.layout.size))
+
+
+## En planta se distinguen los cruces de la cuadrícula, los límites de las zonas
+## abiertas y las puertas, incluso donde hay césped o pintura muy clara.
+func _draw() -> void:
+	if build == null or not build.active or not build.camera.plan_view:
+		return
+	var layout := build.sim.layout
+	var grid := _grid_rect()
+	var step := grid.size / Vector2(layout.size)
+	var line := Color(INK, 0.26)
+	for x in range(layout.size.x + 1):
+		var p := grid.position + Vector2(x * step.x, 0)
+		draw_line(p, p + Vector2(0, grid.size.y), line, 1.5)
+	for y in range(layout.size.y + 1):
+		var p := grid.position + Vector2(0, y * step.y)
+		draw_line(p, p + Vector2(grid.size.x, 0), line, 1.5)
+	for room in layout.rooms:
+		var r: Rect2i = room["rect"]
+		var bounds := Rect2(grid.position + Vector2(r.position) * step, Vector2(r.size) * step)
+		draw_rect(bounds.grow(-2), Color(INK, 0.55), false, 2.0)
+		if build.mode == BuildMode.Mode.NADA:
+			_draw_room_name(room, bounds)
+	var doors: Array[Vector2i] = []
+	for e in layout.walls:
+		if layout.walls[e]["tipo"] == "puerta":
+			doors.append(e)
+	for row in layout.door_rows:
+		doors.append(WallPlan.front_edge(row))
+	if build.pending and build._preview_door != RoomFinishes.NONE:
+		doors.append(build._preview_door)
+	for e in doors:
+		var p := grid.position + (EdgeGrid.world_center(e) + Vector2(0.5, 0.5)) * step
+		var half := step * (Vector2.RIGHT if EdgeGrid.runs_along_x(e) else Vector2.DOWN) * 0.36
+		var color := Color("69edc1")
+		if build.pending and e == build._preview_door:
+			color = Color("86e4ff") if build.plan_ok() else Color("ff9387")
+		draw_line(p - half, p + half, INK, 10.0, true)
+		draw_line(p - half, p + half, color, 6.0, true)
+
+
+## El nombre desaparece al trabajar para no tapar el mueble que se está colocando.
+func _draw_room_name(room: Dictionary, bounds: Rect2) -> void:
+	var layout := build.sim.layout
+	var names := {"terraza": "Terraza", "galeria": "Mirador", "barra": "Barra"}
+	var label: String = names.get(room["tipo"], layout.room_types.get(room["tipo"], {}).get("nombre", "Sala"))
+	if room.get("libre", false) and room["tipo"] == RoomUsage.DEFAULT:
+		label = "Zona libre" if room.get("abierta", false) else "Sala"
+	var font := UiStyle.font(800)
+	var fs := 20
+	while fs > 15 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 20 > bounds.size.x:
+		fs -= 1
+	var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if w + 16 > bounds.size.x or bounds.size.y < 42:
+		return
+	var radius := float(fs) * 0.74
+	var center := bounds.get_center()
+	# Busca la franja libre más próxima al centro antes de tapar una mesa o la barra.
+	var rect: Rect2i = room["rect"]
+	var step := bounds.size / Vector2(rect.size)
+	var best := INF
+	for y in rect.size.y:
+		var offset := (y + 0.5) * step.y
+		if minf(offset, bounds.size.y - offset) < radius + 1.0:
+			continue
+		var score := absf(offset - bounds.size.y / 2.0)
+		for x in rect.size.x:
+			if absf((x + 0.5) * step.x - bounds.size.x / 2.0) < w * 0.5 + radius \
+					and not layout.can_stand(rect.position + Vector2i(x, y)):
+				score += bounds.size.y
+		if score < best:
+			best = score
+			center.y = bounds.position.y + offset
+	center = center.round()
+	var bg := INK.lightened(0.08) if layout.room_ready(room) else Color("a33636")
+	draw_line(center - Vector2(w / 2, 0), center + Vector2(w / 2, 0), bg, radius * 2)
+	draw_circle(center - Vector2(w / 2, 0), radius, bg, true, -1.0, true)
+	draw_circle(center + Vector2(w / 2, 0), radius, bg, true, -1.0, true)
+	draw_string(font, center + Vector2(-w / 2, fs * 0.34), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
 
 
 ## ¿Tapa la interfaz este punto de la pantalla?
@@ -463,6 +580,7 @@ func _show_tab(tab: String) -> void:
 	_tab = tab
 	if _collapsed:
 		_set_collapsed(false)
+		_refit_if_centered()
 	var section := _section_of(tab)
 	for sec in _section_buttons:
 		_section_buttons[sec].set_pressed_no_signal(sec == section)
@@ -519,7 +637,8 @@ func _show_tab(tab: String) -> void:
 			_wrong_rooms = RoomReview.pending(build.sim).size()
 			if _wrong_rooms > 0:
 				_review_card("%d por arreglar" % _wrong_rooms)
-			_add_card("h:" + RoomStamp.FREE, "Habitación", "Vacía: tú la llenas", Icon.new("pared", "sala"), build.choose_room.bind(RoomStamp.FREE))
+			_add_card("h:" + RoomStamp.FREE, "Habitación", "Con muros y puerta", Icon.new("pared", "sala"), build.choose_room.bind(RoomStamp.FREE))
+			_add_card("h:" + RoomStamp.OPEN, "Zona abierta", "Sin tabiques ni muebles", Icon.new("pared", "zona"), build.choose_room.bind(RoomStamp.OPEN))
 			_remodel_card()
 			_add_card("h:", "Derribar", "Vende su equipo y paredes", Icon.new("quitar", ""), build.choose_room.bind(""))
 			_add_card("t:mover", "Mover puerta", "Cámbiala de pared · %d €" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "mover"), build.choose_inner.bind("mover"))
@@ -541,10 +660,12 @@ func _show_tab(tab: String) -> void:
 		"tabiques":
 			if LotPlan.is_lot(layout):
 				var raise := LotBuilder.building_plan(build.sim)
-				var raise_note := "Hecho" if (raise["paredes"] as Array).is_empty() and (raise["suelo"] as Array).is_empty() else "Paredes alrededor y solera · %d €" % int(raise["coste"])
-				_add_card("t:edificio", "Edificio entero", raise_note, Icon.new("pared", "edificio"), build.choose_inner.bind("edificio"))
-				_add_card("h:" + RoomStamp.FREE, "Habitación", "Paredes, puerta y suelo · arrastra", Icon.new("pared", "sala"), build.choose_room.bind(RoomStamp.FREE))
-			_add_card("t:pared", "Pared", "%d € por tramo · de esquina a esquina" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "pared"), build.choose_inner.bind("pared"))
+				var done := (raise["paredes"] as Array).is_empty() and (raise["suelo"] as Array).is_empty()
+				var price := "%d € · " % int(raise["coste"])
+				_add_card("t:edificio", "Edificio entero", "Perímetro listo" if done else price + "Muros y suelo", Icon.new("pared", "edificio"), build.choose_inner.bind("edificio"))
+				_add_card("t:patio", "Patio al aire libre", "Perímetro listo" if done else price + "Valla y suelo", Icon.new("pared", "patio"), build.choose_inner.bind("patio"))
+				_add_card("h:" + RoomStamp.FREE, "Habitación", "Con muros y puerta", Icon.new("pared", "sala"), build.choose_room.bind(RoomStamp.FREE))
+			_add_card("t:pared", "Pared", "%d € · Por tramo" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "pared"), build.choose_inner.bind("pared"))
 			_add_card("t:rodear", "Rodear habitación", "%d €/tramo + puerta" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "rodear"), build.choose_inner.bind("rodear"))
 			_add_card("t:puerta", "Puerta", "%d € · en una pared" % int(RestaurantSim.DOOR_PRICE), Icon.new("pared", "puerta"), build.choose_inner.bind("puerta"))
 			_add_card("t:mover", "Mover puerta", "Cámbiala de pared · %d €" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "mover"), build.choose_inner.bind("mover"))
@@ -636,13 +757,22 @@ func _frame_local() -> void:
 		return
 	var size := build.sim.layout.size
 	var view := get_viewport().get_visible_rect().size
-	var top := _header.get_global_rect().end.y
-	var bottom := view.y - _bottom.size.y - 10.0
-	build.camera.frame_area(Rect2(-0.5, -0.5, size.x, size.y), Rect2(40.0, top, view.x - 80.0, bottom - top))
+	var top := maxf(_header.get_global_rect().end.y, 182.0) + 22.0
+	var bottom := view.y - (SHEET_FOLDED if _collapsed else SHEET_OPEN) - 142.0
+	build.camera.frame_area(Rect2(-0.5, -0.5, size.x, size.y), Rect2(136.0, top, view.x - 272.0, maxf(200.0, bottom - top)))
+	_last_frame_size = build.camera.size
+	_last_frame_target = build.camera.target
+
+
+## Plegar el catálogo gana espacio sin deshacer un zoom elegido por el jugador.
+func _refit_if_centered() -> void:
+	if is_equal_approx(_last_frame_size, build.camera.size) and _last_frame_target.is_equal_approx(build.camera.target):
+		_frame_local.call_deferred()
 
 
 func _toggle_catalog() -> void:
 	_set_collapsed(not _collapsed)
+	_refit_if_centered()
 
 
 ## Pliega o despliega el catálogo. Plegado quedan las pestañas y el botón Listo.
@@ -753,7 +883,10 @@ func _add_card(key: String, name: String, info: String, thumb: Control, action: 
 	# Si el dedo ha deslizado la tira, no se pulsa la tarjeta en la que se soltó.
 	card.pressed.connect(func():
 		if not _swipe.just_swiped():
-			action.call())
+			action.call()
+			if (build.is_drag_tool() and build.preset_id == "") or build.mode == BuildMode.Mode.TABIQUE:
+				_set_collapsed(true)
+				_refit_if_centered())
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.offset_left = 8
@@ -893,6 +1026,19 @@ class Icon extends Control:
 				var brown := Color("8a5a35")
 				var wall := Color("cdbf9f")
 				match id:
+					"zona", "patio":
+						var r := Rect2(c - Vector2(56, 35), Vector2(112, 70))
+						draw_rect(r, Color("a9ceac") if id == "patio" else Color("94c7da"))
+						for i in 3:
+							draw_line(r.position + Vector2(28 * (i + 1), 0), r.position + Vector2(28 * (i + 1), 70), Color.WHITE, 2)
+						draw_line(c - Vector2(56, 0), c + Vector2(56, 0), Color.WHITE, 2)
+						if id == "patio":
+							draw_rect(r, brown, false, 5)
+							for i in 9:
+								draw_circle(c + Vector2(14 * i - 56, 35), 4, brown)
+						else:
+							for p in [r.position, r.end, Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y)]:
+								draw_circle(p, 6, UiStyle.BLUE)
 					"quitar":
 						draw_rect(Rect2(c + Vector2(-60, -8), Vector2(120, 16)), wall)
 						draw_line(c + Vector2(-30, -30), c + Vector2(30, 30), Color("e57373"), 5.0)
@@ -1421,6 +1567,8 @@ func _refresh() -> void:
 	if build == null or _buttons == null:
 		return
 	visible = build.active
+	queue_redraw()
+	_plan_toggle.text = "Vista 3D" if build.camera.plan_view else "Plano"
 	if visible and not _was_visible:
 		_frame_local.call_deferred()
 	_was_visible = visible
@@ -1527,6 +1675,9 @@ func _refresh() -> void:
 					text = "Toca la habitación que quieras derribar."
 			if build.preset_id != "":
 				_button("Girar", Color(0, 0, 0, 0), INK, build.turn_preset, "rotate")
+			if build.room_type in [RoomStamp.FREE, RoomStamp.OPEN]:
+				_choice("Con muros", build.room_type == RoomStamp.FREE, build.set_partitioned.bind(true))
+				_choice("Sin muros", build.room_type == RoomStamp.OPEN, build.set_partitioned.bind(false))
 			if build.editing_room() and build.edit_type in RoomRemodel.DINING:
 				for option in [["comedor", "Sala"], ["terraza", "Abierta"], ["galeria", "Acristalada"]]:
 					_choice(option[1], build.edit_type == option[0], build.change_enclosure.bind(option[0]))
@@ -1654,6 +1805,8 @@ func _plan_buttons() -> void:
 
 ## ¿Es esta tarjeta la herramienta elegida ahora?
 func _is_chosen(key: String) -> bool:
+	if build.mode == BuildMode.Mode.PUERTA and key == "t:puerta":
+		return true
 	if key.begins_with("m:"):
 		return build.mode == BuildMode.Mode.COLOCANDO and build.uid == -1 and build.tipo == key.substr(2)
 	if key.begins_with("f:"):

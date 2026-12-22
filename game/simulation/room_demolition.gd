@@ -60,18 +60,24 @@ static func apply(sim: RestaurantSim, p: Dictionary) -> String:
 
 ## Paredes y puertas del contorno de la habitación que no son también de otra (ni del local).
 static func own_walls(layout: RestaurantLayout, room: Dictionary) -> Array[Vector2i]:
+	# Una zona abierta no aportó tabiques. Los que haya al borde se hicieron
+	# a mano o pertenecen a los vecinos y se conservan al quitar la zona.
+	if room.get("abierta", false) or room["tipo"] == "terraza":
+		return []
 	return WallPlan.own_border(layout, room)
 
 
 ## Casillas de la habitación que aún tienen su suelo y el material de serie al que vuelven.
 ## Las que el jugador ha pintado con otro suelo se quedan como están.
 static func floor_reset(layout: RestaurantLayout, room: Dictionary) -> Dictionary:
-	var own: String = layout.room_types.get(room["tipo"], {}).get("suelo", "")
+	# Las habitaciones antiguas solo guardaban su tipo.
+	var standard: String = layout.room_types.get(room["tipo"], {}).get("suelo", "")
 	var rect: Rect2i = room["rect"]
 	var out := {}
 	for x in range(rect.position.x, rect.end.x):
 		for y in range(rect.position.y, rect.end.y):
 			var c := Vector2i(x, y)
+			var own: String = room["suelo_obra"].get(c, "") if room.has("suelo_obra") else standard
 			if not layout.floors.has(c) or layout.floors[c] != own:
 				continue
 			var base := default_floor(layout, c)

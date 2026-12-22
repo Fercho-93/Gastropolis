@@ -46,12 +46,20 @@ static func problem(layout: RestaurantLayout, rect: Rect2i, e: Vector2i) -> Stri
 static func _problem(layout: RestaurantLayout, e: Vector2i, blocked: Dictionary) -> String:
 	if WallPlan.is_shell(layout, e):
 		return "Ese lado es el borde del local"
-	if layout.walls.get(e, {}).get("abertura", "") == WallPlan.HATCH:
+	return passage_problem(layout, e, blocked)
+
+
+## También se comprueba al abrir puertas con «Muros», incluidas las traseras del solar.
+static func passage_problem(layout: RestaurantLayout, e: Vector2i, blocked: Dictionary) -> String:
+	var seg: Dictionary = layout.walls.get(e, {})
+	if seg.get("abertura", "") == WallPlan.HATCH:
 		return "Ahí está la ventanilla del pase"
+	if seg.get("tipo", "") == "pared" and (seg.get("abertura", "") != "" or seg.get("adorno", "") != ""):
+		return "Retira antes la ventana o el adorno de la pared"
 	if blocked.has(e):
 		return "Hay un mueble en medio"
 	for c in EdgeGrid.edge_cells(e):
-		if not layout.can_stand(c) or layout.is_sittable(c):
+		if layout.inside(c) and not layout.can_stand(c):
 			return "Un mueble taparía la puerta"
 	return ""
 
@@ -102,6 +110,16 @@ static func existing(layout: RestaurantLayout, rect: Rect2i) -> Array[Vector2i]:
 	return out
 
 
+## La habitación vacía aún no tiene muebles a los que exigir un camino.
+static func has_access(layout: RestaurantLayout, rect: Rect2i) -> bool:
+	for e in existing(layout, rect):
+		var inside := inner_cell(rect, e)
+		var outside := outer_cell(rect, e)
+		if layout.can_stand(outside) and layout.can_step(outside, inside) and not layout.find_path(layout.reception_cell, inside).is_empty():
+			return true
+	return false
+
+
 ## La puerta que hay que abrirle a una habitación nueva: la elegida si vale; si no, la mejor.
 ## NONE si ya tiene una que dé a la sala (la de una habitación pegada no cuenta: para entrar
 ## por ella habría que cruzar la otra).
@@ -133,24 +151,40 @@ static func nearest(edges: Array[Vector2i], ground: Vector2, reach := INF) -> Ve
 
 # --- Mover la puerta de una habitación ya hecha ------------------------------------------------
 
-## La habitación y la puerta que se quieren tocar en este punto: {rect, puerta}, o {} si ahí no
-## hay una habitación con puerta. Dentro de una habitación, su puerta más cercana; fuera, la
-## puerta que quede al lado del dedo.
+## Un toque directo elige la puerta del tabique. Dentro de un cuarto también basta tocar
+## el suelo para elegir su puerta más cercana. Un tabique suelto devuelve un rectángulo vacío.
 static func pick(layout: RestaurantLayout, ground: Vector2) -> Dictionary:
 	var cell := Vector2i(roundi(ground.x), roundi(ground.y))
-	var out := {}
-	var best_d := INF
-	for room in layout.rooms:
-		var rect: Rect2i = room["rect"]
-		var inside := rect.has_point(cell)
-		var door := nearest(existing(layout, rect), ground, INF if inside else 0.75)
-		if door == NONE:
-			continue
-		# La habitación tocada por dentro gana a la de al lado.
-		var d := EdgeGrid.world_center(door).distance_to(ground) - (1000.0 if inside else 0.0)
-		if d < best_d:
-			best_d = d
-			out = { "rect": rect, "puerta": door }
+	var rect: Rect2i = layout.room_at(cell).get("rect", Rect2i())
+	var doors: Array[Vector2i] = []
+	for e in layout.walls:
+		if layout.walls[e]["tipo"] == "puerta" and not WallPlan.is_shell(layout, e):
+			doors.append(e)
+	var door := nearest(doors, ground, 0.75)
+	if rect.has_area():
+		var own := existing(layout, rect)
+		if door == NONE or EdgeGrid.world_center(door).distance_to(ground) >= 0.5:
+			if not own.is_empty():
+				door = nearest(own, ground)
+		if own.has(door):
+			return { "rect": rect, "puerta": door }
+	if door == NONE:
+		return {}
+	for c in EdgeGrid.edge_cells(door):
+		var side: Rect2i = layout.room_at(c).get("rect", Rect2i())
+		if side.has_area() and around(side).has(door):
+			return { "rect": side, "puerta": door }
+	return { "rect": Rect2i(), "puerta": door }
+
+
+## En una habitación se puede cambiar de lado. En un tabique suelto se recorre el muro.
+static func move_options(layout: RestaurantLayout, rect: Rect2i, from: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var blocked := WallPlan.furniture_edges(layout)
+	var edges := around(rect) if rect.has_area() else EdgeGrid.run_through(from, layout.walls)
+	for e in edges:
+		if layout.walls.get(e, {}).get("tipo", "") == "pared" and _problem(layout, e, blocked) == "":
+			out.append(e)
 	return out
 
 
@@ -163,22 +197,31 @@ static func move_cost(sim: RestaurantSim) -> float:
 ## que deja. "" si se hizo, o el motivo.
 static func move(sim: RestaurantSim, rect: Rect2i, from: Vector2i, to: Vector2i) -> String:
 	var layout := sim.layout
-	if layout.walls.get(from, {}).get("tipo", "") != "puerta":
+	if layout.walls.get(from, {}).get("tipo", "") != "puerta" or WallPlan.is_shell(layout, from):
 		return "Ahí ya no hay puerta"
+	if rect.has_area() and not around(rect).has(from):
+		return "Esa puerta no es de la habitación"
 	if layout.walls.get(to, {}).get("tipo", "") == "puerta":
 		return "Ahí ya hay una puerta"
-	var reason := problem(layout, rect, to)
+	var reason := _problem(layout, to, WallPlan.furniture_edges(layout))
 	if reason != "":
 		return reason
+	if not move_options(layout, rect, from).has(to):
+		return "Elige un tramo de pared marcado"
 	var cost := move_cost(sim)
-	if cost > sim.finances.money:
+	if cost > 0.0 and cost > sim.finances.money:
 		return "No hay dinero suficiente (cuesta %d €)" % int(cost)
 	var saved := layout.walls.duplicate(true)
 	var model: String = layout.walls[from]["abertura"]
 	WallPlan.build(layout, [from], "pared")
 	WallPlan.build(layout, [to], "puerta")
 	layout.walls[to]["abertura"] = model
-	if layout.accessibility_problem() != "":
+	var blocked := WallPlan.access_problem(layout, sim.people_cells()) != ""
+	# La puerta retirada también podía ser el único acceso de otra habitación vacía.
+	for c in EdgeGrid.edge_cells(from) + EdgeGrid.edge_cells(to):
+		if layout.can_stand(c) and layout.find_path(layout.reception_cell, c).is_empty():
+			blocked = true
+	if blocked:
 		layout.walls = saved
 		layout._rebuild()
 		return "Cerraría el paso a otra parte del local"

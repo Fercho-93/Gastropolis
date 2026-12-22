@@ -12,11 +12,12 @@ const SEARCH := 3
 
 ## La habitación libre de los Sims: sin tipo, la deciden sus muebles (RoomUsage).
 const FREE := "__libre"
+const OPEN := "__abierta"
 
 
 ## ¿Tiene sentido ese tamaño para esa habitación? (cabe en el local y llega al mínimo)
 static func size_fits(layout: RestaurantLayout, tipo: String, n: int) -> bool:
-	if tipo == FREE:
+	if tipo in [FREE, OPEN]:
 		return n <= layout.size.x and n <= layout.size.y
 	if not layout.room_types.has(tipo):
 		return false
@@ -43,8 +44,8 @@ static func centered_rect(layout: RestaurantLayout, rect_size: Vector2i, cell: V
 ## cercano al centrado (si ninguno vale, el centrado, para que se vea por qué no cabe).
 static func place(layout: RestaurantLayout, tipo: String, n: int, cell: Vector2i) -> Rect2i:
 	var ideal := centered(layout, n, cell)
-	if tipo == FREE:
-		return ideal  # Una habitación libre se puede dibujar donde se quiera.
+	if tipo in [FREE, OPEN]:
+		return ideal  # El jugador elige qué paredes existentes quiere aprovechar.
 	if layout.room_problem(tipo, ideal) == "":
 		return ideal
 	var best := ideal

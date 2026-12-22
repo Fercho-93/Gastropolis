@@ -319,13 +319,16 @@ func _segment(e: Vector2i, seg: Dictionary) -> void:
 func _terrace_edge(e: Vector2i) -> String:
 	var layout := sim.layout
 	var shell := WallPlan.is_shell(layout, e)
+	var railing: bool = shell and layout.walls.get(e, {}).get("barandilla", false)
 	var gallery := false
 	for c in EdgeGrid.edge_cells(e):
 		if not layout.inside(c):
 			continue
 		var tipo: String = layout.room_at(c).get("tipo", "comedor")
 		if shell and tipo == "terraza":
-			return tipo
+			return "terraza"
+		if railing and (tipo == "comedor" or layout.room_at(c).get("abierta", false)):
+			return "terraza"
 		if not layout.dining_at(c):
 			return ""
 		if tipo == "galeria":
@@ -567,7 +570,7 @@ func _sync_kitchen_shelves() -> void:
 		var front := RestaurantLayout.rotate_cell(Vector2i.DOWN, item["rot"])
 		var edge := EdgeGrid.edge_between(cell, cell - front)
 		var seg: Dictionary = layout.walls.get(edge, {})
-		if seg.get("tipo", "") != "pared" or seg["abertura"] != "" or seg["adorno"] != "":
+		if seg.get("tipo", "") != "pared" or seg["abertura"] != "" or seg["adorno"] != "" or _terrace_edge(edge) == "terraza":
 			continue
 		var key := Vector3i(cell.x, cell.y, item["rot"])
 		needed[key] = true
@@ -889,6 +892,8 @@ func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera == null or _side_full.is_empty():
 		return
+	# El plano dibuja sus propios límites y rótulos en horizontal.
+	_room_root.visible = not (camera is IsoCamera and camera.plan_view)
 	var back := camera.global_transform.basis.z
 	var hide := {
 		"N": wall_mode == "bajadas" or (wall_mode == "cortadas" and _facing("N", -back.z)),
@@ -922,6 +927,16 @@ func side_hidden(side: String) -> bool:
 
 ## Tramo de pared (su borde) bajo un punto de la pantalla, o NONE.
 func pick_wall(camera: Camera3D, screen_pos: Vector2, extra: Array[Vector2i] = []) -> Vector2i:
+	if camera is IsoCamera and camera.plan_view:
+		# En planta el rayo es paralelo a los muros. Se toca su grosor sobre el plano.
+		var ground: Vector3 = camera.screen_to_ground(screen_pos)
+		var at := Vector2(ground.x, ground.z)
+		var edge := EdgeGrid.nearest_edge(at)
+		if sim.layout.walls.has(edge) or edge in extra:
+			var delta := (EdgeGrid.world_center(edge) - at).abs()
+			if (delta.y if EdgeGrid.runs_along_x(edge) else delta.x) <= 0.23:
+				return edge
+		return NONE
 	var origin := camera.project_ray_origin(screen_pos)
 	var dir := camera.project_ray_normal(screen_pos)
 	var best_t := INF

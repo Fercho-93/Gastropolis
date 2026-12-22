@@ -47,10 +47,13 @@ uno tiene su gente, sus precios, su alquiler y sus horas fuertes.
 
 El botón **Construir** de la barra inferior pausa el juego. En **Decorar** puedes comprar,
 girar, copiar, mover y vender muebles. Las medidas incluyen las sillas. Si la pieza está en
-rojo, **Encajar** busca sitio y orientación cerca del dedo. En **Habitaciones**
-se ponen ya hechas: toca el suelo para situarla, un lado para elegir dónde va la puerta y el
-tic para construirla. Con «Mover puerta» se cambia después, y «Revisar habitaciones» busca y
-arregla lo que haya quedado mal puesto.
+rojo, **Encajar** busca sitio y orientación cerca del dedo.
+
+Para empezar sin plantillas, pulsa **Plano**. En **Muros**, dibuja las paredes a mano
+o prepara un **Patio al aire libre**. En **Habitaciones** toca dos esquinas y compara
+**Con muros** y **Sin muros** antes de confirmar. Los muebles deciden el uso de cada zona.
+También puedes elegir una habitación equipada y tocar el suelo para situarla. Usa
+**Mover puerta** para cambiar el acceso y **Revisar habitaciones** para detectar problemas.
 
 En **Construir → Sala y terrazas** puedes poner un comedor familiar, un rincón de tapeo,
 una terraza con parasol o un mirador. También puedes dibujarlos a medida. En **Reformar**

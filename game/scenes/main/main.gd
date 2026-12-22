@@ -75,10 +75,20 @@ func _enter_build() -> void:
 func _input(event: InputEvent) -> void:
 	if _grab_with_finger(event):
 		return
-	var tap = _taps.feed(event, camera.tap_slop())
+	var tap = _taps.feed(event, _touch_slop())
 	if tap != null:
 		_on_tap(tap)
 	_drag_to_draw(event)
+
+
+## A escala de solar entero una casilla puede medir menos que la tolerancia
+## normal de un toque. El mismo umbral evita reconocer un trazo y un toque a la vez.
+func _touch_slop() -> float:
+	var slop := camera.tap_slop()
+	if build.active and (build.is_drag_tool() or _grab != ""):
+		var cell := get_viewport().get_visible_rect().size.y / camera.size
+		return minf(slop, maxf(8.0, cell * 0.45))
+	return slop
 
 
 ## En construcción, un dedo sobre un mueble lo coge y lo lleva (y uno sobre la flecha de
@@ -121,7 +131,7 @@ func _grab_with_finger(event: InputEvent) -> bool:
 			return true
 	elif event is InputEventScreenDrag and event.index == _grab_finger and _grab != "":
 		_grab_last = event.position
-		if not _grab_moved and event.position.distance_to(_grab_start) < camera.tap_slop():
+		if not _grab_moved and event.position.distance_to(_grab_start) < _touch_slop():
 			get_viewport().set_input_as_handled()
 			return true
 		if not _grab_moved:
@@ -160,9 +170,11 @@ func _drag_to_draw(event: InputEvent) -> void:
 			if _fingers.size() == 1:
 				_draw_start = event.position
 				_draw_finger = event.index if not hud.blocks_point(event.position) else -1
-			elif _drawing:
-				build.drag_cancel()
-				_drawing = false
+			else:
+				# Al soltar un pellizco no se empieza a dibujar con el dedo restante.
+				if _drawing:
+					build.drag_cancel()
+					_drawing = false
 				_draw_finger = -1
 		else:
 			_fingers.erase(event.index)
@@ -173,7 +185,7 @@ func _drag_to_draw(event: InputEvent) -> void:
 				_drawing = false
 				_draw_finger = -1
 	elif event is InputEventScreenDrag and event.index == _draw_finger and _fingers.size() == 1:
-		if not _drawing and event.position.distance_to(_draw_start) >= camera.tap_slop():
+		if not _drawing and event.position.distance_to(_draw_start) >= _touch_slop():
 			if not build.wants_drag(_draw_start):
 				# Este arrastre es de la cámara (por ejemplo, con tamaño fijo y fuera del plano).
 				_draw_finger = -1

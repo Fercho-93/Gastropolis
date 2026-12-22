@@ -163,6 +163,9 @@ static func spoil_office(sim: RestaurantSim) -> String:
 		var desks := layout.furniture_in(room, "ordenador")
 		if desks.is_empty():
 			continue
+		var desk := desks[0]
+		var old_cell: Vector2i = desk["celda"]
+		var old_rot: int = desk["rot"]
 		var before := layout.walls.duplicate(true)
 		for e in RoomDoor.existing(layout, rect):
 			WallPlan.build(layout, [e], "pared")
@@ -173,15 +176,22 @@ static func spoil_office(sim: RestaurantSim) -> String:
 			for rot in 4:
 				if RoomReview.use_cell(layout, "ordenador", cell, rot) != RoomDoor.outer_cell(rect, e):
 					continue
+				# Reproduce un plano antiguo que la colocación actual ya no
+				# permite dibujar. La silla de fuera debe seguir siendo accesible.
+				var chair := RoomDoor.outer_cell(rect, e)
+				if not layout.buildable.has(chair) or sim.people_cells().has(chair) or sim.people_cells().has(cell):
+					continue
+				if not layout.can_stand(chair) or layout._use_spots(desk["uid"]).has(chair):
+					continue
 				var wall: Dictionary = layout.walls.get(e, {})
 				layout.walls.erase(e)
-				layout._rebuild()
-				if layout.placement_problem("ordenador", cell, rot, desks[0]["uid"], sim.people_cells()) == "":
-					layout.move_furniture(desks[0]["uid"], cell, rot)
+				layout.move_furniture(desk["uid"], cell, rot)
+				if layout.furniture_problem() == "":
 					sim.notify_layout_changed()
 					return "Despacho estropeado: Construir → Habitaciones → Revisar"
 				if not wall.is_empty():
 					layout.walls[e] = wall
+				layout.move_furniture(desk["uid"], old_cell, old_rot)
 		layout.walls = before
 		layout._rebuild()
 	return "No hay ningún despacho que estropear"

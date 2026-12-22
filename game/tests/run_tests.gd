@@ -34,7 +34,9 @@ const TESTS := [
 	"res://tests/test_cocina_pasos.gd", "test_camera_follows_fingers", "test_camera_centers_layout",
 	"test_editorial_list_row", "res://tests/test_deslizar.gd", "res://tests/test_puerta_calle.gd",
 	"res://tests/test_servicio_bar.gd", "res://tests/test_acabados.gd", "res://tests/test_muebles_bar.gd",
-	"res://tests/test_reformas.gd",
+	"res://tests/test_reformas.gd", "res://tests/test_muros_manuales.gd",
+	"res://tests/test_terrazas_manuales.gd", "res://tests/test_local_diafano.gd",
+	"test_expand_manual",
 ]
 
 
@@ -3417,6 +3419,7 @@ func test_move_door() -> void:
 	check(sim.build_inner([WallPlan.front_edge(1)], "puerta") == "", "una puerta en la fachada lleva ahí la entrada")
 	check(Facade.door_row(sim.layout) == 1 and not sim.layout.walls.has(WallPlan.front_edge(1)), "la entrada está en la fila 1")
 	check(sim.layout.walls.has(WallPlan.front_edge(h - 2)), "y la vieja se tapia")
+	check(sim.layout.walls[WallPlan.front_edge(h - 2)]["abertura"] == "ventanal", "la entrada desplaza el ventanal a su hueco anterior sin perderlo")
 	check(sim.layout.walls.get(back, {}).get("tipo", "") == "puerta", "la puerta trasera se queda")
 	var reloaded := SaveGame.restore(sim_data, SaveGame.serialize(sim, 11 * 60))
 	check(reloaded.layout.walls.get(back, {}).get("tipo", "") == "puerta", "la puerta trasera se guarda")
@@ -3429,6 +3432,43 @@ func test_move_door() -> void:
 	var migrated := SaveGame.restore(sim_data, old_state)
 	check(not old_walls.has(WallPlan.front_edge(0)) and (LotPlan.missing_walls(migrated.layout).all(func(e: Vector2i): return LotPlan.is_entrance(migrated.layout, e))), "una partida vieja con el hueco ancho carga con el edificio cerrado")
 	check(ready_made.build_inner([WallPlan.front_edge(3)], "puerta") != "", "en el restaurante de siempre la fachada no se toca")
+
+
+## Al crecer el solar se conservan los cerramientos, la solera y la entrada.
+func test_expand_manual() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var start: Dictionary = data.sim_data("universitario", "mediano")
+	data.free()
+	var sim := RestaurantSim.new(start, 720, 5)
+	var old := WallPlan.front_edge(sim.layout.reception_cell.y)
+	check(sim.build_inner([WallPlan.front_edge(3)], "pared") == "" and sim.move_door(3) == ""
+			and sim.layout.walls.has(old), "Mover la entrada durante la obra conserva el tramo ya pagado")
+	sim = RestaurantSim.new(start, 720, 5)
+	check(LotBuilder.raise_building(sim, true) == "", "Se levanta un patio abierto")
+	var patio := LocalExpansion.build(sim.layout, 2, 2)
+	check(LotPlan.missing(patio).is_empty() and LotPlan.perimeter(patio).all(
+			func(e): return patio.walls[e].get("barandilla", false)), "El perímetro del patio ampliado sigue siendo de valla baja")
+	var entry := Facade.layout_with_door(sim.layout, 3)
+	check(entry.walls[old].get("barandilla", false), "Mover la puerta de un patio no introduce un muro")
+	sim = RestaurantSim.new(start, 720, 5)
+	var seam := LocalExpansion.open_seam_y(sim.layout.size.y)
+	var right := sim.layout.size.x
+	var glass := Rect2i(right - 4, seam, 4, 3)
+	var door := Vector2i(2 * (right - 2), 2 * seam - 1)
+	var deck := Rect2i(3, seam - 1, 4, 4)
+	check(RoomRemodel.plan(sim, 0, glass, "galeria", door, true)["problema"] == "", "Mirador trasero a ras de la ampliación")
+	check(RoomRemodel.plan(sim, 0, deck, "terraza", RoomDoor.NONE, true)["problema"] == "", "Terraza que cruza la ampliación")
+	check(LotBuilder.raise_building(sim) == "", "Se cierra el resto del solar")
+	var wider := LocalExpansion.build(sim.layout, 2, 2)
+	var gallery := wider.room_at(glass.position + Vector2i(0, 2))
+	check(not gallery.is_empty() and RoomReview.gaps(wider, gallery["rect"]).is_empty()
+			and wider.walls.get(door + Vector2i(0, 4), {}).get("tipo") == "puerta" and not wider.walls.has(door),
+			"Al crecer el solar el mirador conserva la pared lateral y traslada la puerta")
+	var floor := wider.room_at(deck.position)
+	check(floor.get("suelo_obra", {}).size() == 24 and RoomDemolition.floor_reset(wider, floor).size() == 24,
+			"Al ampliar la terraza se conserva el suelo de obra y se prolonga el dibujo")
+	check(wider.accessibility_problem() == "", "Tras la ampliación se llega a todo el local")
 
 
 ## Modelos de puerta, como las ventanas: interiores, traseras y la entrada de un solar.

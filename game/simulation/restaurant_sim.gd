@@ -989,6 +989,7 @@ func change_walls(keys: Array, part: String, id: String) -> Dictionary:
 
 ## Avisa de una obra hecha desde fuera (LotBuilder): rehace caminos y acabados.
 func notify_layout_changed() -> void:
+	_check_open_rooms()
 	_after_layout_change()
 	finishes_changed.emit()
 
@@ -1178,6 +1179,46 @@ func fire(s: StaffMember) -> String:
 
 # --- Habitaciones -------------------------------------------------------------
 
+## Delimita una zona sin tabiques. Su primer equipo decide el uso. Solo se
+## pone solera donde sigue habiendo hierba, respetando los acabados del local.
+func plan_open_room(rect: Rect2i, commit := false) -> Dictionary:
+	var cells: Array[Vector2i] = []
+	var plan := { "problema": "", "coste": 0.0, "suelo": cells }
+	if not rect.has_area() or not Rect2i(Vector2i.ZERO, layout.size).encloses(rect):
+		plan["problema"] = "Dibuja la zona dentro del local"
+		return plan
+	plan["problema"] = layout.room_problem(RoomUsage.DEFAULT, rect, true)
+	if plan["problema"] != "":
+		return plan
+	for x in range(rect.position.x, rect.end.x):
+		for y in range(rect.position.y, rect.end.y):
+			var c := Vector2i(x, y)
+			if layout.floors.get(c, "") == LotPlan.GRASS:
+				cells.append(c)
+	if not free_build:
+		plan["coste"] = room_cost(RoomUsage.DEFAULT, rect) + floor_paint_cost(cells, LotPlan.SLAB)
+		if plan["coste"] > finances.money:
+			plan["problema"] = "No hay dinero suficiente (cuesta %d €)" % int(plan["coste"])
+			return plan
+	if commit:
+		layout.add_room(RoomUsage.DEFAULT, rect, true)
+		var room := layout.room_at(rect.position)
+		room["abierta"] = true
+		room["suelo_obra"] = {}  # Los acabados que ya había pertenecen al local.
+		LotPlan.slab_rect(layout, rect)
+		if plan["coste"] > 0.0:
+			finances.spend("obras", plan["coste"])
+		notify_layout_changed()
+	return plan
+
+
+## El jugador también puede cerrar a mano una zona marcada como abierta.
+func _check_open_rooms() -> void:
+	for room in layout.rooms:
+		if room.get("abierta", false) and RoomReview.gaps(layout, room["rect"]).is_empty():
+			room.erase("abierta")
+
+
 ## Lo que cuesta crear una habitación en este rectángulo (solo la obra de la zona).
 func room_cost(tipo: String, rect: Rect2i) -> float:
 	return float(layout.room_types.get(tipo, {}).get("precio_casilla", 0)) * rect.size.x * rect.size.y
@@ -1261,6 +1302,9 @@ func create_room(tipo: String, a: Vector2i, b: Vector2i, options: Dictionary = {
 func _equip_room(room: Dictionary) -> int:
 	var missing := 0
 	var placed_groups := {}
+	for f in layout.furniture_in(room):
+		if layout.catalog[f["tipo"]].get("pase", false):
+			placed_groups["pase"] = true
 	for item in layout.plan_equipment(room["tipo"], room["rect"]):
 		var group: String = item.get("uno", "")
 		if group != "" and (placed_groups.has(group) or not layout.furniture_in(room, item["tipo"]).is_empty()):
@@ -1311,7 +1355,7 @@ func build_inner(edges: Array, kind: String) -> String:
 	if kind == "puerta" and edges.size() == 1 and LotPlan.is_lot(layout) and WallPlan.is_facade(edges[0]) \
 			and not LotPlan.is_entrance(layout, edges[0]) and layout.walls.has(edges[0]):
 		return move_door(int(edges[0].y) / 2)
-	var problem := WallPlan.build_problem(layout, edges, kind)
+	var problem := WallPlan.build_problem(layout, edges, kind, people_cells())
 	if problem != "":
 		return problem
 	var cost := 0.0 if free_build else inner_cost(edges, kind)
@@ -1320,8 +1364,7 @@ func build_inner(edges: Array, kind: String) -> String:
 	if cost > 0.0:
 		finances.spend("obras", cost)
 	WallPlan.build(layout, edges, kind)
-	_after_layout_change()
-	finishes_changed.emit()
+	notify_layout_changed()
 	return ""
 
 
@@ -1335,6 +1378,14 @@ func demolish_inner(edges: Array) -> String:
 		refund += (WALL_PRICE if gone[e] == "pared" else DOOR_PRICE) * RESALE_FRACTION
 	if refund > 0.0 and not free_build:
 		finances.earn("venta_muebles", refund)
+	# Al desmontar los tabiques de un cuarto libre queda una zona abierta.
+	# Una reforma posterior no debe levantar otra vez las paredes retiradas.
+	for room in layout.rooms:
+		if not room.get("libre", false) or room.get("abierta", false):
+			continue
+		var rect: Rect2i = room["rect"]
+		if EdgeGrid.rect_border(rect).any(func(e): return gone.has(e)) and not RoomReview.is_walled(layout, rect):
+			room["abierta"] = true
 	_after_layout_change()
 	finishes_changed.emit()
 	return ""
@@ -1358,14 +1409,13 @@ func surround_rect(rect: Rect2i) -> String:
 		return "No hay dinero suficiente (cuesta %d €)" % int(cost)
 	var saved := layout.walls.duplicate(true)
 	WallPlan.build_border(layout, border)
-	if layout.accessibility_problem() != "":
+	if WallPlan.access_problem(layout, people_cells()) != "":
 		layout.walls = saved
 		layout._rebuild()
 		return "Cerraría el paso a otra parte del local"
 	if cost > 0.0:
 		finances.spend("obras", cost)
-	_after_layout_change()
-	finishes_changed.emit()
+	notify_layout_changed()
 	return ""
 
 

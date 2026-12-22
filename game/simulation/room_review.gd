@@ -44,7 +44,7 @@ static func issues(sim: RestaurantSim, room: Dictionary) -> Array[String]:
 	var layout := sim.layout
 	var rect: Rect2i = room["rect"]
 	var out: Array[String] = []
-	if not sim.room_has_walls(room["tipo"]) or not is_walled(layout, rect):
+	if room.get("abierta", false) or not sim.room_has_walls(room["tipo"]) or not is_walled(layout, rect):
 		return out
 	var outside := misplaced(layout, room)
 	for f in outside:
@@ -100,7 +100,7 @@ static func fix(sim: RestaurantSim, room: Dictionary) -> String:
 		var left := issues(sim, room)
 		if not left.is_empty():
 			problem = ", ".join(left)
-		elif layout.accessibility_problem() != "":
+		elif WallPlan.access_problem(layout, sim.people_cells()) != "":
 			problem = "cerraría el paso a otra parte del local"
 	if problem != "":
 		layout.walls = saved_walls

@@ -19,20 +19,23 @@ static func building_plan(sim: RestaurantSim) -> Dictionary:
 		plan["problema"] = "El edificio ya está levantado"
 		return plan
 	plan["coste"] = _cost(sim, plan["paredes"], plan["suelo"])
-	if plan["coste"] > sim.finances.money:
+	if plan["coste"] > 0.0 and plan["coste"] > sim.finances.money:
 		plan["problema"] = "No hay dinero suficiente (cuesta %d €)" % int(plan["coste"])
 	return plan
 
 
 ## Levanta el edificio entero. "" si se hizo, o el motivo.
-static func raise_building(sim: RestaurantSim) -> String:
+static func raise_building(sim: RestaurantSim, patio := false) -> String:
 	var plan := building_plan(sim)
 	if plan["problema"] != "":
 		return plan["problema"]
 	var saved := sim.layout.walls.duplicate(true)
 	var saved_floors := sim.layout.floors.duplicate()
 	LotPlan.raise_building(sim.layout)
-	if sim.layout.accessibility_problem() != "":
+	if patio:
+		for e in plan["paredes"]:
+			sim.layout.walls[e]["barandilla"] = true
+	if WallPlan.access_problem(sim.layout, sim.people_cells()) != "":
 		_undo(sim.layout, saved, saved_floors)
 		return "Cerraría el paso: quita lo que estorba junto a las paredes"
 	_pay(sim, plan["coste"])
@@ -40,36 +43,84 @@ static func raise_building(sim: RestaurantSim) -> String:
 
 
 ## Plan de la herramienta de habitación en este rectángulo: {bordes, puerta, puertas (dónde
-## puede ir), suelo, coste, problema}. Las paredes que ya están no se repiten; la puerta va en
-## `wish` si vale y, si no, donde mejor quede (o ninguna, si ya tiene).
+## puede ir), con_puerta (si reutiliza una existente), suelo, coste, problema}. Respeta los
+## tramos ya hechos a mano, incluso si solo queda registrar el cuarto para poder equiparlo.
 static func room_plan(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = RestaurantLayout.NONE) -> Dictionary:
 	var layout := sim.layout
-	var border := WallPlan.room_border(layout, rect, wish)
 	var floor_cells: Array[Vector2i] = []
+	var plan := { "bordes": [], "puerta": RoomDoor.NONE, "puertas": [], "con_puerta": false,
+			"suelo": floor_cells, "coste": 0.0, "problema": "" }
+	if not rect.has_area() or not Rect2i(Vector2i.ZERO, layout.size).encloses(rect):
+		plan["problema"] = "Dibújala dentro del solar"
+		return plan
+	var whole := rect.size == layout.size
+	if not whole and LotPlan.is_lot(layout):
+		plan["problema"] = layout.room_problem(RoomUsage.DEFAULT, rect, true)
+		if plan["problema"] != "":
+			return plan
+	elif not whole:
+		# En el restaurante original se permiten los huecos de paso entre las mesas
+		# que ya trae. Las zonas de los puestos fijos se siguen respetando.
+		for room in layout.rooms:
+			if rect.intersects(room["rect"]):
+				plan["problema"] = "Esa habitación ya existe" if rect == room["rect"] else "Se solapa con otra habitación"
+				return plan
 	for x in range(rect.position.x, rect.end.x):
 		for y in range(rect.position.y, rect.end.y):
 			var c := Vector2i(x, y)
+			if not whole and not LotPlan.is_lot(layout) and not layout.buildable.has(c):
+				plan["problema"] = "Deja libre la entrada y los puestos fijos"
+				return plan
 			if layout.floors.get(c, "") == LotPlan.GRASS:
 				floor_cells.append(c)
-	var plan := { "bordes": border["bordes"], "puerta": border["puerta"], "puertas": RoomDoor.options(layout, rect),
-			"suelo": floor_cells, "coste": 0.0, "problema": "" }
-	if rect.size.x < 1 or rect.size.y < 1 or rect.position.x < 0 or rect.position.y < 0 \
-			or rect.end.x > layout.size.x or rect.end.y > layout.size.y:
-		plan["problema"] = "Dibújala dentro del solar"
-		return plan
-	if (plan["bordes"] as Array).is_empty() and floor_cells.is_empty():
+	var border := WallPlan.room_border(layout, rect)
+	plan["bordes"] = border["bordes"]
+	plan["puerta"] = border["puerta"]
+	if whole and (plan["bordes"] as Array).is_empty() and floor_cells.is_empty():
 		plan["problema"] = "Ahí ya está todo hecho"
 		return plan
-	plan["coste"] = _cost(sim, [], floor_cells) + (0.0 if sim.free_build else WallPlan.border_cost(border))
-	# Se prueba de verdad: todo tiene que seguir accesible.
-	var saved := layout.walls.duplicate(true)
-	WallPlan.build_border(layout, plan)
-	var blocked := layout.accessibility_problem() != ""
+	# Una puerta compartida puede ser la única salida de la sala vecina. Prueba primero
+	# si aún permite pasar al cerrar este cuarto y, si no, deja elegir una salida más.
+	var existing := RoomDoor.existing(layout, rect)
+	if not whole:
+		for e in RoomDoor.options(layout, rect):
+			if not existing.has(e):
+				plan["puertas"].append(e)
+		if wish != RoomDoor.NONE:
+			if existing.has(wish):
+				plan["problema"] = "Ahí ya hay una puerta"
+				return plan
+			plan["problema"] = RoomDoor.problem(layout, rect, wish)
+			if plan["problema"] != "":
+				return plan
+			plan["puerta"] = wish
+		if plan["puerta"] == RoomDoor.NONE and existing.is_empty():
+			plan["problema"] = "Deja sitio para una puerta en el contorno"
+			return plan
+	# La más próxima puede dar a un rincón cerrado. Si se ha elegido a mano, se respeta.
+	var saved := layout.walls
+	var doors: Array[Vector2i] = [plan["puerta"]]
+	if wish == RoomDoor.NONE:
+		for e in plan["puertas"]:
+			if e != plan["puerta"] and RoomDoor.opens_to_dining(layout, rect, e):
+				doors.append(e)
+	var people := sim.people_cells()
+	for e in doors:
+		layout.walls = saved.duplicate(true)
+		plan["puerta"] = e
+		WallPlan.build_border(layout, plan)
+		plan["problema"] = WallPlan.access_problem(layout, people)
+		if plan["problema"] == "" and not whole and not RoomDoor.has_access(layout, rect):
+			plan["problema"] = "La puerta debe comunicar con la sala"
+		if plan["problema"] == "":
+			if not whole and e == RoomDoor.NONE:
+				plan["con_puerta"] = true
+				plan["puertas"].clear()
+			break
 	layout.walls = saved
 	layout._rebuild()
-	if blocked:
-		plan["problema"] = "Cerraría el paso a otra parte del local"
-	elif plan["coste"] > sim.finances.money:
+	plan["coste"] = _cost(sim, [], floor_cells) + (0.0 if sim.free_build else WallPlan.border_cost(plan))
+	if plan["problema"] == "" and plan["coste"] > 0.0 and plan["coste"] > sim.finances.money:
 		plan["problema"] = "No hay dinero suficiente (cuesta %d €)" % int(plan["coste"])
 	return plan
 
@@ -81,25 +132,12 @@ static func build_room(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = Restau
 		return plan["problema"]
 	WallPlan.build_border(sim.layout, plan)
 	LotPlan.slab_rect(sim.layout, rect)
-	mark_room(sim.layout, rect)
+	if rect.size != sim.layout.size:
+		sim.layout.add_room(RoomUsage.DEFAULT, rect, true)
+		# La obra solo añade solera. El suelo que ya se había pagado se queda al derribar.
+		sim.layout.room_at(rect.position)["suelo_obra"] = {}
 	_pay(sim, plan["coste"])
 	return ""
-
-
-## Apunta el cuarto como habitación libre (su uso lo deciden los muebles, ver RoomUsage),
-## salvo que sea el edificio entero o se monte sobre otra habitación. Devuelve su id o -1.
-static func mark_room(layout: RestaurantLayout, rect: Rect2i) -> int:
-	if rect.size == layout.size:
-		return -1
-	for r in layout.rooms:
-		if r["rect"].intersects(rect):
-			return -1
-	# Sobre la cocina de fábrica o los puestos del personal solo quedan las paredes.
-	for x in range(rect.position.x, rect.end.x):
-		for y in range(rect.position.y, rect.end.y):
-			if not layout.buildable.has(Vector2i(x, y)):
-				return -1
-	return layout.add_room(RoomUsage.DEFAULT, rect, true)
 
 
 static func _cost(sim: RestaurantSim, walls: Array, cells: Array) -> float:
