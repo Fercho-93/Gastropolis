@@ -88,7 +88,7 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 		"siguiente_empleado": sim._next_staff_id,
 		"relaciones_personal": sim.staff_life.relations.serialize(),
 		"candidatos": sim.candidates.duplicate(true),
-		"gestor": { "energia": sim.manager.energy, "cubre": sim.manager.covering, "trato": sim.manager.trato,
+		"gestor": { "energia": sim.manager.energy, "cubre": sim.manager.covering, "cubre_despues": sim.manager.covering_after, "trato": sim.manager.trato,
 				"habilidad": sim.manager.habilidad, "velocidad": sim.manager.velocidad },
 		"vecinos": neighbors,
 		"vinculos": sim.population.ties.serialize() if sim.population != null else [],
@@ -223,6 +223,7 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	sim.manager = Manager.new(layout.manager_home)
 	sim.manager.energy = float(boss["energia"])
 	sim.manager.covering = String(boss["cubre"])
+	sim.manager.covering_after = String(boss.get("cubre_despues", ""))
 	sim.manager.trato = float(boss["trato"])
 	sim.manager.habilidad = float(boss["habilidad"])
 	sim.manager.velocidad = float(boss["velocidad"])

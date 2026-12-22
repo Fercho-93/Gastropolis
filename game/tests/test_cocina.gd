@@ -20,6 +20,7 @@ static func run(t) -> void:
 	_serve_ready_dishes(t)
 	_leaving_group(t)
 	_saved(t)
+	_debug_shortcuts(t)
 
 
 ## El restaurante de siempre, con su cocina montada y su personal.
@@ -276,3 +277,36 @@ static func _saved(t) -> void:
 		state.erase(key)
 	var old := SaveGame.restore(t.load_data("universitario"), SaveGame.from_bytes(SaveGame.to_bytes(state)))
 	t.check(old.prepared.total() == 0 and old.pantry.days_left("huevo") > 1, "una partida antigua sigue con su despensa")
+
+
+static func _debug_shortcuts(t) -> void:
+	# Los atajos del menú de pruebas para ver todo esto sin esperar.
+	var sim := _classic(t)
+	DebugActions.delivery(sim)
+	t.check(not sim.pantry.free_box().is_empty(), "atajo: llega un pedido con cajas")
+	DebugActions.ready_dishes(sim)
+	t.check(sim.prepared.total() > 0 and sim.prepared.total() <= sim.prepared.capacity(), "atajo: nevera con platos hechos")
+	DebugActions.expiring_goods(sim)
+	var expiring := sim.pantry.expiring_tonight()
+	t.check(expiring.has("tomate") and not expiring.has("arroz"), "atajo: solo caduca lo fresco")
+	# El camino entero desde un local recién montado: carta, pedido, cajas, tanda y nevera.
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var new_sim := RestaurantSim.new(data.sim_data("universitario", data.locales.keys()[0]), 9.0 * 60.0, 5)
+	data.free()
+	var built := DebugActions.new_kitchen(new_sim)
+	t.check(built.begins_with("Local montado") and not new_sim.free_build, "atajo: cocina recién montada (%s)" % built)
+	t.check(new_sim.menu.is_empty() and new_sim.pantry.used("frio") == 0.0, "sin carta y con la despensa vacía")
+	t.check(is_equal_approx(new_sim.suppliers.dish_cost(new_sim.recipes["flan"]), RecipeCosting.cost(new_sim.recipes["flan"], new_sim.ingredients)),
+			"con los proveedores de siempre, el plato cuesta lo de siempre")
+	t.check(new_sim.add_dish("flan") == "", "se elige el primer plato")
+	DebugActions.delivery(new_sim)
+	new_sim.set_manager_covering("todo")
+	new_sim.set_manager_covering("almacen")
+	_advance(new_sim, 60.0)
+	t.check(new_sim.pantry.boxes.is_empty(), "el gestor guarda las cajas")
+	t.check(new_sim.manager.covering == "todo", "y vuelve a encargarse de todo")
+	t.check(new_sim.prepared.request_batch("flan") == "", "se encarga una tanda de flanes")
+	new_sim.set_manager_covering("cocina")
+	_advance(new_sim, 90.0)
+	t.check(new_sim.prepared.count("flan") > 0, "y acaban en la nevera (%d)" % new_sim.prepared.count("flan"))

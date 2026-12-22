@@ -212,6 +212,12 @@ func _on_tap(screen_pos: Vector2) -> void:
 	var cell := Vector2i(roundi(ground.x), roundi(ground.z))
 	if not sim.layout.region.has_point(cell):
 		return
+	# Las cajas del pedido: el gestor las guarda.
+	if world.delivery.at(cell):
+		if not sim.pantry.free_box().is_empty():
+			sim.set_manager_covering("almacen")
+			hud.follow_manager()
+		return
 	# Una mesa sin recoger o una mancha: el gestor va a limpiarla.
 	var table := sim.layout.table_at(cell)
 	if table != null and table.dirty and table.cleaner == null:

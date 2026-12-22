@@ -31,6 +31,8 @@ var task := {}
 ## Trabajo continuo que ha decidido hacer: "" (ninguno), "sala", "limpieza", "cocina",
 ## "almacen" (guardar el pedido, hasta acabar) o "todo".
 var covering := ""
+## Lo que estaba haciendo antes de ponerse a guardar el pedido: al acabar, vuelve a ello.
+var covering_after := ""
 ## Trato con los clientes: el jefe suele caer bien.
 var trato := 80.0
 ## Como cocinero: el gestor se defiende, pero no es un profesional.

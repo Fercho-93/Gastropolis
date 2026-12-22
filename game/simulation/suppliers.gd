@@ -57,6 +57,14 @@ func price_of(ingredient_id: String) -> float:
 	return float(sim.ingredients[ingredient_id]["precio_base"]) * float(supplier(category_of(ingredient_id)).get("precio", 1.0))
 
 
+## Lo que cuestan los ingredientes de un plato con los proveedores elegidos.
+func dish_cost(recipe: Dictionary) -> float:
+	var total := 0.0
+	for ingredient_id in recipe["ingredientes"]:
+		total += float(recipe["ingredientes"][ingredient_id]) * price_of(ingredient_id)
+	return total
+
+
 ## Puntos que suma o resta a los platos el género de su proveedor.
 func quality_of(ingredient_id: String) -> float:
 	return float(supplier(category_of(ingredient_id)).get("calidad", 0.0))

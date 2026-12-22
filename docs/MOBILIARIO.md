@@ -458,7 +458,7 @@ nuevas** y los tipos de cocina del GDD (italiana, asiática, hamburguesería, as
 | Estado | id | Nombre | Gama | Huella | Precio | Etiquetas | Efectos |
 |---|---|---|---|---|---|---|---|
 | 🆕 | `nevera_bajo` | Bajo mostrador refrigerado | B | 1 | 750 | nevera | Encimera encima · Kw 2 |
-| ✅ | `nevera` | Nevera industrial (armario) | E | 1 | 1.400 | nevera | Kw 4 · conserva +2 días los frescos |
+| ✅ | `nevera` | Nevera industrial (armario) | E | 1 | 1.400 | nevera | Kw 4 · Cap 40 frescos y 24 platos hechos · conserva +2 días los frescos |
 | 🆕 | `congelador` | Arcón congelador | E | 1 | 900 | congelado | Los congelados no caducan · Kw 3 |
 | 🆕 | `abatidor` | Abatidor de temperatura | P | 1 | 2.400 | — | Vel 10 % en postres fríos · Lim +1 |
 | 🆕 | `maquina_hielo` | Máquina de hielo | B | 1 | 500 | hielo | Bebidas frías +5 satisfacción en verano |
@@ -506,19 +506,20 @@ tiradores `b0bec5`, fuegos `e2553b` luminosos):
 
 ### 4.5 Despensa y almacén
 
-**Papel**: hoy hace falta para abrir. Propuesta: que tenga **capacidad** (kg o raciones) y
-que el tipo de almacenaje cuide la mercancía.
+**Papel**: hace falta para abrir y tiene **capacidad** en kg o litros (GDD 5.5): cada casilla
+de almacén suma 8 y los muebles, lo que dice la tabla. Falta que cada tipo de almacenaje cuide
+la mercancía a su manera.
 
 | Estado | id | Nombre | Gama | Huella | Precio | Efectos |
 |---|---|---|---|---|---|---|
-| ✅🔁 | `estanteria_despensa` | Estantería metálica | B | 1 | 180 | Cap 60 raciones secas |
+| ✅ | `estanteria_despensa` | Estantería metálica | B | 1 | 180 | Cap 60 kg de secos y bebidas |
 | 🆕 | `estanteria_madera` | Estantería de madera con cajones | E | 1 | 320 | Cap 80 · los secos duran +3 días |
 | 🆕 | `armario_frio` | Armario frigorífico de despensa | E | 1 | 1.300 | Cap 40 frescos · Kw 3 |
 | 🆕 | `camara_frigorifica` | Cámara frigorífica (habitación) | P | 2×2 mín. | 4.500 | Cap 200 frescos · Kw 8 |
 | 🆕 | `palet_bebidas` | Palé de bebidas | B | 1 | 90 | Cap 80 bebidas |
 | 🆕 | `bascula` | Báscula de pesar | B | encimera | 120 | Pedidos −3 % (se controla lo que llega) |
 
-Si se pide más de lo que cabe, lo que sobra se estropea (se pierde dinero): así la despensa
+Si se pide más de lo que cabe, lo que sobra se tira al cerrar (se pierde dinero): así la despensa
 tiene tamaño importante y no es un trámite.
 
 Fichas: **`estanteria_despensa`** como la actual (4 baldas, cajas, sacos y botes);

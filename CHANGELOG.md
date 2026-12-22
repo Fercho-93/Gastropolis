@@ -15,6 +15,8 @@ El detalle de cada cambio está en los pull requests y en `docs/GDD.md`, apartad
   de la partida (#3).
 - Versión visible en una esquina y menú de pruebas (tiempo, dinero, clientes, sucesos y
   situaciones preparadas) en las versiones de prueba.
+- Cocina de principio a fin: proveedores a elegir, despensa con caducidad y sitio limitado,
+  cajas del pedido que hay que guardar y platos hechos por adelantado, con su inventario.
 
 ## v0.0 · Base (hito 0)
 

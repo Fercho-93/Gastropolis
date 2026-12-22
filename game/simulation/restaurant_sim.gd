@@ -433,10 +433,12 @@ func set_manager_covering(mode: String) -> void:
 	if mode != "" and manager.exhausted():
 		announcement.emit("Estás demasiado cansado para trabajar: tómate un café", manager.mover.last_cell)
 		return
+	var before := manager.covering_after if manager.covering == "almacen" else manager.covering
 	_end_talk()
 	_stop_manager_work()
 	manager.stop()
 	manager.covering = mode
+	manager.covering_after = before if mode == "almacen" else ""
 
 
 func order_manager_clean_table(table: RestaurantLayout.Table) -> void:
@@ -731,9 +733,10 @@ func _update_manager(dt: float) -> void:
 				_preempt_cleaning(manager)
 				_preempt_for_dishes(manager)
 			_progress_waiter_task(manager, dt)
-		# Guardar el pedido se acaba: cuando no quedan cajas, queda libre.
+		# Guardar el pedido se acaba: cuando no quedan cajas, vuelve a lo que hacía.
 		if manager.covering == "almacen" and manager.task.is_empty() and pantry.boxes.is_empty():
-			manager.covering = ""
+			manager.covering = manager.covering_after
+			manager.covering_after = ""
 			manager.state = Manager.State.LIBRE
 			manager.notice = "Pedido guardado"
 		if manager.task.is_empty() and manager.state == Manager.State.TRABAJANDO and manager.covering == "":

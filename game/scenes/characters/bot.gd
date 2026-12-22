@@ -21,6 +21,9 @@ var role := Role.CLIENTE
 var pose := Pose.DE_PIE
 var eyes := Eyes.FELIZ
 var carrying := false
+## Caja del pedido que lleva en brazos: "" (ninguna), "seca" o "fria".
+var carrying_box := "":
+	set = _set_carrying_box
 var eating := false
 var waving := false
 ## Lo que está haciendo ahora (gesto por encima de la pose): "" o el id de una actividad de
@@ -42,6 +45,7 @@ var _foot_l: MeshInstance3D
 var _foot_r: MeshInstance3D
 var _eyes_mat: StandardMaterial3D
 var _hand_plate: Node3D
+var _held_box: Node3D
 var _table_plate: Node3D
 var _thought: Node3D
 var _thought_bg: Sprite3D
@@ -238,6 +242,9 @@ func _animate() -> void:
 				hand_r = 0.9 + sin(t * 5.0) * 0.4
 	if carrying:
 		hand_r = 1.3
+	if carrying_box != "":
+		hand_l = 1.25
+		hand_r = 1.25
 	_torso.position.y = lift
 	_torso.rotation.z = roll
 	for hang in _hanging:
@@ -418,6 +425,19 @@ func _hand(side: float, color: Color) -> Node3D:
 	_torso.add_child(pivot)
 	_part(pivot, resources()["sphere"], material(color), Vector3(0.045 * side, -0.11, 0), Vector3(0.11, 0.15, 0.1))
 	return pivot
+
+
+func _set_carrying_box(kind: String) -> void:
+	if kind == carrying_box:
+		return
+	carrying_box = kind
+	if _held_box != null:
+		_held_box.queue_free()
+		_held_box = null
+	if kind != "":
+		_held_box = DeliveryBoxes.make_box(kind == "fria")
+		_held_box.position = Vector3(0, 0.3, -0.36)
+		_torso.add_child(_held_box)
 
 
 func _add_plate(parent: Node3D, food: Color) -> void:

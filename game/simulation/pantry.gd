@@ -112,6 +112,16 @@ func expiring_tonight() -> Dictionary:
 	return out
 
 
+## Menú de pruebas: lo fresco que hay pasa a caducar esta misma noche.
+func age_fresh_goods() -> void:
+	sync()
+	for ingredient_id in lots:
+		if kind_of(sim.ingredients[ingredient_id]) != "frio":
+			continue
+		for lot in lots[ingredient_id]:
+			lot["dia"] = mini(int(lot["dia"]), sim.day() + 1 - shelf_days(ingredient_id))
+
+
 ## Al cerrar el día (ya es el día siguiente): se tira lo caducado y lo que no cabe.
 func close_day() -> void:
 	sync()
