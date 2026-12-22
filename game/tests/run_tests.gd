@@ -75,6 +75,7 @@ func _initialize() -> void:
 	test_save_library()
 	# IA de los personajes: un archivo por área (docs/IA_PERSONAJES.md).
 	load("res://tests/test_ia_base.gd").run(self)
+	load("res://tests/test_habitaciones.gd").run(self)
 	load("res://tests/test_clientes_ia.gd").run(self)
 	load("res://tests/test_barrio_ia.gd").run(self)
 	load("res://tests/test_personal_ia.gd").run(self)
@@ -2527,9 +2528,9 @@ func test_free_rooms() -> void:
 	check(RoomPresets.plan(sim, "despensa", Vector2i(5, 0))["problema"] != "", "no se pone encima de otra")
 	check(RoomPresets.plan(sim, "despensa", Vector2i(layout.size.x - 1, 0))["problema"] != "", "ni fuera del local")
 	check(RoomPresets.place(sim, "bano_pequeno", Vector2i(0, 4)) == "" and layout.room_ready(layout.room_at(Vector2i(0, 4))), "un baño pequeño hecho funciona")
-	check(RoomPresets.place(sim, "cocina_basica", Vector2i(4, 4), true) == "", "una cocina hecha, girada")
+	check(RoomPresets.place(sim, "cocina_basica", Vector2i(4, 4), 2) == "", "una cocina hecha, dada la vuelta")
 	check(layout.missing_essentials().is_empty(), "y con eso se puede abrir (%s)" % [layout.missing_essentials()])
-	check(RoomPresets.size_of(RoomPresets.find("despensa"), true) == Vector2i(2, 3), "girar cambia el tamaño")
+	check(RoomPresets.size_of(RoomPresets.find("despensa"), 1) == Vector2i(2, 3), "girar cambia el tamaño")
 	# En el restaurante montado (que no es un solar) también se dibujan habitaciones libres.
 	var data3 = load("res://simulation/game_data.gd").new()
 	data3.load_all()
@@ -3381,13 +3382,13 @@ func test_door_styles() -> void:
 		if sim.layout.walls[e]["tipo"] == "puerta" and not WallPlan.is_shell(sim.layout, e):
 			door = e
 	check(door != RoomFinishes.NONE, "los baños tienen puerta")
-	check(DoorStyles.model_of(sim.layout, door) == "paso", "una puerta interior es de serie un paso con marco")
+	check(DoorStyles.model_of(sim.layout, door) == "madera", "una puerta interior es de serie de madera")
 	var money := sim.finances.money
 	var ambience := WallPlan.ambience(sim.layout)
-	check(sim.change_wall(door, "puerta", "madera") == "", "se le pone una puerta de madera")
-	check(DoorStyles.model_of(sim.layout, door) == "madera", "y la tiene")
-	check(is_equal_approx(sim.finances.money, money - float(DoorStyles.catalog(sim.layout)["madera"]["precio"])), "cobrando su precio")
-	check(sim.change_wall(door, "puerta", "madera") != "", "no se pone dos veces")
+	check(sim.change_wall(door, "puerta", "rustica") == "", "se le pone una puerta rústica")
+	check(DoorStyles.model_of(sim.layout, door) == "rustica", "y la tiene")
+	check(is_equal_approx(sim.finances.money, money - float(DoorStyles.catalog(sim.layout)["rustica"]["precio"])), "cobrando su precio")
+	check(sim.change_wall(door, "puerta", "rustica") != "", "no se pone dos veces")
 	check(sim.change_wall(door, "abertura", "ventana") != "", "una puerta no lleva ventana")
 	var plain := RoomFinishes.NONE
 	for e in sim.layout.walls:
@@ -3406,7 +3407,7 @@ func test_door_styles() -> void:
 	sim.restore(snap)
 	check(sim.layout.entrance_door == "doble_cristal", "deshacer la devuelve")
 	var loaded := SaveGame.restore(sim_data, SaveGame.serialize(sim, 11 * 60))
-	check(loaded.layout.entrance_door == "doble_cristal" and DoorStyles.model_of(loaded.layout, door) == "madera", "las puertas se guardan con la partida")
+	check(loaded.layout.entrance_door == "doble_cristal" and DoorStyles.model_of(loaded.layout, door) == "rustica", "las puertas se guardan con la partida")
 	sim.free_build = true
 	check(sim.move_door(2) == "" and sim.layout.entrance_door == "doble_cristal", "al mover la entrada se lleva su puerta")
 	# Una puerta que se tapia pierde su modelo.

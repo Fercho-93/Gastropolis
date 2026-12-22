@@ -290,6 +290,14 @@ Plan por pasos:
      arrastrando se mueve antes de aceptarla con el tic verde. Los tamaños que no llegan al
      mínimo de la habitación o no caben en el local salen apagados
      (`simulation/room_stamp.gd`).
+   - ✅ **La puerta, donde quiera el jugador**: el plano de una habitación marca en amarillo
+     todos los tramos donde puede ir su puerta; se toca un lado (o el botón «Puerta», que pasa
+     al siguiente). Con la habitación hecha, **Mover puerta** la lleva a otro lado por lo que
+     cuesta un tramo de pared. No puede dar a la calle ni a otro cuarto, ni quedar detrás de un
+     mueble.
+   - ✅ **Revisar habitaciones**: busca lo que no tiene sentido (un sitio de uso que cae al
+     otro lado de la pared, un hueco sin tapiar, un cuarto cerrado sin puerta), lo marca en rojo
+     con su precio y lo arregla con el tic verde. Lo abierto a propósito se respeta.
    - ✅ **Habitaciones abiertas y cerradas, como en un restaurante de verdad**: el
      **comedor** (la sala), la **barra de bar** y el **ropero** (un rincón junto a la entrada)
      son espacios abiertos: no se rodean de paredes ni llevan puerta. La **cocina**, la
@@ -794,8 +802,10 @@ Hito 1 en curso:
     `data/paredes.json` → `puertas`): paso con marco, arco, madera, blanca lacada, cristal,
     doble de cristal, vaivén, rústica, metálica con ojo de buey, corredera de cristal y cortina
     de tiras. Se elige el modelo y se toca una puerta: interior, trasera o **la de la calle**
-    (en un solar). Las que dan al comedor (y la entrada) suman su ambiente. De serie: paso con
-    marco dentro, madera en las traseras y cristal en la entrada.
+    (en un solar). Las que dan al comedor (y la entrada) suman su ambiente. De serie: madera
+    dentro y en las traseras, y cristal en la entrada.
+  - **Las puertas de dentro se abren solas** cuando alguien va a cruzarlas y se cierran detrás
+    (`scenes/world3d/door_leaves.gd`). Con las paredes bajadas se ven cortadas a media altura.
   - **Requisitos para abrir** (en la barra de arriba, «Para abrir: …», y en el ordenador):
     edificio cerrado (paredes en los cuatro lados), sin césped dentro, cocina con fogón y pase
     y despensa con estantería. Las paredes de la derecha y de abajo se bajan cuando tapan la
@@ -813,10 +823,19 @@ Hito 1 en curso:
     equipo vuelve a ser una sala. No se mezclan usos: ni un fogón en unos baños ni una mesa
     en la cocina (hay que vaciarla antes).
   - **Habitaciones hechas** (Construir → Habitaciones, al final): baño pequeño 2×2, baños
-    4×3, cocina básica 3×3, cocina amplia 5×3, despensa 3×2, despacho 2×2, ropero 2×1 y
+    4×3, cocina básica 3×3, cocina amplia 5×3, despensa 3×2, despacho 2×2, ropero 2×2 y
     barra 4×3. Se toca el suelo, se arrastran para moverlas, «Girar» las gira y el tic las
     pone de una vez con paredes y puerta (si su uso las lleva), suelo y equipo básico. El
     precio del plano es el de verdad: se monta de prueba. Quedan como habitaciones libres.
+  - Cada una está **pensada a mano** en el JSON (dónde va cada mueble y la puerta) y se gira
+    entera, en cuatro cuartos de vuelta: nada queda fuera ni se usa desde el otro lado de la
+    pared. Junto a una pared del local se da la vuelta sola para que la puerta mire a la sala.
+    Las pruebas las montan todas, en sus cuatro giros y en ocho sitios del local.
+  - **Elegir y mover la puerta** (`simulation/room_door.gd`) y **Revisar habitaciones**
+    (`simulation/room_review.gd`), también para las partidas donde el despacho salió con la
+    silla fuera. Si hay algo mal, se avisa al entrar en Construir y la tarjeta sale la primera.
+  - Menú de pruebas → situación **Todas las habitaciones**: una de cada en un salón grande, con
+    el despacho estropeado a propósito para probar la revisión.
   - **Pestaña Habitaciones, como el catálogo de los Sims:** primero «Habitación» (vacía; se
     dibuja a mano o por tamaños 2×2…6×6 y su uso lo deciden los muebles), luego las hechas
     (con su tamaño en una etiqueta) y «Derribar». Ya no se eligen tipos de habitación: una

@@ -62,6 +62,63 @@ static func new_kitchen(sim: RestaurantSim) -> String:
 	return "Local montado: falta elegir la carta y comprar" if problems.is_empty() else ", ".join(problems)
 
 
+## Pone (gratis) una de cada habitación hecha en un local vacío, para verlas todas juntas, y
+## deja el despacho estropeado para probar «Revisar habitaciones».
+static func all_rooms(sim: RestaurantSim) -> String:
+	sim.free_build = true
+	LotBuilder.raise_building(sim)
+	var origin := Vector2i(2, 1)
+	var row := 0
+	var missing: Array[String] = []
+	for preset in RoomPresets.catalog():
+		var size := RoomPresets.size_of(preset)
+		if origin.x + size.x > sim.layout.size.x:
+			origin = Vector2i(2, origin.y + row + 2)
+			row = 0
+		var problem := RoomPresets.place(sim, preset["id"], origin)
+		if problem != "":
+			missing.append("%s (%s)" % [preset["nombre"], problem])
+			continue
+		origin.x += size.x + 2
+		row = maxi(row, size.y)
+	sim.free_build = false
+	var spoiled := spoil_office(sim)
+	return "Habitaciones hechas puestas. %s" % spoiled if missing.is_empty() else "No caben: %s" % ", ".join(missing)
+
+
+## Estropea un despacho como salían antes: el ordenador contra la pared con la silla fuera, un
+## hueco en ese tramo y ninguna puerta.
+static func spoil_office(sim: RestaurantSim) -> String:
+	var layout := sim.layout
+	for room in layout.rooms_of("despacho"):
+		var rect: Rect2i = room["rect"]
+		var desks := layout.furniture_in(room, "ordenador")
+		if desks.is_empty():
+			continue
+		var before := layout.walls.duplicate(true)
+		for e in RoomDoor.existing(layout, rect):
+			WallPlan.build(layout, [e], "pared")
+		for e in RoomDoor.around(rect):
+			if WallPlan.is_shell(layout, e):
+				continue
+			var cell := RoomDoor.inner_cell(rect, e)
+			for rot in 4:
+				if RoomReview.use_cell(layout, "ordenador", cell, rot) != RoomDoor.outer_cell(rect, e):
+					continue
+				var wall: Dictionary = layout.walls.get(e, {})
+				layout.walls.erase(e)
+				layout._rebuild()
+				if layout.placement_problem("ordenador", cell, rot, desks[0]["uid"], sim.people_cells()) == "":
+					layout.move_furniture(desks[0]["uid"], cell, rot)
+					sim.notify_layout_changed()
+					return "Despacho estropeado: Construir → Habitaciones → Revisar"
+				if not wall.is_empty():
+					layout.walls[e] = wall
+		layout.walls = before
+		layout._rebuild()
+	return "No hay ningún despacho que estropear"
+
+
 ## Trae ahora mismo un pedido de los proveedores, con sus cajas por guardar.
 static func delivery(sim: RestaurantSim) -> String:
 	if sim.menu.is_empty():

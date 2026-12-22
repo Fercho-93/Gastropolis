@@ -64,6 +64,10 @@ const SHEET_OPEN := 356.0
 const SHEET_FOLDED := 160.0
 
 
+## Habitaciones con algo mal puesto la última vez que se pintó su pestaña.
+var _wrong_rooms := 0
+
+
 func setup(build_mode: BuildMode) -> void:
 	build = build_mode
 	build.changed.connect(_refresh)
@@ -502,14 +506,20 @@ func _show_tab(tab: String) -> void:
 				_add_card("p:puerta:" + id, def["nombre"], "%d € · amb. +%s" % [int(def["precio"]), _num(def["ambiente"])], icon, build.choose_wall.bind("puerta", id))
 		"habitaciones":
 			# Como en los Sims: la habitación vacía (sus muebles deciden qué es), las ya hechas
-			# con todo dentro y el derribo.
+			# con todo dentro y el derribo. Si alguna está mal, lo primero es arreglarla.
+			_wrong_rooms = RoomReview.pending(build.sim).size()
+			if _wrong_rooms > 0:
+				_review_card("%d por arreglar" % _wrong_rooms)
 			_add_card("h:" + RoomStamp.FREE, "Habitación", "Vacía: tú la llenas", Icon.new("pared", "sala"), build.choose_room.bind(RoomStamp.FREE))
+			_add_card("t:mover", "Mover puerta", "Cámbiala de pared · %d €" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "mover"), build.choose_inner.bind("mover"))
 			for preset in RoomPresets.catalog():
 				var use: Dictionary = layout.room_types.get(preset["uso"], {})
 				var size := RoomPresets.size_of(preset)
 				var icon := Icon.new("habitacion", preset["uso"], Color(use.get("color", "ffffff")))
 				icon.badge = "%d×%d" % [size.x, size.y]
 				_add_card("hh:" + preset["id"], preset["nombre"], "Con su equipo", icon, build.choose_preset.bind(preset["id"]))
+			if _wrong_rooms == 0:
+				_review_card("Busca y arregla lo mal puesto")
 			_add_card("h:", "Derribar", "Vende su equipo y paredes", Icon.new("quitar", ""), build.choose_room.bind(""))
 		"tabiques":
 			if LotPlan.is_lot(layout):
@@ -520,6 +530,7 @@ func _show_tab(tab: String) -> void:
 			_add_card("t:pared", "Pared", "%d € por tramo · de esquina a esquina" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "pared"), build.choose_inner.bind("pared"))
 			_add_card("t:rodear", "Rodear habitación", "%d €/tramo + puerta" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "rodear"), build.choose_inner.bind("rodear"))
 			_add_card("t:puerta", "Puerta", "%d € · en una pared" % int(RestaurantSim.DOOR_PRICE), Icon.new("pared", "puerta"), build.choose_inner.bind("puerta"))
+			_add_card("t:mover", "Mover puerta", "Cámbiala de pared · %d €" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "mover"), build.choose_inner.bind("mover"))
 			_add_card("t:quitar", "Tirar pared o puerta", "Recuperas la mitad", Icon.new("pared", "quitar"), build.choose_inner.bind("quitar"))
 		"fachada":
 			var facade: Facade = build.sim.facade
@@ -683,6 +694,10 @@ static func _num(value: Variant) -> String:
 	return str(int(v)) if is_equal_approx(v, roundf(v)) else "%.1f" % v
 
 
+func _review_card(note: String) -> void:
+	_add_card("t:revisar", "Revisar habitaciones", note, Icon.new("pared", "revisar"), build.choose_inner.bind("revisar"))
+
+
 ## Tarjeta del catálogo: miniatura, nombre, precio y lo que aporta.
 func _add_card(key: String, name: String, info: String, thumb: Control, action: Callable) -> void:
 	var card := Button.new()
@@ -838,6 +853,20 @@ class Icon extends Control:
 						draw_rect(Rect2(c + Vector2(-20, -34), Vector2(6, 52)), brown)
 						draw_rect(Rect2(c + Vector2(14, -34), Vector2(6, 52)), brown)
 						draw_rect(Rect2(c + Vector2(-20, -34), Vector2(40, 6)), brown)
+					"mover":
+						# Una puerta y la flecha que la lleva a otra pared.
+						draw_rect(Rect2(c + Vector2(-62, 14), Vector2(124, 12)), wall)
+						draw_rect(Rect2(c + Vector2(-50, -32), Vector2(30, 58)), brown)
+						draw_circle(c + Vector2(-27, -2), 3.0, Color("f2c14e"))
+						draw_rect(Rect2(c + Vector2(24, -32), Vector2(30, 58)), Color(brown, 0.35))
+						draw_line(c + Vector2(-12, -8), c + Vector2(12, -8), Color("4a90d9"), 6.0)
+						draw_colored_polygon(PackedVector2Array([c + Vector2(10, -20), c + Vector2(10, 4), c + Vector2(22, -8)]), Color("4a90d9"))
+					"revisar":
+						# Una habitación con su puerta y el visto bueno.
+						draw_rect(Rect2(c + Vector2(-50, -32), Vector2(100, 64)), Color("d8c7a6"))
+						draw_rect(Rect2(c + Vector2(-50, -32), Vector2(100, 64)), wall.darkened(0.15), false, 8.0)
+						draw_rect(Rect2(c + Vector2(-38, 24), Vector2(24, 12)), brown)
+						draw_polyline(PackedVector2Array([c + Vector2(-18, -2), c + Vector2(-4, 12), c + Vector2(24, -18)]), Color("3fa65a"), 9.0)
 					"equipar":
 						draw_rect(Rect2(c + Vector2(-50, -30), Vector2(100, 60)), wall, false, 6.0)
 						draw_circle(c + Vector2(-18, -4), 9.0, Color("8ec1ec"))
@@ -1298,6 +1327,9 @@ func _refresh() -> void:
 	if visible and not _was_visible:
 		_frame_local.call_deferred()
 	_was_visible = visible
+	# Al arreglar o estropear una habitación, la tarjeta de revisar cambia de sitio y de cuenta.
+	if visible and _tab == "habitaciones" and RoomReview.pending(build.sim).size() != _wrong_rooms:
+		_show_tab(_tab)
 	_free_toggle.set_pressed_no_signal(build.sim.free_build)
 	_ambience_toggle.set_pressed_no_signal(build.show_ambience)
 	for key in _card_buttons:
@@ -1362,6 +1394,8 @@ func _refresh() -> void:
 						text = "Arrastra para dibujar la habitación (o toca dos esquinas): paredes, puerta y solera."
 					_:
 						text = "Toca el suelo para construir."
+			if build.can_choose_door():
+				_button("Puerta", Color(0, 0, 0, 0), INK, build.next_door, "chevron_right")
 			if build.pending:
 				_plan_buttons()
 				color = INK if build.plan_ok() else UiStyle.RED
@@ -1376,6 +1410,8 @@ func _refresh() -> void:
 					text = "Toca la habitación que quieras derribar."
 			if build.preset_id != "":
 				_button("Girar", Color(0, 0, 0, 0), INK, build.turn_preset, "rotate")
+			if build.can_choose_door():
+				_button("Puerta", Color(0, 0, 0, 0), INK, build.next_door, "chevron_right")
 			if build.pending:
 				_plan_buttons()
 				color = INK if build.plan_ok() else UiStyle.RED

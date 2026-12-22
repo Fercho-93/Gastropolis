@@ -246,37 +246,35 @@ static func demolish(layout: RestaurantLayout, edges: Array) -> Dictionary:
 ## Paredes que hay que levantar alrededor de una habitación y su puerta: {bordes: [borde]
 ## sin pared todavía, puerta: borde (o NONE si ya tiene una)}. Las paredes compartidas con otra
 ## habitación o con la carcasa ya están; entre un mueble y su silla o su sitio de uso queda
-## hueco. La puerta va donde se pueda pasar por los dos lados, lo más cerca de la entrada.
-static func room_border(layout: RestaurantLayout, rect: Rect2i) -> Dictionary:
+## hueco. La puerta va en `door` si vale; si no, donde mejor quede (RoomDoor).
+static func room_border(layout: RestaurantLayout, rect: Rect2i, door: Vector2i = RestaurantLayout.NONE) -> Dictionary:
 	var blocked := furniture_edges(layout)
 	var edges: Array[Vector2i] = []
-	var door := RestaurantLayout.NONE
-	var has_door := false
-	var best := INF
 	for e in EdgeGrid.rect_border(rect):
-		if is_shell(layout, e):
-			# En un solar, el contorno también se levanta (el hueco de la entrada ya es puerta).
-			if LotPlan.is_entrance(layout, e):
-				has_door = true
-				continue
-			if not LotPlan.is_lot(layout) or layout.walls.has(e):
-				continue
-			edges.append(e)
+		if layout.walls.has(e) or blocked.has(e):
 			continue
-		if layout.walls.has(e):
-			has_door = has_door or layout.walls[e]["tipo"] == "puerta"
-			continue
-		if blocked.has(e) and blocked[e] != "pase":
+		# En un solar, el contorno también se levanta (el hueco de la entrada ya es puerta).
+		if is_shell(layout, e) and (LotPlan.is_entrance(layout, e) or not LotPlan.is_lot(layout)):
 			continue
 		edges.append(e)
-		var cells := EdgeGrid.edge_cells(e)
-		var out_cell: Vector2i = cells[0] if not rect.has_point(cells[0]) else cells[1]
-		var in_cell: Vector2i = cells[1] if out_cell == cells[0] else cells[0]
-		var d := Vector2(out_cell - layout.reception_cell).length()
-		if d < best and layout.can_stand(out_cell) and layout.can_stand(in_cell):
-			best = d
-			door = e
-	return { "bordes": edges, "puerta": RestaurantLayout.NONE if has_door else door }
+	return { "bordes": edges, "puerta": RoomDoor.for_new(layout, rect, door) }
+
+
+## Lo que cuesta ese contorno (la puerta puede ir en una pared que ya estaba).
+static func border_cost(border: Dictionary) -> float:
+	var edges: Array = border["bordes"]
+	var total := edges.size() * RestaurantSim.WALL_PRICE
+	if border["puerta"] != RestaurantLayout.NONE:
+		total += RestaurantSim.DOOR_PRICE - (RestaurantSim.WALL_PRICE if edges.has(border["puerta"]) else 0.0)
+	return total
+
+
+## Levanta ese contorno, con su puerta.
+static func build_border(layout: RestaurantLayout, border: Dictionary) -> void:
+	if not (border["bordes"] as Array).is_empty():
+		build(layout, border["bordes"], "pared")
+	if border["puerta"] != RestaurantLayout.NONE:
+		build(layout, [border["puerta"]], "puerta")
 
 
 ## Paredes y puertas del contorno de esta habitación que son solo suyas (no de la carcasa ni

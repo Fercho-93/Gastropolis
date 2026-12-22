@@ -1160,10 +1160,7 @@ func room_plan_cost(tipo: String, rect: Rect2i, options: Dictionary = {}) -> Dic
 				seen[group] = true
 			plan["equipo"] += furniture_price(item["tipo"])
 	if options.get("paredes", false) and room_has_walls(tipo):
-		var border := WallPlan.room_border(layout, rect)
-		var count: int = border["bordes"].size()
-		if count > 0:
-			plan["paredes"] = count * WALL_PRICE + (DOOR_PRICE - WALL_PRICE if border["puerta"] != RestaurantLayout.NONE else 0.0)
+		plan["paredes"] = WallPlan.border_cost(WallPlan.room_border(layout, rect))
 	plan["total"] = plan["zona"] + plan["suelo"] + plan["equipo"] + plan["paredes"]
 	return plan
 
@@ -1304,17 +1301,13 @@ func surround_room(cell: Vector2i) -> String:
 ## Levanta las paredes que le faltan al contorno de un rectángulo, con una puerta.
 func surround_rect(rect: Rect2i) -> String:
 	var border := WallPlan.room_border(layout, rect)
-	var edges: Array = border["bordes"]
-	if edges.is_empty():
+	if (border["bordes"] as Array).is_empty() and border["puerta"] == RestaurantLayout.NONE:
 		return "Ya está rodeada"
-	var door: Vector2i = border["puerta"]
-	var cost := 0.0 if free_build else edges.size() * WALL_PRICE + (DOOR_PRICE - WALL_PRICE if door != RestaurantLayout.NONE else 0.0)
+	var cost := 0.0 if free_build else WallPlan.border_cost(border)
 	if cost > finances.money:
 		return "No hay dinero suficiente (cuesta %d €)" % int(cost)
 	var saved := layout.walls.duplicate(true)
-	WallPlan.build(layout, edges, "pared")
-	if door != RestaurantLayout.NONE:
-		WallPlan.build(layout, [door], "puerta")
+	WallPlan.build_border(layout, border)
 	if layout.accessibility_problem() != "":
 		layout.walls = saved
 		layout._rebuild()

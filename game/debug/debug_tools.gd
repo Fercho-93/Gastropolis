@@ -210,6 +210,7 @@ func _build_panel() -> void:
 	_add(row, "Restaurante montado", func(): _scenario("montado"), "", false)
 	_add(row, "Local vacío", func(): _scenario("vacio"), "", false)
 	_add(row, "Cocina recién montada", func(): _scenario("cocina_nueva"), "", false)
+	_add(row, "Todas las habitaciones", func(): _scenario("habitaciones"), "", false)
 	_add(row, "Gran salón vacío", func(): _scenario("vacio_grande"), "", false)
 	_add(row, "Hora punta: comida", func(): _scenario("comida"), "", false)
 	_add(row, "Hora punta: cena", func(): _scenario("cena"), "", false)
