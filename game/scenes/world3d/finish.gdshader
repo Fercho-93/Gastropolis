@@ -11,11 +11,13 @@
 // cuánto brilla cada punto (1 = la rugosidad entera, como en las juntas; menos = más
 // pulido, como la cara de una baldosa).
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_lambert_wrap, specular_schlick_ggx;
 
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_texture = false;
+// Pinceladas que multiplican el color (ver PaintLook).
+uniform sampler2D brush_tex : source_color, filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform sampler2D relief_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_relief = false;
 uniform float relief_strength = 1.0;
@@ -46,6 +48,7 @@ void fragment() {
 	if (has_texture) {
 		color *= texture(albedo_tex, uv).rgb;
 	}
+	color *= texture(brush_tex, vec2(dot(w_pos, tu), dot(w_pos, tv)) * 0.37).rgb;
 	if (use_color) {
 		color *= COLOR.rgb;
 	}

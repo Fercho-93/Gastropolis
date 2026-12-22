@@ -13,6 +13,8 @@ static func run(t) -> void:
 	_ghost_motion(t)
 	_build_effects(t)
 	_showcase(t)
+	_paint_look(t)
+	_meadow(t)
 
 
 ## Cada acabado nombrado existe y cada ranura de color de los muebles tiene su acabado.
@@ -264,3 +266,53 @@ static func _showcase(t) -> void:
 		if sim.layout.walls[key].get("estilo", "") == "ladrillo":
 			brick += 1
 	t.check(brick > 10, "las paredes quedan de ladrillo (%d tramos)" % brick)
+
+
+## Aspecto de cuadro: muebles y personajes llevan pinceladas; el fantasma de obra, no.
+static func _paint_look(t) -> void:
+	var wood := FurnitureModels._material(Color("a0673a"), false)
+	t.check(wood.albedo_texture == PaintLook.BRUSH and wood.uv1_triplanar, "los muebles llevan pinceladas")
+	t.check(MeshMerge.vertex_color_material(wood).albedo_texture == PaintLook.BRUSH, "también fundidos")
+	t.check(Bot.material(Color("ffffff")).albedo_texture == PaintLook.BRUSH, "y los personajes")
+	t.check(FurnitureModels._material(Color("a0673a"), true).albedo_texture == null, "el fantasma va liso")
+	for tex in [PaintLook.BRUSH, PaintLook.COBBLES, PaintLook.SLABS, PaintLook.BLOTCHES]:
+		t.check(tex.get_image().has_mipmaps(), "%s: con mipmaps (sin ellos parpadea de lejos)" % tex.resource_path.get_file())
+	var g := PaintLook.grading().gradient
+	t.check(g.sample(0.0).b > g.sample(0.0).r and g.sample(1.0).r > g.sample(1.0).b, "sombras frías y luces cálidas")
+	for i in 20:
+		t.check(g.sample(i / 20.0).get_luminance() < g.sample((i + 1) / 20.0).get_luminance(), "el virado no invierte los tonos")
+
+
+## El prado: nada crece dentro del local ni en la calle, y cabe en un móvil.
+static func _meadow(t) -> void:
+	var before := FxSettings.quality()
+	var counts := {}
+	for quality in ["todos", "pocos", "ninguno"]:
+		FxSettings._quality = quality
+		var meadow := Meadow.new()
+		meadow.setup(Rect2(-8.3, -2.8, 23.3, 15.8), Vector2(-7.5, -3.5), Rect2(-3.5, -0.65, 15.0, 10.15))
+		var spots := []
+		var triangles := 0
+		var wrong := 0
+		for node in meadow.find_children("*", "MultiMeshInstance3D", true, false):
+			var mm: MultiMesh = node.multimesh
+			triangles += mm.instance_count * mm.mesh.surface_get_array_len(0) / 3
+		for list in meadow.tufts.values() + meadow.blooms.values():
+			spots.append_array(list)
+		for spot in spots:
+			if meadow.clearance(Vector2(spot.origin.x, spot.origin.z)) < 0.0:
+				wrong += 1
+		t.check(wrong == 0, "no crece hierba en el local ni en la calle (%d)" % wrong)
+		t.check(triangles < 60000, "hierba para un móvil (%d triángulos)" % triangles)
+		counts[quality] = spots.size()
+		meadow.free()
+	FxSettings._quality = "todos"
+	var huge := Meadow.new()
+	huge.setup(Rect2(-8.3, -2.8, 40, 40), Vector2(-7.5, -3.5), Rect2(-3.5, -0.65, 30, 30))
+	var total := 0
+	for list in huge.tufts.values() + huge.blooms.values():
+		total += list.size()
+	t.check(total <= Meadow.MAX_TUFTS and total > 3000, "en un local enorme la hierba tiene tope (%d)" % total)
+	huge.free()
+	FxSettings._quality = before
+	t.check(counts["todos"] > counts["pocos"] * 1.8 and counts["pocos"] > 0 and counts["ninguno"] == 0, "el ajuste «Efectos» regula la hierba (%s)" % counts)

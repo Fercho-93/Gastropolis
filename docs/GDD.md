@@ -506,6 +506,15 @@ Cada evento: condiciones de aparición, probabilidad, efecto y opciones de respu
 
 ![Personaje de referencia](arte/personaje_referencia.png)
 
+- **Referencias: Tiny Glade y Brushland** (diciembre 2026). El juego se ve como un cuadro
+  amable, no como plástico:
+  - **Pinceladas en cada superficie** (`PaintLook`, `scenes/world3d/texturas/`, pintadas con
+    `tools/texturas/pintar.py`) y luz envolvente. Va en los materiales, nunca en un filtro a
+    pantalla completa: en el móvil costaría demasiado.
+  - **Luz** (`data/iluminacion.json`): sol cálido, sombras azuladas en las que se sigue viendo
+    todo, sin negros puros ni blancos quemados. La noche es azul de luna.
+  - **Entorno** (`Meadow`): prado con hierba y flores que mueve el viento, árboles y arbustos de
+    hojas y calle de adoquines, deshaciéndose en la bruma. La hierba depende del ajuste «Efectos».
 - **Mundo 3D con cámara isométrica ortográfica** (se ve en diagonal, como un juego
   isométrico clásico, pero con volumen, luces y sombras reales). 1 celda = 1 metro.
 - **Personajes**: todos siguen el estilo del gestor (imagen de arriba): cuerpo blanco
@@ -1019,6 +1028,9 @@ Hito 1 en curso:
   de un sitio a otro. Aparatos nuevos: freidora, nevera bajo encimera, mesa con balda, estantería,
   cubos de reciclaje, lavavajillas de capota y pase con lámparas de calor (los platos aguantan
   calientes un 50 % más). Habitación hecha «Cocina completa». Menú de pruebas → «Cocina completa».
+- **Aspecto de cuadro** (GDD 6): pinceladas en muebles, suelos, paredes y personajes, luz suave
+  con sombras de color y, alrededor del local, un prado vivo con arboleda y calle de adoquines
+  en lugar del corte de maqueta y el asfalto.
 - Siguiente: fases 4-7 del mobiliario (cocina por niveles, luz/ruido/temperatura,
   mantenimiento, terraza) y la gestión.
 

@@ -112,6 +112,7 @@ game/
   build_info.gd  versión del juego (la reescribe la publicación)
 tools/
   sonidos/       preparar_elevenlabs.py (bucles y niveles de los sonidos) y README con las descripciones usadas
+  texturas/      pintar.py: pinceladas, adoquines, losas y manchas de `scenes/world3d/texturas/`
 docs/
   GDD.md         documento de diseño: la "biblia" del juego
   MOBILIARIO.md  diseño detallado de muebles, colecciones y ambiente
@@ -130,7 +131,7 @@ docs/
 | Barrio | `simulation/population.gd`, `restaurant_sim.gd` | `barrios.json` | GDD 5.1 |
 | Partidas y menús | `simulation/save_game.gd` (qué se guarda), `simulation/save_library.gd` (los guardados de cada partida en `user://partidas`), `simulation/game.gd` (cuándo se guarda), `scenes/start/` (menú principal, elegir barrio y local), `ui/save_browser.gd`, `ui/game_menu.gd` | — | GDD 10 |
 | Gestor (avatar) | `simulation/manager.gd`, `mover.gd` | — | GDD 2, 5.4.1 |
-| Gráficos y cámara | `scenes/world3d/` (muebles: `furniture_models.gd`, `table_models.gd`, `decor_models.gd`, `kitchen_models.gd`, `room_models.gd`, `fixture_models.gd`, `shapes.gd`, `mesh_merge.gd`), `scenes/characters/` | `acabados.json` | GDD 6, MOBILIARIO 7 |
+| Gráficos y cámara | `scenes/world3d/` (muebles: `furniture_models.gd`, `table_models.gd`, `decor_models.gd`, `kitchen_models.gd`, `room_models.gd`, `fixture_models.gd`, `shapes.gd`, `mesh_merge.gd`; aspecto de cuadro: `paint_look.gd`; entorno: `meadow.gd` y sus `.gdshader`), `scenes/characters/` | `acabados.json`, `iluminacion.json` | GDD 6, MOBILIARIO 7 |
 | Interfaz | `ui/` | `ui/theme/` | GDD 7 |
 | Sonido | `audio/audio.gd`, `audio/audio_mix.gd` | `audio.json`, `audio/sonidos/` | GDD 6, 10 |
 

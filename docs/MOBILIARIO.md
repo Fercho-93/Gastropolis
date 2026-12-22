@@ -831,6 +831,9 @@ luces, plantas y adornos. Una pieza pertenece a una colección (o a ninguna: neu
   `Shapes`; la caja biselada y la fusión de mallas, en `MeshMerge`). Un
   material compartido no se cambia nunca: lo que brilla o cambia pide uno propio
   (`_glow`, que DayLight cambia con la hora), lo que luce fijo usa `_shine` y un acabado distinto se pide con `_set_finish`.
+- **Pinceladas** (hecho, `PaintLook`): los materiales de los muebles llevan una textura de trazos
+  proyectada desde los tres ejes (las mallas no tienen UV) que multiplica su color, y luz
+  envolvente. Un material nuevo hecho a mano pasa por `PaintLook.paint`; los fantasmas, no.
 - **Piezas con más forma** (hecho): además de cajas, cilindros y esferas, `FurnitureModels`
   tiene `_rbox` (caja con los **cantos achaflanados**: 44 triángulos, cada arista coge luz;
   para tableros, cojines, frentes y encimeras, no para patas), `_rod` (varilla entre dos

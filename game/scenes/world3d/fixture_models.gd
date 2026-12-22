@@ -214,17 +214,6 @@ static func flower_bed(parent: Node3D, at: Vector3, length: float, along_z: bool
 	_without_shadow(root)
 
 
-## Árbol de fuera: tronco que se ensancha en la raíz, dos ramas y copa de hojas.
-static func tree(parent: Node3D, at: Vector3, size: float) -> void:
-	var root := _spot(parent, at)
-	var bark := Color("7a5232")
-	Shapes.lathe(root, [[0.17 * size, -0.15], [0.11 * size, 0.1 * size], [0.08 * size, 0.5 * size], [0.07 * size, 1.1 * size]], Vector3.ZERO, bark, false)
-	for x in [-1.0, 1.0]:
-		FurnitureModels._rod(root, Vector3(0, 0.65, 0) * size, Vector3(x * 0.28, 1.05, 0.08) * size, 0.035 * size, bark, false)
-	FurnitureModels._canopy(root, Vector3(0, 1.35, 0) * size, 0.58 * size, false)
-	MeshMerge.merge(root, "arbol|%.2f" % size)
-
-
 static func _without_shadow(root: Node3D) -> void:
 	for m in root.find_children("*", "MeshInstance3D", true, false):
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

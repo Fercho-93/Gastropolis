@@ -396,6 +396,8 @@ static func _material(color: Color, ghost: bool, finish: String = "") -> Standar
 	mat.roughness = float(f.get("rugosidad", 0.72))
 	mat.metallic = float(f.get("metalico", 0.0))
 	mat.metallic_specular = float(f.get("especular", 0.5))
+	if not ghost:
+		PaintLook.paint(mat)
 	if ghost:
 		# El fantasma: algo transparente y con un brillo propio para que se lea sobre
 		# cualquier suelo, también de noche. Escribe profundidad: así cada pieza tapa a las

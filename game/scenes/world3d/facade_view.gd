@@ -376,6 +376,8 @@ func _mat(color: Color) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = color
 		m.roughness = 0.7
+		if color.a >= 1.0:
+			PaintLook.paint(m)
 		_mats[key] = m
 	return _mats[key]
 

@@ -719,6 +719,7 @@ static func material(color: Color) -> StandardMaterial3D:
 		mat.roughness = 0.5
 		mat.rim_enabled = true
 		mat.rim = 0.25
+		PaintLook.paint(mat, 1.1)
 		r["materials"][key] = mat
 	return r["materials"][key]
 

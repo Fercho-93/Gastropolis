@@ -18,9 +18,7 @@ const NEED_THOUGHTS := { "hambre": "cubiertos", "sed": "copa", "vejiga": "WC", "
 ## no llenar la pantalla del móvil; los del estado del grupo (esperar, pagar...) van aparte.
 const MAX_AI_THOUGHTS := 6
 const WOOD := Color("a0673a")
-## Lado de los trozos del césped y la calzada (ver _build_surroundings).
-const CHUNK := 6.0
-## Ancho de la calzada de delante del local.
+## Ancho de la calle de delante del local.
 const ROAD_WIDTH := 4.0
 ## Césped que se deja a la derecha y delante del local (sitio para ampliar) y acera de atrás.
 const PLOT_MARGIN := 3.0
@@ -613,56 +611,17 @@ func _build_storage(rect: Rect2i) -> void:
 			FixtureModels.storage(self, Vector3(x, 0, y), front, kind)
 
 
-## Fuera del local, como una maqueta: el local sobre una parcela de césped con su trozo de
-## calle delante (calzada, bordillo y farolas), la acera de atrás, unos pocos árboles y
-## arriates de flores. La parcela acaba en un corte limpio de tierra y alrededor solo queda el
-## cielo, para que la vista se centre en el restaurante (y haya pocas piezas que dibujar).
+## Fuera del local: el prado con su calle de adoquines, árboles y flores (Meadow), que se
+## pierde en la bruma, y las farolas junto al bordillo.
 func _build_surroundings() -> void:
-	var plot := plot_rect()
 	var street_x := float(sim.layout.region.position.x)
-	var road_x := street_x - 0.5 - ROAD_WIDTH / 2.0
-	# Bloque de tierra bajo todo: se ve en los bordes, como el corte de una maqueta.
-	var soil := _box(Vector3(plot.size.x, 0.7, plot.size.y), Vector3(plot.get_center().x, -0.6, plot.get_center().y), Color("6f5c4c"))
-	soil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Césped en trozos: cada pieza recibe un número limitado de luces y así cada farola
-	# ilumina su trozo.
-	var gx := plot.position.x
-	while gx < plot.end.x - 0.01:
-		var sx := minf(CHUNK, plot.end.x - gx)
-		var gz := plot.position.y
-		while gz < plot.end.y - 0.01:
-			var sz := minf(CHUNK, plot.end.y - gz)
-			var piece := _box(Vector3(sx, 0.1, sz), Vector3(gx + sx / 2.0, -0.2, gz + sz / 2.0), Color("93c47d"))
-			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			gz += sz
-		gx += sx
-	# Calzada delante del local, de punta a punta de la parcela, con bordillo y rayas.
-	var gz2 := plot.position.y
-	while gz2 < plot.end.y - 0.01:
-		var sz2 := minf(CHUNK, plot.end.y - gz2)
-		var road := _box(Vector3(ROAD_WIDTH, 0.1, sz2), Vector3(road_x, -0.17, gz2 + sz2 / 2.0), Color("8d959b"))
-		road.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		gz2 += sz2
-	_box(Vector3(0.25, 0.14, plot.size.y), Vector3(street_x - 0.62, -0.12, plot.get_center().y), Color("d9dcdc"))
-	var z := plot.position.y + 1.0
-	while z < plot.end.y - 1.0:
-		_box(Vector3(0.12, 0.02, 1.4), Vector3(road_x, -0.115, z + 0.7), Color("f3f3ee")).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		z += 3.0
-	# Al otro lado de la calzada, un seto bajo que cierra la calle.
-	Shapes.pad(self, Vector3(0.5, 0.4, plot.size.y - 0.3), 0.24, 0.12, Vector3(plot.position.x + 0.35, 0.05, plot.get_center().y), Color("5f9a48"), false)
-	# Acera detrás del local.
+	var meadow := Meadow.new()
+	add_child(meadow)
 	var w := float(sim.layout.size.x)
 	var h := float(sim.layout.size.y)
-	_box(Vector3(plot.end.x - street_x - 0.5, 0.1, 1.6), Vector3((street_x + 0.5 + plot.end.x) / 2.0, -0.16, -1.6), Color("d5d8d6"))
-	# Farolas a lo largo del bordillo (de noche alumbran la calle).
+	meadow.setup(plot_rect(), Vector2(street_x - 0.5 - ROAD_WIDTH, street_x - 0.5), Rect2(street_x - 0.5, -0.65, w - street_x, h + 0.15))
 	for lz in range(-1, int(h) + 2, 4):
 		_street_lamp(Vector3(street_x - 0.45, 0, lz + 3.0))
-	# Pocos árboles, en las esquinas de la parcela, y arriates de flores junto al local.
-	FixtureModels.tree(self, Vector3(w + 1.6, 0, 0.6), 1.0)
-	FixtureModels.tree(self, Vector3(w + 1.8, 0, h + 1.4), 0.9)
-	FixtureModels.tree(self, Vector3(1.2, 0, h + 1.8), 0.95)
-	FixtureModels.flower_bed(self, Vector3(w * 0.45, 0, h + 1.2), 2.4, false)
-	FixtureModels.flower_bed(self, Vector3(w + 1.4, 0, h * 0.5), 2.0, true)
 	# Lo de la fachada lo pone el jugador: lo dibuja FacadeView (ver Facade).
 
 
@@ -675,7 +634,7 @@ func plot_rect() -> Rect2:
 	return Rect2(x0, z0, float(sim.layout.size.x) + PLOT_MARGIN - x0, float(sim.layout.size.y) + PLOT_MARGIN - z0)
 
 
-## Farola: de día apagada; al anochecer se enciende y alumbra la acera y la calzada.
+## Farola: de día apagada; al anochecer se enciende y alumbra la acera y la calle.
 func _street_lamp(at: Vector3) -> void:
 	_cyl(0.03, 0.04, 1.9, at + Vector3(0, 0.95, 0), Color("2f3236"))
 	_cyl(0.08, 0.1, 0.06, at + Vector3(0, 0.03, 0), Color("2f3236"))
@@ -704,14 +663,14 @@ func _build_ceiling_lights() -> void:
 	for x in range(1, layout.size.x - 1, 3):
 		for y in range(1, layout.size.y - 1, 3):
 			var light := SpotLight3D.new()
-			light.light_color = Color("ffd29a")
+			light.light_color = Color("ffc684")
 			light.spot_range = 4.0
 			light.spot_angle = 42.0
 			light.spot_angle_attenuation = 0.6
 			light.spot_attenuation = 0.8
 			light.position = Vector3(minf(x + 0.5, layout.size.x - 2.0), 2.4, minf(y + 0.5, layout.size.y - 2.0))
 			light.rotation_degrees = Vector3(-90, 0, 0)
-			light.set_meta("base", 2.2)
+			light.set_meta("base", 2.7)
 			light.set_meta("dia", 0.12)
 			light.add_to_group("luz_ambiente")
 			add_child(light)

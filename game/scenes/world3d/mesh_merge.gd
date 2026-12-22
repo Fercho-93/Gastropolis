@@ -113,6 +113,7 @@ static func vertex_color_material(like: StandardMaterial3D) -> StandardMaterial3
 		mat.roughness = like.roughness
 		mat.metallic = like.metallic
 		mat.metallic_specular = like.metallic_specular
+		PaintLook.paint(mat)
 		FurnitureModels._materials[key] = mat
 	return FurnitureModels._materials[key]
 
