@@ -1,20 +1,34 @@
 [
 	{
 		"id": "bano_pequeno",
-		"nombre": "Baño pequeño",
+		"nombre": "Baño individual",
 		"uso": "aseos",
+		"publico": "todos",
 		"tamano": [2, 2],
-		"descripcion": "Un inodoro y un lavabo, con sus paredes, su puerta, suelo de gres y una papelera.",
+		"descripcion": "Un inodoro y un lavabo para una sola persona, con paredes, puerta y papelera. Lo usan mujeres y hombres, de uno en uno.",
 		"extras": [
 			{ "tipo": "papelera", "donde": "rincon" }
 		]
 	},
 	{
-		"id": "banos",
-		"nombre": "Baños",
+		"id": "banos_mujeres",
+		"nombre": "Baños de mujeres",
 		"uso": "aseos",
+		"publico": "mujeres",
 		"tamano": [4, 3],
-		"descripcion": "Tres inodoros y un lavabo, una planta y una papelera: para que no se haga cola en hora punta.",
+		"descripcion": "Tres cabinas individuales con puerta y un lavabo, con su cartel, una planta y una papelera.",
+		"extras": [
+			{ "tipo": "planta_pequena", "donde": "rincon" },
+			{ "tipo": "papelera", "donde": "rincon" }
+		]
+	},
+	{
+		"id": "banos_hombres",
+		"nombre": "Baños de hombres",
+		"uso": "aseos",
+		"publico": "hombres",
+		"tamano": [4, 3],
+		"descripcion": "Una cabina individual, dos urinarios de pared y un lavabo, con su cartel, una planta y una papelera.",
 		"extras": [
 			{ "tipo": "planta_pequena", "donde": "rincon" },
 			{ "tipo": "papelera", "donde": "rincon" }

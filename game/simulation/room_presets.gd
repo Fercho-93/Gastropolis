@@ -80,7 +80,7 @@ static func _try(sim: RestaurantSim, id: String, origin: Vector2i, turned: bool,
 	var room := layout.room_at(rect.position)
 	# El equipo, como lo pondría uno a mano (con "uno", basta el primero que quepa).
 	var placed := {}
-	for item in layout.plan_equipment(tipo, rect):
+	for item in layout.plan_equipment(tipo, rect, preset.get("publico", "")):
 		var group: String = item.get("uno", "")
 		if group != "" and placed.has(group):
 			continue

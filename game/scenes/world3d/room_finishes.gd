@@ -889,6 +889,12 @@ func _build_rooms() -> void:
 		if room.get("libre", false) and room["tipo"] == RoomUsage.DEFAULT:
 			# Habitación libre sin equipo: aún no es nada (sus muebles lo decidirán).
 			text = "SALA"
+		if room["tipo"] == "aseos":
+			var public := Bathrooms.public_of(layout, room)
+			if public != Bathrooms.EVERYONE:
+				text = public.to_upper()
+			elif Bathrooms.capacity(layout, room) > 1:
+				text = "BAÑOS MIXTOS"
 		var warn := not missing.is_empty()
 		if warn:
 			text += "\nfalta: " + ", ".join(missing).to_lower()

@@ -48,11 +48,11 @@
 		"precio_casilla": 10,
 		"minimo": 4,
 		"necesita": [
-			"inodoro",
+			"inodoro|cabina",
 			"lavabo"
 		],
 		"dentro_de": "unos baños",
-		"descripcion": "Los clientes los usan mientras comen. Necesitan inodoro y lavabo; sin baños la gente se queja.",
+		"descripcion": "Los clientes los usan mientras comen. Necesitan una cabina individual (o un inodoro, si es de uno en uno) y un lavabo. Lo normal son dos: unos de mujeres y otros de hombres, con su cartel. Sin baños la gente se queja.",
 		"suelo": "gres",
 		"creada": "creados"
 	},

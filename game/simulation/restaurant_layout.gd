@@ -326,7 +326,10 @@ func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int,
 		# Colgar algo del techo: vale cualquier casilla del comedor o del despacho.
 		if not buildable.has(cell) and not _is_hangable(cell):
 			return "Aquí no se puede colgar"
-		return ""
+		var place: String = catalog[tipo].get("solo_en", "")
+		if place != "" and room_at(cell).get("tipo", "") != place:
+			return "Esto va dentro de %s" % room_types.get(place, {}).get("dentro_de", "una habitación")
+		return Bathrooms.placement_problem(self, tipo, cell, ignore_uid)
 	var def: Dictionary = catalog[tipo]
 	var in_kitchen_only: bool = def.get("zona", "") != ""
 	for c in fp["solid"] + fp["seats"]:
@@ -345,6 +348,9 @@ func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int,
 		for c in fp["solid"] + fp["seats"]:
 			if not room_at(c).is_empty() and room_at(c)["tipo"] != "comedor":
 				return "Las mesas van en el comedor, no en una habitación"
+	var in_bathroom := Bathrooms.placement_problem(self, tipo, cell, ignore_uid)
+	if in_bathroom != "":
+		return in_bathroom
 	var across := WallPlan.furniture_wall_problem(self, tipo, cell, rot)
 	if across != "":
 		return across
@@ -675,7 +681,10 @@ func _service_cell_for(t: Table) -> Vector2i:
 func _build_navigation() -> void:
 	_sittable.clear()
 	astar = NavGrid.new()
-	astar.setup(region, walls)
+	# Los tabiques de las cabinas de los baños también cortan el paso.
+	var barriers := walls.duplicate()
+	barriers.merge(Bathrooms.partitions(self))
+	astar.setup(region, barriers)
 	for zone in zones:
 		if zone["bloqueada"]:
 			astar.fill_solid_region(zone["rect"])
@@ -691,6 +700,10 @@ func _build_navigation() -> void:
 			_sittable[o["uso"]] = true
 	for c in stools:
 		_sittable[c] = true
+	# Una cabina está ocupada por su inodoro, pero se puede entrar en ella a usarlo.
+	for f in furniture:
+		if f["tipo"] == "cabina":
+			_sittable[f["celda"]] = true
 	for seat in _sittable:
 		astar.set_point_solid(seat)
 	# Quien pasa por la calle evita la fila de la cola (como haría la gente).
@@ -1210,17 +1223,34 @@ func furniture_in(room: Dictionary, tipo: String = "") -> Array[Dictionary]:
 ## ¿Tiene la habitación todo lo que necesita para funcionar?
 func room_ready(room: Dictionary) -> bool:
 	for need in room_types.get(room["tipo"], {}).get("necesita", []):
-		if furniture_in(room, need).is_empty():
+		if not _has_any(room, need):
 			return false
 	return true
+
+
+## Una necesidad puede cumplirse con varios muebles: «inodoro|cabina».
+func _has_any(room: Dictionary, need: String) -> bool:
+	for tipo in need.split("|"):
+		if not furniture_in(room, tipo).is_empty():
+			return true
+	return false
+
+
+## Nombre de una necesidad: «Inodoro o cabina individual».
+func need_name(need: String) -> String:
+	var names: PackedStringArray = []
+	for tipo in need.split("|"):
+		var name: String = catalog.get(tipo, {}).get("nombre", tipo)
+		names.append(name if names.is_empty() else name.to_lower())
+	return " o ".join(names)
 
 
 ## Lo que le falta a la habitación (nombres de muebles), o [] si está completa.
 func room_missing(room: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	for need in room_types.get(room["tipo"], {}).get("necesita", []):
-		if furniture_in(room, need).is_empty():
-			out.append(catalog.get(need, {}).get("nombre", need))
+		if not _has_any(room, need):
+			out.append(need_name(need))
 	return out
 
 
@@ -1281,11 +1311,11 @@ func use_cells(room_tipo: String = "") -> Array[Vector2i]:
 	return out
 
 
-## Casillas desde las que se usa cada inodoro de unos baños (un puesto = un inodoro).
+## Casillas en las que se está al usar cada puesto de unos baños (ver Bathrooms.stalls).
 func stall_cells(room: Dictionary) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	for f in furniture_in(room, "inodoro"):
-		out.append(f["celda"] + rotate_cell(v2i(catalog["inodoro"]["uso"]), f["rot"]))
+	for s in Bathrooms.stalls(self, room):
+		out.append(s["celda"])
 	return out
 
 
@@ -1348,8 +1378,9 @@ static func line_between(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 ## Equipo básico para una habitación de este tipo y tamaño, colocado como se haría a mano:
 ## los inodoros y lavabos contra una pared mirando hacia dentro, la barra con el mostrador,
 ## el sitio del camarero y los taburetes en fila... Lista de {tipo, celda, rot}; con "uno"
-## solo hace falta que se pueda poner el primero de los que lleven la misma etiqueta.
-func plan_equipment(tipo: String, rect: Rect2i) -> Array[Dictionary]:
+## solo hace falta que se pueda poner el primero de los que lleven la misma etiqueta. `public`:
+## para quién son unos baños ("mujeres", "hombres" o "todos").
+func plan_equipment(tipo: String, rect: Rect2i, public: String = "") -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
 	var x0 := rect.position.x
 	var y0 := rect.position.y
@@ -1357,23 +1388,7 @@ func plan_equipment(tipo: String, rect: Rect2i) -> Array[Dictionary]:
 	var h := rect.size.y
 	match tipo:
 		"aseos":
-			if w == 1:
-				# Pasillo estrecho: el inodoro y el lavabo uno tras otro.
-				items.append({ "tipo": "inodoro", "celda": Vector2i(x0, y0), "rot": 0 })
-				items.append({ "tipo": "lavabo", "celda": Vector2i(x0, y0 + 2), "rot": 0 })
-			elif h > w:
-				# Más alta que ancha: en fila contra la pared de la izquierda, mirando hacia dentro.
-				var stalls := clampi(h - 1, 1, 3)
-				for i in stalls:
-					items.append({ "tipo": "inodoro", "celda": Vector2i(x0, y0 + i), "rot": 3 })
-				for i in range(stalls, mini(h, stalls + 2)):
-					items.append({ "tipo": "lavabo", "celda": Vector2i(x0, y0 + i), "rot": 3 })
-			else:
-				var stalls := clampi(w - 1, 1, 3)
-				for i in stalls:
-					items.append({ "tipo": "inodoro", "celda": Vector2i(x0 + i, y0), "rot": 0 })
-				for i in range(stalls, mini(w, stalls + 2)):
-					items.append({ "tipo": "lavabo", "celda": Vector2i(x0 + i, y0), "rot": 0 })
+			items = Bathrooms.plan(self, rect, public)
 		"ropero":
 			# En una sola fila, el perchero mira hacia el otro lado de la fila: así quien deja
 			# el abrigo se queda dentro del ropero.

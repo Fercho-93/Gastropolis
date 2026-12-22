@@ -299,6 +299,16 @@ func _animate_customer_activity(kind: String, t: float) -> bool:
 			_torso.rotation.x = -0.12
 			_rig.rotation.y = sin(t * 1.2) * 0.3
 			return true
+		"lavarse":
+			# Se frota las manos bajo el grifo, un poco inclinado.
+			var rub := sin(t * 14.0) * 0.16
+			_hand_l.rotation = Vector3(1.35 + rub, 0, 0.45)
+			_hand_r.rotation = Vector3(1.35 - rub, 0, -0.45)
+			_torso.rotation.x = -0.16
+		"urinario":
+			# De espaldas a todos, quieto, con las manos delante.
+			_hand_l.rotation = Vector3(0.7, 0, 0.5)
+			_hand_r.rotation = Vector3(0.7, 0, -0.5)
 		"mano":
 			_hand_r.rotation = Vector3(0, 0, 2.6 + sin(t * 8.0) * 0.2)
 		"brindar":

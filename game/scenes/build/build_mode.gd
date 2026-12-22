@@ -666,7 +666,7 @@ func _make_room(a: Vector2i, b: Vector2i) -> void:
 			message += " Ojo: " + sim.last_room_note + "."
 		var needs: Array[String] = []
 		for n in def["necesita"]:
-			needs.append(String(sim.layout.catalog.get(n, {}).get("nombre", n)).to_lower())
+			needs.append(sim.layout.need_name(n).to_lower())
 		if not needs.is_empty():
 			message += " Sus muebles están en Decorar: %s." % ", ".join(needs)
 	else:

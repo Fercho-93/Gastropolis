@@ -1596,11 +1596,11 @@ func usable_bathrooms() -> Array[Dictionary]:
 	return out
 
 
-## Cuántos pueden estar a la vez en los baños (un puesto por inodoro).
+## Cuántos pueden estar a la vez en los baños (ver Bathrooms.capacity).
 func bathroom_capacity() -> int:
 	var n := 0
 	for room in usable_bathrooms():
-		n += layout.stall_cells(room).size()
+		n += Bathrooms.capacity(layout, room)
 	return n
 
 
@@ -1616,9 +1616,10 @@ func _bathroom_cell(room_id: int, from: Vector2i) -> Vector2i:
 	for room in layout.rooms_of("aseos"):
 		if room["id"] != room_id:
 			continue
-		var stalls := layout.stall_cells(room)
-		if not stalls.is_empty():
-			return stalls[0]
+		# Delante de un puesto, no dentro de la cabina.
+		for f in layout.furniture_in(room):
+			if Bathrooms.STALLS.has(f["tipo"]):
+				return Bathrooms.front_of(layout, f)
 		return layout.nearest_free_cell(room["rect"].position, from)
 	return from
 
@@ -1703,6 +1704,8 @@ func inspection_problems() -> Array[String]:
 		problems.append("Local sucio")
 	if usable_bathrooms().is_empty():
 		problems.append("Sin aseos para los clientes")
+	elif Bathrooms.missing_public(layout, usable_bathrooms()) != "":
+		problems.append("Faltan baños de %s" % Bathrooms.missing_public(layout, usable_bathrooms()))
 	if open_today and last_entry_hour > legal_last_entry:
 		problems.append("Horario por encima de la licencia")
 	return problems

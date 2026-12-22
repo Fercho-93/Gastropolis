@@ -24,7 +24,7 @@ static func build(root: Node3D, style: String, ghost: bool) -> bool:
 		"ordenador":
 			_desk(root, ghost)
 		_:
-			return false
+			return BathroomModels.build(root, style, ghost)
 	return true
 
 

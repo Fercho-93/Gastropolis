@@ -6,86 +6,50 @@ var _failures := 0
 var _checks := 0
 
 
+## Todas las pruebas, en orden: funciones de este archivo y archivos por área (los de la IA de
+## los personajes, docs/IA_PERSONAJES.md, y los de cada sistema).
+const TESTS := [
+	"test_clock_starts_at_given_time", "test_clock_advances_with_speed", "test_clock_pause_and_resume",
+	"test_clock_emits_hour_and_day", "test_data_is_valid", "test_recipe_cost", "test_layout_paths_avoid_tables",
+	"test_mover_reaches_target", "test_inventory_restock_and_consume", "test_satisfaction_bounds",
+	"test_full_day_simulation", "test_bot_builds_for_every_role", "test_manager_walks_and_uses_computer",
+	"test_tap_detector", "test_manager_avoids_obstacles", "test_nobody_walks_through_anything",
+	"test_manager_talks", "test_talk_effects", "test_manager_works_and_cleaning", "test_room_life",
+	"test_manager_energy", "test_manager_helps_arriving_customers", "test_neighborhood_population",
+	"test_barrios_play_differently", "test_district_summary", "test_calendar", "test_week_and_seasons",
+	"test_new_districts", "test_competition", "test_visitors_and_visibility", "test_noise_and_inspections",
+	"test_schedule_planner", "test_kitchen_equipment", "test_manager_does_everything",
+	"test_manager_cooking_steps", "test_supplier_orders", "test_profiles_change_behavior", "test_person_sheet",
+	"test_build_furniture", "test_cluttered_layout_never_gets_stuck", "test_buying_a_local",
+	"test_floors_and_walls", "test_rooms", "test_staff_roles", "test_bar_needs", "test_inner_walls",
+	"test_thin_walls", "test_empty_lot", "test_free_rooms", "test_room_presets_layout",
+	"test_bathroom_capacity_and_cleaning", "test_room_tools", "test_local_expansion", "test_open_plan",
+	"test_room_stamp", "test_open_rooms", "test_room_demolition", "test_raw_local", "test_facade",
+	"test_move_door", "test_door_styles", "test_furniture_design", "test_debug_tools", "test_light_cycle",
+	"test_save_and_load", "test_save_library", "res://tests/test_ia_base.gd", "res://tests/test_clientes_ia.gd",
+	"res://tests/test_barrio_ia.gd", "res://tests/test_personal_ia.gd",
+	"res://tests/test_sonido_rendimiento.gd", "res://tests/test_efectos.gd", "res://tests/test_graficos.gd",
+	"res://tests/test_mobiliario.gd", "res://tests/test_banos.gd", "test_camera_follows_fingers", "test_camera_centers_layout",
+	"test_editorial_list_row", "res://tests/test_deslizar.gd",
+]
+
+
+## Con «-- --parte=2/4» solo hace una de cada cuatro (empezando por la segunda): así se pueden
+## lanzar las cuatro partes a la vez y se tarda mucho menos.
 func _initialize() -> void:
-	test_clock_starts_at_given_time()
-	test_clock_advances_with_speed()
-	test_clock_pause_and_resume()
-	test_clock_emits_hour_and_day()
-	test_data_is_valid()
-	test_recipe_cost()
-	test_layout_paths_avoid_tables()
-	test_mover_reaches_target()
-	test_inventory_restock_and_consume()
-	test_satisfaction_bounds()
-	test_full_day_simulation()
-	test_bot_builds_for_every_role()
-	test_manager_walks_and_uses_computer()
-	test_tap_detector()
-	test_manager_avoids_obstacles()
-	test_nobody_walks_through_anything()
-	test_manager_talks()
-	test_talk_effects()
-	test_manager_works_and_cleaning()
-	test_room_life()
-	test_manager_energy()
-	test_manager_helps_arriving_customers()
-	test_neighborhood_population()
-	test_barrios_play_differently()
-	test_district_summary()
-	test_calendar()
-	test_week_and_seasons()
-	test_new_districts()
-	test_competition()
-	test_visitors_and_visibility()
-	test_noise_and_inspections()
-	test_schedule_planner()
-	test_kitchen_equipment()
-	test_manager_does_everything()
-	test_manager_cooking_steps()
-	test_supplier_orders()
-	test_profiles_change_behavior()
-	test_person_sheet()
-	test_build_furniture()
-	test_cluttered_layout_never_gets_stuck()
-	test_buying_a_local()
-	test_floors_and_walls()
-	test_rooms()
-	test_staff_roles()
-	test_bar_needs()
-	test_inner_walls()
-	test_thin_walls()
-	test_empty_lot()
-	test_free_rooms()
-	test_room_presets_layout()
-	test_bathroom_capacity_and_cleaning()
-	test_room_tools()
-	test_local_expansion()
-	test_open_plan()
-	test_room_stamp()
-	test_open_rooms()
-	test_room_demolition()
-	test_raw_local()
-	test_facade()
-	test_move_door()
-	test_door_styles()
-	test_furniture_design()
-	test_debug_tools()
-	test_light_cycle()
-	test_save_and_load()
-	test_save_library()
-	# IA de los personajes: un archivo por área (docs/IA_PERSONAJES.md).
-	load("res://tests/test_ia_base.gd").run(self)
-	load("res://tests/test_clientes_ia.gd").run(self)
-	load("res://tests/test_barrio_ia.gd").run(self)
-	load("res://tests/test_personal_ia.gd").run(self)
-	load("res://tests/test_sonido_rendimiento.gd").run(self)
-	load("res://tests/test_efectos.gd").run(self)
-	load("res://tests/test_graficos.gd").run(self)
-	load("res://tests/test_mobiliario.gd").run(self)
-	await test_camera_follows_fingers()
-	await test_camera_centers_layout()
-	await test_editorial_list_row()
-	await load("res://tests/test_deslizar.gd").run(self)
+	var part := 0
+	var parts := 1
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--parte="):
+			part = int(arg.trim_prefix("--parte=").get_slice("/", 0)) - 1
+			parts = maxi(1, int(arg.get_slice("/", 1)))
+	for i in TESTS.size():
+		if i % parts != part:
+			continue
+		if String(TESTS[i]).begins_with("res://"):
+			await load(TESTS[i]).run(self)
+		else:
+			await call(TESTS[i])
 	print("\n%d comprobaciones, %d fallos" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 

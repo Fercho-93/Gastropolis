@@ -1,6 +1,8 @@
 {
 	"_comentario": "IA de los clientes (docs/IA_PERSONAJES.md, fases 1 y 2). Necesidades de 0 a 100 (100 = cubierta); ritmos en puntos por minuto de juego. Los momentos valen puntos de satisfacción (40 puntos = todo el ánimo).",
 	"pensar_cada": [0.5, 1.0],
+	"_banos": "Minutos que se tarda: en una cabina o inodoro, en un urinario y en lavarse las manos. Con urinarios libres, los hombres los prefieren con esa probabilidad.",
+	"banos": { "cabina": [1.2, 2.4], "urinario": [0.7, 1.2], "lavarse": [0.4, 0.8], "prefiere_urinario": 0.7 },
 	"necesidades": {
 		"hambre": { "inicial": [20, 50], "ritmo": 0.2 },
 		"sed": { "inicial": [30, 70], "ritmo": 0.35 },
@@ -86,6 +88,7 @@
 		"cola_bano": { "texto": "Cola para el baño", "valor": -2.4, "en_satisfaccion": true, "recuerdo": "Había cola para el baño" },
 		"bano_ok": { "texto": "Baño limpio y libre", "valor": 1.2, "en_satisfaccion": true, "recuerdo": "Los baños, impecables" },
 		"bano_sucio": { "texto": "Baño sucio", "valor": -4, "en_satisfaccion": true, "recuerdo": "El baño estaba sucio" },
+		"bano_mixto": { "texto": "Baños compartidos", "valor": -0.8, "en_satisfaccion": true, "recuerdo": "Los baños eran los mismos para mujeres y hombres" },
 		"abrigo": { "texto": "Dejó el abrigo en el ropero", "valor": 2, "en_satisfaccion": true, "recuerdo": "Muy cómodo dejar el abrigo" },
 		"copa_barra": { "texto": "Tomó algo en la barra", "valor": 1.2, "en_satisfaccion": true, "recuerdo": "La espera en la barra fue agradable" },
 		"barra_sin_bebida": { "texto": "La barra sin bebidas", "valor": -1.2, "en_satisfaccion": true, "recuerdo": "En la barra no quedaba nada" },

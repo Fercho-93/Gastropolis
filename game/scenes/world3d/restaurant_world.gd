@@ -69,6 +69,9 @@ func setup(restaurant_sim: RestaurantSim) -> void:
 	var street := preload("res://scenes/world3d/street_life.gd").new()
 	add_child(street)
 	street.setup(sim)
+	bathrooms = BathroomView.new()
+	add_child(bathrooms)
+	bathrooms.setup(sim)
 	# Efectos visuales (vapor, humo, confeti...): escuchan a la simulación.
 	fx = FxStage.new()
 	add_child(fx)
@@ -160,6 +163,7 @@ func _sync_customer(bot: Bot, g: CustomerGroup, member_index: int) -> void:
 		bot.face_direction(to_world(Vector2(g.table.cell)) - bot.position)
 	elif moving:
 		bot.face_direction(to_world(m.facing))
+	var in_bathroom := BathroomView.pose(bot, sim.layout, g, member_index)
 	var mood := g.mood()
 	if g.left_angry or mood < 0.35:
 		bot.eyes = Bot.Eyes.ENFADADO
@@ -171,7 +175,7 @@ func _sync_customer(bot: Bot, g: CustomerGroup, member_index: int) -> void:
 		bot.make_child()
 	# Levantan la mano para llamar al camarero si llevan rato esperando.
 	bot.waving = member_index == 0 and seated and g.hand_raised()
-	bot.set_thought(_thought_for(g, member_index), _mood_color(mood))
+	bot.set_thought("" if in_bathroom else _thought_for(g, member_index), _mood_color(mood))
 
 
 ## Qué piensa cada miembro del grupo (casi siempre solo uno lo muestra, para no saturar).
@@ -304,6 +308,8 @@ func _pose_for_task(bot: Bot, mover: Mover, task: Dictionary) -> void:
 var _hidden_uid := -1
 ## Efectos visuales (vapor, humo, confeti, el polvo de las obras...).
 var fx: FxStage
+## Puertas de las cabinas de los baños.
+var bathrooms: BathroomView
 ## Desde qué altura cae un mueble al ponerlo (metros).
 const DROP_HEIGHT := 0.35
 
@@ -339,6 +345,7 @@ func hide_furniture(uid: int) -> void:
 	if uid == _hidden_uid:
 		return
 	_hidden_uid = uid
+	bathrooms.hide_furniture(uid)
 	for model in _furniture_root.get_children():
 		if not model.is_queued_for_deletion():
 			model.visible = model.get_meta("uid", -2) != uid
