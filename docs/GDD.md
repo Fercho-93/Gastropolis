@@ -694,13 +694,13 @@ Hito 1 en curso:
 - ✅ Gráficos de las salas, primera mejora: sillas tapizadas con patas y respaldo, mesas de
   pie central con florero, plantas y árboles con flores, lámparas de latón, banco corrido,
   paredes con rodapié, zócalo y moldura, barra de madera con encimera de mármol y luz
-  cálida, fogones con ollas y campana, almacén con estanterías, y toldo a rayas. Fuera, como
-  una **maqueta**: el local sobre una parcela de césped con su trozo de calle (calzada,
-  bordillo, farolas y un seto), la acera de atrás, tres árboles y dos arriates de flores; la
-  parcela acaba en un corte de tierra y alrededor solo hay cielo (suave de día, azul noche de
-  noche), para que la vista se centre en el restaurante. La cámara empieza cerca, con
-  el restaurante llenando la pantalla, y alejarse tiene tope (se ve la parcela entera, sin
-  hueco vacío alrededor).
+  cálida, fogones con ollas y campana, almacén con estanterías, y toldo a rayas. Fuera, lo
+  mínimo para situar el restaurante: césped liso, una calle estrecha con su acera, bordillo y
+  farolas, tres árboles y dos arriates de flores. El césped y la calle siguen más allá de lo
+  que alcanza la cámara, así que nunca se ve hueco vacío alrededor (antes era una maqueta
+  recortada sobre el cielo). La cámara empieza con el local **llenando la pantalla, sea del
+  tamaño que sea**, y vuelve a ese encuadre al salir de Construir; alejarse tiene tope según
+  el tamaño del local: cabe entero, y poco más.
 - ✅ Cámara giratoria: girando los dos dedos (o con uno quieto y el otro alrededor; Q / E o el
   botón derecho en el ordenador) se gira la vista. Con dos dedos se mueve, se acerca y se gira
   a la vez, como en un mapa (`scenes/world3d/iso_camera.gd`): cada cosa se activa al pasar

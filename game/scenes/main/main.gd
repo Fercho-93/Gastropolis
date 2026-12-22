@@ -34,7 +34,11 @@ func _ready() -> void:
 	build.setup(Game.sim, camera, world.finishes)
 	hud.setup_build(build)
 	hud.build_button.pressed.connect(_enter_build)
-	hud.build_panel.done.connect(build.exit)
+	# Al terminar la obra, el restaurante vuelve a llenar la pantalla (el panel de construir
+	# obliga a verlo desde lejos).
+	hud.build_panel.done.connect(func():
+		build.exit()
+		camera.fit_layout(Game.sim.layout.size))
 	# Desde el ordenador se puede ir directo a comprar algo (mesas, equipo de cocina...).
 	hud.computer.build_requested.connect(func(tab: String):
 		_enter_build()

@@ -450,6 +450,17 @@ func test_camera_centers_layout() -> void:
 		var free_center := Vector2(view.x / 2.0, (IsoCamera.HUD_TOP + view.y - IsoCamera.HUD_BOTTOM) / 2.0)
 		var on_screen := cam.unproject_position(IsoCamera.layout_center(layout_size))
 		check(on_screen.distance_to(free_center) < 2.0, "la cámara centra un local de %s (está a %.1f px)" % [layout_size, on_screen.distance_to(free_center)])
+		# El local manda en la pantalla, sea del tamaño que sea, y al alejarse sigue mandando.
+		check(is_equal_approx(IsoCamera.view_height(layout_size) / cam.size, 1.0 / IsoCamera.FILL_START), "un local de %s llena la pantalla al entrar" % layout_size)
+		cam._move_keeping(view / 2.0, view / 2.0, 99.0)
+		check(IsoCamera.view_height(layout_size) / cam.size > 0.75, "un local de %s sigue ocupando la pantalla al alejarse del todo" % layout_size)
+	# Construir puede verlo desde más lejos (queda poco hueco); al volver, llena otra vez.
+	cam.fit_layout(Vector2i(8, 8))
+	var close := cam.size
+	cam.frame_area(Rect2(-0.5, -0.5, 8, 8), Rect2(40, 200, 1000, 300))
+	check(cam.size > close and cam.max_size >= cam.size, "con el panel de construir se ve desde más lejos")
+	cam.fit_layout(Vector2i(8, 8))
+	check(is_equal_approx(cam.size, close) and cam.max_size < IsoCamera.MAX_SIZE, "al salir de construir vuelve a llenar la pantalla")
 	check(IsoCamera.layout_center(Vector2i(12, 10)) == Vector3(5.5, 0, 4.5), "el centro de un local de 12×10 es la casilla 5,5 × 4,5")
 	cam.queue_free()
 
