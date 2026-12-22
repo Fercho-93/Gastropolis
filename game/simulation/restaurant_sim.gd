@@ -71,8 +71,10 @@ const GHOST_AFTER := 4.0
 ## Veces que alguien vuelve a la misma casilla de camino a su destino (cediendo el paso una y
 ## otra vez) tras las que pasa como en un cruce forzado.
 const LOOP_GHOST_AT := 8
-## Casillas de más que se acepta andar para rodear a alguien que viene de frente.
+## Casillas de más que se acepta andar para rodear a alguien.
 const MAX_DETOUR := 8
+## Minutos parado a partir de los que sí compensa un rodeo largo (si el otro no viene de frente).
+const LONG_DETOUR_AFTER := 3.0
 ## Lo que se recupera al vender un mueble (lo comprado en la misma reforma se devuelve entero).
 const RESALE_FRACTION := 0.5
 ## Habitaciones: lo que se paga por una copa en la barra, minutos en el ropero y en el baño.
@@ -494,8 +496,9 @@ func cells_taken_by_others(key: String) -> Array[Vector2i]:
 
 ## ¿Puede `key` entrar en la casilla? La entrada/salida de la calle no cuenta.
 ## `swap_from`: si se indica, se permite cruzarse con quien quiere ir justo a esa casilla
-## (dos personas que se encuentran de frente se intercambian el sitio).
-func cell_free_for(cell: Vector2i, key: String, swap_from: Variant = null) -> bool:
+## (dos personas que se encuentran de frente se intercambian el sitio) si `forced` o si es el
+## otro quien se está colando: si uno pasa, los dos se mueven a la vez y nadie queda encima.
+func cell_free_for(cell: Vector2i, key: String, swap_from: Variant = null, forced := false) -> bool:
 	if cell == layout.spawn_cell or _is_street_door(cell):
 		return true
 	for a in agents():
@@ -504,7 +507,7 @@ func cell_free_for(cell: Vector2i, key: String, swap_from: Variant = null) -> bo
 		var other: Mover = a[0]
 		if not other.occupied_cells().has(cell):
 			continue
-		if swap_from != null and other.is_moving() and other.last_cell == cell and other.path[0] == swap_from:
+		if swap_from != null and (forced or (other.ghost and not other.at_center())) and other.is_moving() and other.last_cell == cell and other.path[0] == swap_from:
 			continue
 		return false
 	return true
@@ -547,7 +550,7 @@ func _walk(m: Mover, key: String, dt: float) -> void:
 	var before := m.pos
 	if m.is_moving():
 		m.step(dt, func(c: Vector2i) -> bool:
-			return cell_free_for(c, key, m.last_cell if m.ghost else null) and not crosses_diagonal(m.last_cell, c, key))
+			return cell_free_for(c, key, m.last_cell, m.ghost) and not crosses_diagonal(m.last_cell, c, key))
 	if m.count_visit() >= LOOP_GHOST_AT and not m.ghost:
 		# A su sitio de verdad, no a la casilla de al lado donde esperaba: si no, creería haber
 		# llegado y se quedaría ahí para siempre (se veía al recoger el abrigo).
@@ -635,12 +638,18 @@ func _unblock(m: Mover, key: String) -> void:
 ## ¿Merece la pena rodear a quien le corta el paso? Si viene alguien de frente y el rodeo es
 ## mucho más largo que el camino directo, mejor esperar a que uno ceda: si no, los dos dan
 ## la vuelta entera al comedor en sentidos contrarios y se vuelven a encontrar de frente en el
-## mismo pasillo, una y otra vez (se veía con dos camareros y el pasillo del pase).
+## mismo pasillo, una y otra vez (se veía con dos camareros y el pasillo del pase). Si no
+## vienen de frente (o acaba de ceder el paso), el otro suele seguir su camino enseguida: solo
+## se da el rodeo largo tras un buen rato parado (se veía a clientes a dos pasos de la puerta
+## dar la vuelta al comedor porque alguien se les cruzaba un momento).
 func _detour_is_sensible(m: Mover, key: String, goal: Vector2i, others: Array[Vector2i]) -> bool:
-	if m.path.is_empty():
-		return true
-	var blocker := _agent_in(m.path[0], key)
-	if blocker.is_empty() or not _head_on(m, blocker[0]):
+	var head_on := false
+	if not m.path.is_empty():
+		var blocker := _agent_in(m.path[0], key)
+		if blocker.is_empty():
+			return true
+		head_on = _head_on(m, blocker[0])
+	if m.wait_time >= LONG_DETOUR_AFTER and not head_on:
 		return true
 	var direct := layout.find_path(m.last_cell, goal).size()
 	var around := layout.find_path(m.last_cell, goal, others).size()

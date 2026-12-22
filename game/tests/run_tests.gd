@@ -32,7 +32,7 @@ const TESTS := [
 	"res://tests/test_sonido_rendimiento.gd", "res://tests/test_efectos.gd", "res://tests/test_graficos.gd",
 	"res://tests/test_mobiliario.gd", "res://tests/test_banos.gd", "res://tests/test_cocina.gd",
 	"res://tests/test_cocina_pasos.gd", "test_camera_follows_fingers", "test_camera_centers_layout",
-	"test_editorial_list_row", "res://tests/test_deslizar.gd",
+	"test_editorial_list_row", "res://tests/test_deslizar.gd", "res://tests/test_puerta_calle.gd",
 ]
 
 
@@ -3390,7 +3390,7 @@ func test_move_door() -> void:
 	check(layout.door_rows == [2], "la entrada de un solar es una puerta de una casilla")
 	check(not layout.walls.has(WallPlan.front_edge(2)), "donde ahora está la puerta ya no hay pared")
 	check(layout.walls.has(WallPlan.front_edge(h - 2)) and layout.walls[WallPlan.front_edge(h - 2)]["estilo"] == RestaurantLayout.RAW_WALL, "y donde estaba se tapia")
-	check(layout.queue_cells[0] == Vector2i(-1, 2) and layout.queue_cells.all(func(c: Vector2i): return c.y >= 0 and c.y < h), "la cola sale de la puerta por la acera")
+	check(layout.queue_cells[0] == Vector2i(-1, 3) and layout.queue_cells.all(func(c: Vector2i): return c.y >= 0 and c.y < h), "la cola empieza al lado de la puerta y sigue por la acera")
 	check(not layout.rooms_of("aseos").is_empty() and layout.floors[Vector2i(2, 2)] == "tarima", "lo construido se queda donde estaba")
 	check(is_equal_approx(sim.finances.money, money - sim.facade.door_work), "la obra cuesta lo anunciado")
 	check(layout.accessibility_problem() == "", "y se llega a todo desde la puerta nueva")

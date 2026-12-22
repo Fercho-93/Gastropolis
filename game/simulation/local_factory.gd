@@ -20,15 +20,10 @@ static func table_estimate(comedor_w: int, alto: int) -> int:
 
 
 ## `door_row`: fila de la puerta de la calle (la de la recepción); -1 = la de siempre, abajo.
-## La cola de fuera sale de la puerta hacia arriba por la acera, o hacia abajo si no cabe.
 static func build(comedor_w: int, alto: int, door_row := -1) -> Dictionary:
 	var h := maxi(alto, MIN_HEIGHT)
 	var w := comedor_w + BACK_WIDTH
 	var door := clampi(door_row, 1, h - 2) if door_row >= 0 else h - 2
-	var step := -1 if door - (QUEUE - 1) >= 0 else 1
-	var queue: Array = []
-	for i in QUEUE:
-		queue.append([-1, door + step * i])
 	return {
 		"diafano": true,
 		"tamano": [w, h],
@@ -39,5 +34,20 @@ static func build(comedor_w: int, alto: int, door_row := -1) -> Dictionary:
 		],
 		"recepcion": [0, door],
 		"aparicion": [-2, h - 1],
-		"cola": queue,
+		"cola": queue_beside(door, h),
 	}
+
+
+## La cola de fuera, pegada a la fachada: empieza al lado de la puerta y nunca delante, porque
+## la puerta es de una casilla y quien esperase ahí parado no dejaría salir a nadie. Va hacia
+## arriba (o hacia abajo si arriba no cabe y abajo hay más sitio) y, si la acera se acaba,
+## los últimos esperan al otro lado de la puerta.
+static func queue_beside(door: int, height: int) -> Array:
+	var above: Array = []
+	for y in range(door - 1, -1, -1):
+		above.append([-1, y])
+	var below: Array = []
+	for y in range(door + 1, height):
+		below.append([-1, y])
+	var up_first := above.size() >= QUEUE or above.size() >= below.size()
+	return (above + below if up_first else below + above).slice(0, QUEUE)
