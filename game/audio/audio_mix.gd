@@ -22,7 +22,7 @@ static func state_of(sim: RestaurantSim, speed: int) -> Dictionary:
 		if not t.get("listo", false):
 			cooking += 1
 	for s in sim.staff:
-		if s.task.get("tipo", "") == "cocinar":
+		if not s.tickets.is_empty():
 			cooking += 1
 		for t in s.tickets:
 			if not t.get("listo", false):

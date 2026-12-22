@@ -366,6 +366,48 @@ static func fx_event(sim: RestaurantSim, kind: String) -> String:
 	return "Suceso «%s» en la casilla %d, %d" % [kind, cell.x, cell.y]
 
 
+## Monta en un local vacío la «Cocina completa», la despensa, el despacho y unas mesas, con toda
+## la carta, camareros y ningún cocinero: cocina el gestor. Devuelve lo que falte, o "".
+static func open_new_kitchen(sim: RestaurantSim) -> String:
+	var layout := sim.layout
+	sim.free_build = true
+	LotBuilder.raise_building(sim)
+	for id in ["cocina_completa", "despensa", "despacho"]:
+		var done := false
+		for y in layout.size.y:
+			for x in range(layout.size.x - 1, -1, -1):
+				if not done and RoomPresets.place(sim, id, Vector2i(x, y)) == "":
+					done = true
+	var tables := 0
+	for y in range(1, layout.size.y - 1, 3):
+		for x in range(1, layout.size.x - 1, 3):
+			if tables < 5 and sim.buy_furniture("mesa_4", Vector2i(x, y), 0) == "":
+				tables += 1
+	sim.free_build = false
+	sim.assign_homes(true)
+	sim.manager.mover = Mover.new(layout.manager_home)
+	sim.refresh_candidates()
+	for i in 2:
+		if sim.staff_count("sala") < sim.staff_capacity("sala"):
+			sim.hire(0)
+	cook_yourself(sim)
+	return ", ".join(layout.missing_essentials())
+
+
+## Se va toda la cocina y se queda el gestor a los fogones, con todas las recetas en la carta y
+## la despensa llena: para ver cómo cocina cada plato.
+static func cook_yourself(sim: RestaurantSim) -> String:
+	for c in sim.cooks():
+		sim.fire(c)
+	for id in sim.recipes:
+		if not sim.menu.has(id):
+			sim.add_dish(id)
+	sim.inventory.restock_to(sim.stock_targets, sim.ingredients)
+	sim.manager.energy = 100.0
+	sim.set_manager_covering("cocina")
+	return "Sin cocineros: ahora cocinas tú"
+
+
 ## Todos los sucesos con efecto a la vez: para ver que el límite de efectos a la vez aguanta.
 static func fx_storm(sim: RestaurantSim) -> String:
 	for kind in ["plato_listo", "plato_quemado", "plato_caido", "cobro", "tarta"]:

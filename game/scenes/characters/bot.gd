@@ -59,6 +59,12 @@ var _idle_t := 0.0
 var _blink_left := 0.0
 var _next_blink := 3.0
 var _target_yaw := 0.0
+## Utensilios y gestos de cocina (solo se crea si cocina).
+var _cooking: BotCooking
+## Gorro y delantal que se pone el gestor para cocinar.
+var _chef: Array[Node3D] = []
+## Comida que lleva en la mano o tiene en la mesa (receta).
+var _dish_shown := ""
 var _shown_eyes := -1
 
 
@@ -193,11 +199,46 @@ func face_direction(dir: Vector3) -> void:
 		_target_yaw = atan2(-dir.x, -dir.z)
 
 
+## Lo que está cocinando (paso de Kitchen.step_for), o vacío si no cocina.
+func set_cooking(step: Dictionary) -> void:
+	if _cooking == null:
+		if step.is_empty():
+			return
+		_cooking = BotCooking.new(self)
+	_cooking.set_step(step)
+
+
+## El gestor se pone el gorro y el delantal para cocinar, y se los quita al dejarlo.
+func set_chef(on: bool) -> void:
+	if on and _chef.is_empty():
+		var before := _torso.get_children()
+		_dress_cook()
+		_wear(0.1, 0.36, -1.25, 1.25, Color.WHITE, true, 0.02)
+		for n in _torso.get_children():
+			if not before.has(n):
+				_chef.append(n)
+	for n in _chef:
+		n.visible = on
+
+
+## La comida de verdad en el plato que lleva y en el de la mesa ("" = el de siempre).
+func set_dish(recipe_id: String) -> void:
+	if recipe_id == _dish_shown or recipe_id == "":
+		return
+	_dish_shown = recipe_id
+	for holder in [_hand_plate, _table_plate]:
+		for c in holder.get_children():
+			c.queue_free()
+		holder.add_child(DishModels.served(recipe_id))
+
+
 func _process(delta: float) -> void:
 	var game := get_node_or_null("/root/Game")
 	var game_speed := float(game.clock.speed) if game != null else 1.0
 	_idle_t += delta
 	_walk_t += delta * game_speed
+	if _cooking != null:
+		_cooking.settle(delta)
 	_animate()
 	_update_eyes(delta)
 	if _thought != null and _thought.visible:
@@ -251,6 +292,8 @@ func _animate() -> void:
 		# Sentado, la tela cae sobre las rodillas en vez de balancearse.
 		hang.rotation.x = 0.0 if pose == Pose.SENTADO else cloth
 	_torso.scale.y = breathing
+	_hand_l.position = Vector3(-0.2, 0.47, 0)
+	_hand_r.position = Vector3(0.2, 0.47, 0)
 	_hand_l.rotation = Vector3(hand_l, 0, 0)
 	_hand_r.rotation = Vector3(hand_r, 0, 0)
 	if waving:
@@ -260,6 +303,12 @@ func _animate() -> void:
 	_foot_r.position.z = (-0.12 if seated else FOOT_Z) - foot_swing
 	_hand_plate.visible = carrying
 	_table_plate.visible = seated and eating
+	if _cooking != null:
+		if not _cooking.carries():
+			_torso.rotation.x = 0.0
+		_cooking.animate(_idle_t)
+		if _cooking.active():
+			return
 	if activity != "" and not _animate_customer_activity(activity, t):
 		_animate_staff_activity(activity, t)
 
@@ -306,6 +355,16 @@ func _animate_customer_activity(kind: String, t: float) -> bool:
 			_torso.rotation.x = -0.12
 			_rig.rotation.y = sin(t * 1.2) * 0.3
 			return true
+		"lavarse":
+			# Se frota las manos bajo el grifo, un poco inclinado.
+			var rub := sin(t * 14.0) * 0.16
+			_hand_l.rotation = Vector3(1.35 + rub, 0, 0.45)
+			_hand_r.rotation = Vector3(1.35 - rub, 0, -0.45)
+			_torso.rotation.x = -0.16
+		"urinario":
+			# De espaldas a todos, quieto, con las manos delante.
+			_hand_l.rotation = Vector3(0.7, 0, 0.5)
+			_hand_r.rotation = Vector3(0.7, 0, -0.5)
 		"mano":
 			_hand_r.rotation = Vector3(0, 0, 2.6 + sin(t * 8.0) * 0.2)
 		"brindar":
@@ -680,6 +739,7 @@ static func material(color: Color) -> StandardMaterial3D:
 		mat.roughness = 0.5
 		mat.rim_enabled = true
 		mat.rim = 0.25
+		PaintLook.paint(mat, 1.1)
 		r["materials"][key] = mat
 	return r["materials"][key]
 

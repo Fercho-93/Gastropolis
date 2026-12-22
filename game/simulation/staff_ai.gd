@@ -528,6 +528,7 @@ func finish(w) -> void:
 				sim.announcement.emit("¡A %s se le ha caído un plato!" % who if who != "ti" else "¡Se te ha caído un plato!", w.mover.last_cell)
 				g.food_quality_sum -= g.food_quality_sum / maxf(1.0, float(g.dishes_ready))
 				g.dishes_ready -= 1
+				sim.kitchen.clear_pass(g, 1)
 				sim.kitchen_queue.append({ "grupo": g, "receta": g.dishes[0] })
 				g.mood_bonus -= 0.08
 				sim._add_stain_near(w.mover.last_cell)

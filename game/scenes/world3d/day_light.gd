@@ -41,6 +41,7 @@ func setup(sun_light: DirectionalLight3D, fill_light: DirectionalLight3D, enviro
 	fill = fill_light
 	env = environment
 	world = restaurant_world
+	env.adjustment_color_correction = PaintLook.grading()
 
 
 func _process(delta: float) -> void:

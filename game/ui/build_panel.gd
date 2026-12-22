@@ -1173,8 +1173,10 @@ static func _kitchen_benefit(def: Dictionary) -> String:
 		parts.append("+%d plato" % int(def["capacidad"]))
 	if float(def.get("rapidez", 0.0)) > 0.0:
 		parts.append("−%d %% tiempo" % roundi(float(def["rapidez"]) * 100.0))
-	if float(def.get("limpieza", 0.0)) > 0.0:
-		parts.append("limpieza +%d" % int(def["limpieza"]))
+	if float(def.get("limpieza", 0.0)) != 0.0:
+		parts.append(("limpieza %+d" % int(def["limpieza"])).replace("-", "−"))
+	if def.has("aguanta_caliente"):
+		parts.append("caliente +%d %%" % roundi((float(def["aguanta_caliente"]) - 1.0) * 100.0))
 	return " · ".join(parts)
 
 

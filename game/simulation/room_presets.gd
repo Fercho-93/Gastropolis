@@ -7,7 +7,8 @@ extends RefCounted
 ##
 ## Cada una está pensada a mano: el JSON dice dónde va cada mueble y la puerta, con el fondo
 ## arriba y la puerta abajo. Se gira entera (0 a 3 cuartos de vuelta), con muebles y puerta, y
-## no se pone si algo suyo quedaría fuera de sus paredes.
+## no se pone si algo suyo quedaría fuera de sus paredes. Los adornos («extras») van al final,
+## donde quepan sin estorbar.
 ##
 ## Se prueba de verdad (se monta, se mira si funciona y se deshace), así que el plano que se
 ## enseña es exactamente lo que se hará.
@@ -145,11 +146,12 @@ static func _try(sim: RestaurantSim, id: String, origin: Vector2i, turns: int, d
 	}
 	var cost := { "obras": 0.0, "suelos": 0.0, "muebles": 0.0 }
 	layout.add_room(tipo, rect, true)
+	var room := layout.room_at(rect.position)
 	for item in arrangement["equipo"]:
 		problem = _equipment_problem(layout, item, people)
 		if problem != "":
 			break
-		layout.add_furniture(item["tipo"], item["celda"], item["rot"])
+		layout.add_furniture(item["tipo"], item["celda"], item["rot"], _finish(layout, preset, item["tipo"]))
 		cost["muebles"] += sim.furniture_price(item["tipo"])
 	var front: Vector2i = arrangement["frente"]
 	out["natural"] = layout.inside(front) and layout.can_stand(front) and layout.room_at(front).get("tipo", "comedor") == "comedor"
@@ -182,6 +184,9 @@ static func _try(sim: RestaurantSim, id: String, origin: Vector2i, turns: int, d
 		layout._rebuild()
 		if layout.accessibility_problem() != "":
 			problem = "Cerraría el paso a otra parte del local"
+	if problem == "":
+		var budget: float = INF if sim.free_build else sim.finances.money - (cost["obras"] + cost["suelos"] + cost["muebles"])
+		cost["muebles"] += _add_extras(sim, preset, room, rect, budget)
 	var total: float = 0.0 if sim.free_build else cost["obras"] + cost["suelos"] + cost["muebles"]
 	out["coste"] = total
 	if problem == "" and total > sim.finances.money:
@@ -227,3 +232,69 @@ static func _walls_problem(layout: RestaurantLayout, rect: Rect2i) -> String:
 		if blocked.has(e):
 			return "Un mueble de fuera estorba la pared: %s" % String(layout.catalog[blocked[e]]["nombre"]).to_lower()
 	return ""
+
+
+## Los adornos de la habitación hecha («extras» del JSON): una lámpara sobre el mueble
+## principal, una planta en un rincón... Van al final, con las paredes y la puerta ya puestas,
+## y solo los que caben sin estorbar y se pueden pagar: si no, la habitación sale igual, sin él.
+## Devuelve lo que cuestan.
+static func _add_extras(sim: RestaurantSim, preset: Dictionary, room: Dictionary, rect: Rect2i, budget: float) -> float:
+	var layout := sim.layout
+	var cost := 0.0
+	for extra in preset.get("extras", []):
+		var tipo: String = extra["tipo"]
+		if not layout.catalog.has(tipo) or cost + sim.furniture_price(tipo) > budget:
+			continue
+		for spot in _extra_spots(layout, String(extra["donde"]), rect):
+			var cell: Vector2i = spot[0]
+			var rot: int = spot[1]
+			# Dos adornos iguales, con al menos una casilla entre ellos (dos lámparas sobre la
+			# barra, repartidas).
+			if layout.furniture.any(func(f): return f["tipo"] == tipo and (f["celda"] - cell).length_squared() <= 1):
+				continue
+			if layout.placement_problem(tipo, cell, rot) != "":
+				continue
+			var uid := layout.add_furniture(tipo, cell, rot, _finish(layout, preset, tipo))
+			# Un adorno no puede cambiar el uso de la habitación ni dejarla sin funcionar.
+			var now := layout.room_at(rect.position)
+			if now.get("tipo", "") != room["tipo"] or not layout.room_ready(now) or layout.accessibility_problem() != "" or not _fronts_free(layout, rect):
+				layout.remove_furniture(uid)
+				continue
+			cost += sim.furniture_price(tipo)
+			break
+	return cost
+
+
+## El acabado de la habitación hecha («acabado» del JSON), si este mueble lo tiene.
+static func _finish(layout: RestaurantLayout, preset: Dictionary, tipo: String) -> String:
+	var wanted: String = preset.get("acabado", "")
+	for v in layout.catalog.get(tipo, {}).get("variantes", []):
+		if v["id"] == wanted:
+			return wanted
+	return ""
+
+
+## ¿Se puede uno poner delante de cada aparato de la cocina?
+static func _fronts_free(layout: RestaurantLayout, rect: Rect2i) -> bool:
+	for f in layout.furniture:
+		if rect.has_point(f["celda"]) and layout.catalog[f["tipo"]].get("zona", "") == "Cocina" \
+				and not layout.can_stand(f["celda"] + RestaurantLayout.rotate_cell(Vector2i(0, 1), f["rot"])):
+			return false
+	return true
+
+
+## [casilla, giro] donde probar un extra, en orden: «sobre:<tipo>» = encima de ese mueble (lo
+## que cuelga del techo); «rincon» = las esquinas, primero las del fondo.
+static func _extra_spots(layout: RestaurantLayout, where: String, rect: Rect2i) -> Array:
+	var out := []
+	if where.begins_with("sobre:"):
+		for f in layout.furniture:
+			if f["tipo"] == where.substr(6) and rect.has_point(f["celda"]):
+				out.append([f["celda"], 0])
+	elif where == "rincon":
+		var a := rect.position
+		var b := rect.end - Vector2i.ONE
+		for c in [a, Vector2i(b.x, a.y), Vector2i(a.x, b.y), b]:
+			if not out.has([c, 0]):
+				out.append([c, 0])
+	return out

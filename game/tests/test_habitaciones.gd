@@ -127,7 +127,7 @@ static func _choose_door(t) -> void:
 static func _move_door(t) -> void:
 	var sim := _hall(t)
 	var layout := sim.layout
-	t.check(RoomPresets.place(sim, "banos", Vector2i(4, 3)) == "", "unos baños")
+	t.check(RoomPresets.place(sim, "banos_mujeres", Vector2i(4, 3)) == "", "unos baños")
 	var rect := Rect2i(4, 3, 4, 3)
 	var from: Vector2i = RoomDoor.existing(layout, rect)[0]
 	layout.walls[from]["abertura"] = "vaiven"
@@ -191,6 +191,9 @@ static func _review(t) -> void:
 	var result := RoomReview.fix(sim, room)
 	t.check(result == "" and RoomReview.pending(sim).is_empty(), "y lo arregla (%s)" % result)
 	t.check(_wrong(sim, room) == "", "con todo dentro, sin huecos y con puerta (%s)" % _wrong(sim, room))
+	var desk: Dictionary = layout.furniture_in(room, "ordenador")[0]
+	var chair := RoomReview.use_cell(layout, "ordenador", desk["celda"], desk["rot"])
+	t.check(RoomDoor.inner_cell(room["rect"], RoomDoor.existing(layout, room["rect"])[0]) != chair, "la puerta no se abre encima de la silla")
 	t.check(cost > 0.0 and is_equal_approx(sim.finances.money, money - cost), "por lo que decía (%d €)" % int(cost))
 	# Un cuarto abierto a propósito se respeta.
 	for e in RoomDoor.existing(layout, room["rect"]):
@@ -208,6 +211,9 @@ static func _debug_scenario(t) -> void:
 	var said := DebugActions.all_rooms(sim)
 	t.check(said.contains("Despacho estropeado") and sim.layout.rooms.size() == RoomPresets.catalog().size(), "en el local más grande caben todas (%s)" % said)
 	t.check(RoomReview.pending(sim).size() == 1, "y solo hay una que arreglar")
+	for room in RoomReview.pending(sim):
+		var result := RoomReview.fix(sim, room)
+		t.check(result == "" and _wrong(sim, room) == "", "que se arregla con «Revisar» (%s%s)" % [result, _wrong(sim, room)])
 
 
 ## Las puertas de dentro están cerradas, se abren cuando alguien va a cruzarlas y se cierran.

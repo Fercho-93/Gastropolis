@@ -549,7 +549,9 @@ func _walk(m: Mover, key: String, dt: float) -> void:
 		m.step(dt, func(c: Vector2i) -> bool:
 			return cell_free_for(c, key, m.last_cell if m.ghost else null) and not crosses_diagonal(m.last_cell, c, key))
 	if m.count_visit() >= LOOP_GHOST_AT and not m.ghost:
-		m.go_to(layout, m.goal)
+		# A su sitio de verdad, no a la casilla de al lado donde esperaba: si no, creería haber
+		# llegado y se quedaría ahí para siempre (se veía al recoger el abrigo).
+		m.go_to(layout, m.detour_to if m.detour_to != Mover.NO_DETOUR else m.goal)
 		m.ghost = true
 		m.reset_visits()
 		forced_passes += 1
@@ -609,6 +611,7 @@ func _unblock(m: Mover, key: String) -> void:
 			return
 	if m.path.is_empty():
 		m.go_to(layout, goal)
+		m.detour_to = real if goal != real else Mover.NO_DETOUR
 	# Si quien le corta el paso está parado sin hacer nada, le pide que se aparte.
 	if not m.path.is_empty():
 		_ask_to_move_aside(m.path[0], key, m)
@@ -723,6 +726,11 @@ func _update_manager_energy(dt: float) -> void:
 
 func _update_manager(dt: float) -> void:
 	_update_manager_energy(dt)
+	_update_manager_work(dt)
+	kitchen.manager_cooking.update()
+
+
+func _update_manager_work(dt: float) -> void:
 	# Trabajando en sala (una tarea suelta o atendiendo/limpiando de continuo).
 	if manager.state == Manager.State.TRABAJANDO or (manager.state == Manager.State.LIBRE and manager.covering != ""):
 		_walk(manager.mover, "m", dt)
@@ -1609,11 +1617,11 @@ func usable_bathrooms() -> Array[Dictionary]:
 	return out
 
 
-## Cuántos pueden estar a la vez en los baños (un puesto por inodoro).
+## Cuántos pueden estar a la vez en los baños (ver Bathrooms.capacity).
 func bathroom_capacity() -> int:
 	var n := 0
 	for room in usable_bathrooms():
-		n += layout.stall_cells(room).size()
+		n += Bathrooms.capacity(layout, room)
 	return n
 
 
@@ -1629,9 +1637,10 @@ func _bathroom_cell(room_id: int, from: Vector2i) -> Vector2i:
 	for room in layout.rooms_of("aseos"):
 		if room["id"] != room_id:
 			continue
-		var stalls := layout.stall_cells(room)
-		if not stalls.is_empty():
-			return stalls[0]
+		# Delante de un puesto, no dentro de la cabina.
+		for f in layout.furniture_in(room):
+			if Bathrooms.STALLS.has(f["tipo"]):
+				return Bathrooms.front_of(layout, f)
 		return layout.nearest_free_cell(room["rect"].position, from)
 	return from
 
@@ -1716,6 +1725,8 @@ func inspection_problems() -> Array[String]:
 		problems.append("Local sucio")
 	if usable_bathrooms().is_empty():
 		problems.append("Sin aseos para los clientes")
+	elif Bathrooms.missing_public(layout, usable_bathrooms()) != "":
+		problems.append("Faltan baños de %s" % Bathrooms.missing_public(layout, usable_bathrooms()))
 	if open_today and last_entry_hour > legal_last_entry:
 		problems.append("Horario por encima de la licencia")
 	return problems

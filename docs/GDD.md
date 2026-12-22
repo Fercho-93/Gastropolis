@@ -276,6 +276,12 @@ Plan por pasos:
      Cada uso ensucia los baños: sucios los limpia el personal de limpieza (o la sala si no
      hay) y del todo sucios quedan fuera de servicio, lo que cuenta como no tener baños.
      La suciedad también baja la limpieza que ven los clientes y el rótulo avisa.
+   - ✅ **Baños de mujeres y de hombres** (diciembre 2026): cada baño es de mujeres, de hombres
+     o mixto, según el cartel que se le ponga, y cada cliente usa el suyo. La privacidad la da
+     la **cabina** (con puerta y pestillo verde o rojo; se entra solo por delante). Los
+     **urinarios** de pared solo caben en los de hombres. Después se lavan las manos. Si no hay
+     baño para alguien se queja, y la inspección lo apunta. Un baño individual, con su propia
+     puerta, sigue valiendo para todos.
 
    - ✅ **Construir habitaciones como en los Sims**: se dibujan **arrastrando** (vista previa
      verde o roja con el precio, y las paredes en azul); de un gesto salen la zona, el suelo
@@ -410,7 +416,7 @@ está parado sin hacer nada busca un hueco aunque no esté justo al lado.
 Al comprar un local no hay plantilla. Tú cocinas (tarea «cocinar»: vas al fogón, pones los platos y se hacen solos), sirves, limpias y haces los pedidos. Modos de cobertura: sala, limpieza, cocina o todo. Al contratar, cada puesto libera esa parte de tu trabajo. El rol **Compras** automatiza los pedidos con un 3–12 % de descuento.
 
 #### Cocinar tú: preparar, fuego, recoger
-Cada plato que cocina el gestor pasa por tres pasos. **Preparar** (≈15 % del tiempo del plato, con él delante en el fogón; si repite el mismo plato seguido va un 40 % más rápido). **Al fuego**: se hace solo en el fogón/horno/plancha, y mientras tanto puede atender otra cosa; caben tantos platos a la vez como su habilidad y el equipo permitan. **Recoger**: al terminar el plato espera; si el gestor pasa a menos de 2 casillas lo saca, y con un plato listo deja lo que va a hacer (salvo servir o cobrar) y vuelve. Tras 4 min el plato empieza a pasarse (−3 de calidad por minuto) y a los 14 min se quema: se tira, se gastan de nuevo los ingredientes y hay que repetirlo. Los cocineros contratados no tienen estos pasos: son profesionales y están siempre pendientes.
+Cada plato que cocina el gestor pasa por tres pasos. **Preparar** (≈15 % del tiempo del plato, con él delante en el fogón; si repite el mismo plato seguido va un 40 % más rápido). **Al fuego**: se hace solo en el fogón/horno/plancha, y mientras tanto puede atender otra cosa; caben tantos platos a la vez como su habilidad y el equipo permitan. **Recoger**: al terminar el plato espera; si el gestor pasa a menos de 2 casillas lo saca, y con un plato listo deja lo que va a hacer (salvo servir o cobrar) y vuelve. Tras 4 min el plato empieza a pasarse (−3 de calidad por minuto) y a los 14 min se quema: se tira, se gastan de nuevo los ingredientes y hay que repetirlo. Los cocineros contratados no tienen estos pasos: son profesionales y están siempre pendientes. **Lo que se ve** sale de `cocina_pasos.json`: cada receta tiene sus pasos (dónde se pone, qué gesto hace y qué se lee en su ficha), iguales para el gestor y los cocineros, y no cambian lo que tarda el plato. El gestor hace los primeros mientras prepara y, con platos al fuego y sin otra tarea, se queda pendiente del que antes acaba.
 
 ### Ordenador del despacho (interfaz)
 Ocho secciones en el orden en que se necesitan, con atajo de teclado (1-8) y Esc para levantarse: **Resumen**, **Carta y precios**, **Despensa**, **Cocina**, **Horario**, **Personal**, **Barrio** y **Finanzas**.
@@ -544,6 +550,15 @@ Cada evento: condiciones de aparición, probabilidad, efecto y opciones de respu
 
 ![Personaje de referencia](arte/personaje_referencia.png)
 
+- **Referencias: Tiny Glade y Brushland** (diciembre 2026). El juego se ve como un cuadro
+  amable, no como plástico:
+  - **Pinceladas en cada superficie** (`PaintLook`, `scenes/world3d/texturas/`, pintadas con
+    `tools/texturas/pintar.py`) y luz envolvente. Va en los materiales, nunca en un filtro a
+    pantalla completa: en el móvil costaría demasiado.
+  - **Luz** (`data/iluminacion.json`): sol cálido, sombras azuladas en las que se sigue viendo
+    todo, sin negros puros ni blancos quemados. La noche es azul de luna.
+  - **Entorno** (`Meadow`): prado con hierba y flores que mueve el viento, árboles y arbustos de
+    hojas y calle de adoquines, deshaciéndose en la bruma. La hierba depende del ajuste «Efectos».
 - **Mundo 3D con cámara isométrica ortográfica** (se ve en diagonal, como un juego
   isométrico clásico, pero con volumen, luces y sombras reales). 1 celda = 1 metro.
 - **Personajes**: todos siguen el estilo del gestor (imagen de arriba): cuerpo blanco
@@ -822,15 +837,25 @@ Hito 1 en curso:
     de bar, barra. Sin nada de eso es una sala más del comedor (caben mesas). Al quitar su
     equipo vuelve a ser una sala. No se mezclan usos: ni un fogón en unos baños ni una mesa
     en la cocina (hay que vaciarla antes).
-  - **Habitaciones hechas** (Construir → Habitaciones, al final): baño pequeño 2×2, baños
-    4×3, cocina básica 3×3, cocina amplia 5×3, despensa 3×2, despacho 2×2, ropero 2×2 y
-    barra 4×3. Se toca el suelo, se arrastran para moverlas, «Girar» las gira y el tic las
-    pone de una vez con paredes y puerta (si su uso las lleva), suelo y equipo básico. El
-    precio del plano es el de verdad: se monta de prueba. Quedan como habitaciones libres.
+  - **Habitaciones hechas** (Construir → Habitaciones, al final): baño individual 2×2, baños
+    de mujeres y de hombres 4×3, cocina básica 3×3, cocina amplia 5×3, cocina completa 5×4,
+    despensa 3×2, despacho 2×2, ropero 2×2 y barra 5×3. Se toca el suelo, se arrastran para
+    moverlas, «Girar» las gira y el tic las pone de una vez con paredes y puerta (si su uso
+    las lleva), suelo y equipo básico. El precio del plano es el de verdad: se monta de prueba.
+    Quedan como habitaciones libres.
   - Cada una está **pensada a mano** en el JSON (dónde va cada mueble y la puerta) y se gira
     entera, en cuatro cuartos de vuelta: nada queda fuera ni se usa desde el otro lado de la
     pared. Junto a una pared del local se da la vuelta sola para que la puerta mire a la sala.
     Las pruebas las montan todas, en sus cuatro giros y en ocho sitios del local.
+  - Cada habitación hecha puede llevar **adornos** (`extras` en el JSON: `sobre:<mueble>` para
+    lo que cuelga, `rincon` para lo de suelo): lámpara y planta en el despacho, lámparas de
+    bombilla y planta en la barra, planta y papelera en los baños... Se ponen al final y solo
+    si caben sin estorbar y se pueden pagar; si no, la habitación sale sin ellos.
+  - **Equipo bien colocado** en las habitaciones dibujadas a mano: la casilla de uso de cada
+    mueble (la silla del despacho, el sitio de colgar el abrigo...) queda siempre dentro de la
+    habitación y ningún otro mueble la tapa. El ordenador va de espaldas a una pared, mejor la
+    del fondo; la barra pone los taburetes **pegados al mostrador** y el camarero trabaja
+    detrás, entrando por el hueco del final.
   - **Elegir y mover la puerta** (`simulation/room_door.gd`) y **Revisar habitaciones**
     (`simulation/room_review.gd`), también para las partidas donde el despacho salió con la
     silla fuera. Si hay algo mal, se avisa al entrar en Construir y la tarjeta sale la primera.
@@ -894,10 +919,19 @@ Hito 1 en curso:
   - la comodidad de las sillas da paciencia y satisfacción;
   - 8 colecciones con perfiles a los que gustan y a los que no;
   - el catálogo pasa a 62 muebles con 30 modelos nuevos, gamas y variantes de color;
+  - **formas curvas** (diciembre 2026): los 62 muebles rehechos con tableros y muebles de
+    esquinas redondas, respaldos que abrazan, patas torneadas, tubos doblados, cojines
+    mullidos y hojas de verdad (`scenes/world3d/shapes.gd`). Repaso de colocación: ningún
+    modelo se sale de sus casillas (la banqueta del piano y la lámpara de arco podían
+    atravesar una pared) y ningún mueble tapa el sitio desde el que se usa otro. Lo que el
+    local trae puesto (mostrador, fogones, almacén, despacho, árboles y arriates) usa las
+    mismas piezas (`fixture_models.gd`);
   - pestañas Plantas y Servicio (bancos de espera, estación de camareros, aparador,
     papelera);
   - en Decorar: muestras de color, alcance visible y mapa de ambiente por mesa (sale solo
     al colocar o mover un mueble; el botón **Ambiente** de la cabecera lo deja encendido).
+- ✅ Listas que se deslizan con el dedo desde cualquier punto, también sobre tarjetas y botones
+  (`ui/touch_list.gd`): ordenador, partidas guardadas y menú de pruebas.
 - ✅ Menú principal y partidas guardadas ([#3](https://github.com/Fercho-93/Gastropolis/issues/3)):
   - al abrir, directamente el menú principal (sin pantalla de presentación): el logotipo de
     **Gastrópolis** animado (la campana respira, ondas y un brillo en el título), luces que
@@ -991,7 +1025,8 @@ Hito 1 en curso:
   `FxLibrary` fabrica cada efecto desde su receta, `FxMix` decide cuándo y cuántos (lógica
   probada) y `FxStage` los lanza con los sucesos de la simulación (`service_event`, la misma
   señal del sonido: la simulación no sabe nada de esto). Salen: **humo negro** al quemarse un
-  plato, **vapor** al estar listo y mientras los cocineros cocinan (uno por cocinero),
+  plato, **vapor** al estar listo y mientras alguien cocina (con chisporroteo, brasa, llamas, calor del horno o frío de la
+  nevera, según el gesto),
   **migas y polvo** al caerse un plato, **chispas doradas** al cobrar y **confeti** al darle
   la tarta a un cumpleaños (suceso nuevo `tarta`). Siguen el tiempo real, a x8 y x16 no
   salen, hay un máximo de 20 a la vez y un ajuste «Efectos: todos / pocos / ninguno» (se
@@ -1034,6 +1069,39 @@ Hito 1 en curso:
   - Menú de pruebas → **Cocina y despensa** (llega el pedido, nevera con platos hechos, género a
     punto de caducar) y la situación **Cocina recién montada** (local listo, sin carta, género
     ni personal).
+- ✅ **Muebles más bonitos y más baratos de dibujar** (ver [MOBILIARIO.md](MOBILIARIO.md) §7):
+  tableros, cojines, frentes y encimeras con los cantos biselados; sillas con patas redondas,
+  travesaños y asientos mullidos (cada modelo de silla con su detalle: botones del
+  terciopelo, rejilla del bistró, ribete del vinilo...); mesas con faldón, pies de trípode o
+  de cruz y servilletero en la de diner. La **barra del bar** pasa de cubo liso a mostrador
+  con cuarterones, barandilla de latón, encimera de mármol continua y tirador de cerveza, y
+  el **taburete** tiene patas abiertas, aro para los pies y asiento con ribete. También se
+  rehacen el sofá (cojines sueltos, capitoné), el sillón de orejas, el banco, el aparador, la
+  estación de camareros (cajones), el piano (lacado, atril, pedales, banqueta tapizada), la
+  estantería (libros variados y adornos), el acuario (piedras, algas, peces), el inodoro, el
+  lavabo, el perchero y la mesa del despacho (silla de oficina con ruedas). En el local cada
+  mueble se **funde en unas pocas mallas** (una por acabado, color en los vértices): con más
+  detalle, el catálogo se dibuja en 374 pasadas en vez de las 1.174 de antes.
+- **Baños separados** (diciembre 2026): cabinas individuales con puerta, urinarios solo en los
+  de hombres, carteles, lavarse las manos y dos habitaciones hechas nuevas (apartado 5.3).
+  Las partidas antiguas se adaptan: donde había varios inodoros a la vista pasa a haber cabinas.
+- **Cocinar paso a paso** (diciembre 2026): sin cocineros, el gestor se pone gorro y delantal y
+  hace él los 15 platos y bebidas de principio a fin: abre la nevera, corta, bate, aliña, reboza,
+  fríe, saltea, da la vuelta a la tortilla en el aire, flambea, usa las pinzas en la brasa, mete
+  y saca la bandeja del horno, sirve copas, hace café y emplata (21 gestos, con sus utensilios y
+  efectos). Los cocineros contratados hacen lo mismo. Cada receta tiene su plato, que se ve en el
+  pase, en la mano de quien lo lleva y en la mesa. En la cocina ya montada, el horno, la plancha
+  y la nevera están en fila contra la pared: antes no se podía llegar al horno ni a la plancha.
+  Menú de pruebas → «Cocinas tú».
+- **Cocina en marcha**: toda la línea de cocina rehecha a una misma altura y en cinco acabados;
+  se ve cada olla, sartén, horno, plancha y freidora con lo que se está haciendo, y los platos
+  terminados esperan en el pase; quien cocina lleva en las manos el género, lo cortado o el plato
+  de un sitio a otro. Aparatos nuevos: freidora, nevera bajo encimera, mesa con balda, estantería,
+  cubos de reciclaje, lavavajillas de capota y pase con lámparas de calor (los platos aguantan
+  calientes un 50 % más). Habitación hecha «Cocina completa». Menú de pruebas → «Cocina completa».
+- **Aspecto de cuadro** (GDD 6): pinceladas en muebles, suelos, paredes y personajes, luz suave
+  con sombras de color y, alrededor del local, un prado vivo con arboleda y calle de adoquines
+  en lugar del corte de maqueta y el asfalto.
 - Siguiente: fases 4-7 del mobiliario (cocina por niveles, luz/ruido/temperatura,
   mantenimiento, terraza) y la gestión.
 

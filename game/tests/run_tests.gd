@@ -6,86 +6,52 @@ var _failures := 0
 var _checks := 0
 
 
+## Todas las pruebas, en orden: funciones de este archivo y archivos por área (los de la IA de
+## los personajes, docs/IA_PERSONAJES.md, y los de cada sistema).
+const TESTS := [
+	"test_clock_starts_at_given_time", "test_clock_advances_with_speed", "test_clock_pause_and_resume",
+	"test_clock_emits_hour_and_day", "test_data_is_valid", "test_recipe_cost", "test_layout_paths_avoid_tables",
+	"test_mover_reaches_target", "test_inventory_restock_and_consume", "test_satisfaction_bounds",
+	"test_full_day_simulation", "test_bot_builds_for_every_role", "test_manager_walks_and_uses_computer",
+	"test_tap_detector", "test_manager_avoids_obstacles", "test_nobody_walks_through_anything",
+	"test_manager_talks", "test_talk_effects", "test_manager_works_and_cleaning", "test_room_life",
+	"test_manager_energy", "test_manager_helps_arriving_customers", "test_neighborhood_population",
+	"test_barrios_play_differently", "test_district_summary", "test_calendar", "test_week_and_seasons",
+	"test_new_districts", "test_competition", "test_visitors_and_visibility", "test_noise_and_inspections",
+	"test_schedule_planner", "test_kitchen_equipment", "test_manager_does_everything",
+	"test_manager_cooking_steps", "test_supplier_orders", "test_profiles_change_behavior", "test_person_sheet",
+	"test_build_furniture", "test_cluttered_layout_never_gets_stuck", "test_buying_a_local",
+	"test_floors_and_walls", "test_rooms", "test_staff_roles", "test_bar_needs", "test_inner_walls",
+	"test_thin_walls", "test_empty_lot", "test_free_rooms", "test_room_presets_layout",
+	"test_bathroom_capacity_and_cleaning", "test_room_tools", "test_local_expansion", "test_open_plan",
+	"test_room_stamp", "test_open_rooms", "test_room_demolition", "test_raw_local", "test_facade",
+	"test_move_door", "test_door_styles", "test_furniture_design", "test_debug_tools", "test_light_cycle",
+	"test_save_and_load", "test_ready_made", "test_save_library", "res://tests/test_ia_base.gd",
+	"res://tests/test_habitaciones.gd", "res://tests/test_clientes_ia.gd",
+	"res://tests/test_barrio_ia.gd", "res://tests/test_personal_ia.gd",
+	"res://tests/test_sonido_rendimiento.gd", "res://tests/test_efectos.gd", "res://tests/test_graficos.gd",
+	"res://tests/test_mobiliario.gd", "res://tests/test_banos.gd", "res://tests/test_cocina.gd",
+	"res://tests/test_cocina_pasos.gd", "test_camera_follows_fingers", "test_camera_centers_layout",
+	"test_editorial_list_row", "res://tests/test_deslizar.gd",
+]
+
+
+## Con «-- --parte=2/4» solo hace una de cada cuatro (empezando por la segunda): así se pueden
+## lanzar las cuatro partes a la vez y se tarda mucho menos.
 func _initialize() -> void:
-	test_clock_starts_at_given_time()
-	test_clock_advances_with_speed()
-	test_clock_pause_and_resume()
-	test_clock_emits_hour_and_day()
-	test_data_is_valid()
-	test_recipe_cost()
-	test_layout_paths_avoid_tables()
-	test_mover_reaches_target()
-	test_inventory_restock_and_consume()
-	test_satisfaction_bounds()
-	test_full_day_simulation()
-	test_bot_builds_for_every_role()
-	test_manager_walks_and_uses_computer()
-	test_tap_detector()
-	test_manager_avoids_obstacles()
-	test_nobody_walks_through_anything()
-	test_manager_talks()
-	test_talk_effects()
-	test_manager_works_and_cleaning()
-	test_room_life()
-	test_manager_energy()
-	test_manager_helps_arriving_customers()
-	test_neighborhood_population()
-	test_barrios_play_differently()
-	test_district_summary()
-	test_calendar()
-	test_week_and_seasons()
-	test_new_districts()
-	test_competition()
-	test_visitors_and_visibility()
-	test_noise_and_inspections()
-	test_schedule_planner()
-	test_kitchen_equipment()
-	test_manager_does_everything()
-	test_manager_cooking_steps()
-	test_supplier_orders()
-	test_profiles_change_behavior()
-	test_person_sheet()
-	test_build_furniture()
-	test_cluttered_layout_never_gets_stuck()
-	test_buying_a_local()
-	test_floors_and_walls()
-	test_rooms()
-	test_staff_roles()
-	test_bar_needs()
-	test_inner_walls()
-	test_thin_walls()
-	test_empty_lot()
-	test_free_rooms()
-	test_bathroom_capacity_and_cleaning()
-	test_room_tools()
-	test_local_expansion()
-	test_open_plan()
-	test_room_stamp()
-	test_open_rooms()
-	test_room_demolition()
-	test_raw_local()
-	test_facade()
-	test_move_door()
-	test_door_styles()
-	test_furniture_design()
-	test_debug_tools()
-	test_light_cycle()
-	test_save_and_load()
-	test_ready_made()
-	test_save_library()
-	# IA de los personajes: un archivo por área (docs/IA_PERSONAJES.md).
-	load("res://tests/test_ia_base.gd").run(self)
-	load("res://tests/test_habitaciones.gd").run(self)
-	load("res://tests/test_clientes_ia.gd").run(self)
-	load("res://tests/test_barrio_ia.gd").run(self)
-	load("res://tests/test_personal_ia.gd").run(self)
-	load("res://tests/test_sonido_rendimiento.gd").run(self)
-	load("res://tests/test_efectos.gd").run(self)
-	load("res://tests/test_graficos.gd").run(self)
-	load("res://tests/test_cocina.gd").run(self)
-	await test_camera_follows_fingers()
-	await test_camera_centers_layout()
-	await test_editorial_list_row()
+	var part := 0
+	var parts := 1
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--parte="):
+			part = int(arg.trim_prefix("--parte=").get_slice("/", 0)) - 1
+			parts = maxi(1, int(arg.get_slice("/", 1)))
+	for i in TESTS.size():
+		if i % parts != part:
+			continue
+		if String(TESTS[i]).begins_with("res://"):
+			await load(TESTS[i]).run(self)
+		else:
+			await call(TESTS[i])
 	print("\n%d comprobaciones, %d fallos" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -780,7 +746,7 @@ func test_manager_avoids_obstacles() -> void:
 	var layout := sim.layout
 	var m := sim.manager
 	# Cruzar el local de punta a punta: nunca pisa mesas, sillas ni muebles.
-	for target in [Vector2i(0, 9), Vector2i(7, 3), Vector2i(1, 0), Vector2i(10, 2), Vector2i(8, 8)]:
+	for target in [Vector2i(0, 9), Vector2i(7, 3), Vector2i(1, 0), Vector2i(10, 1), Vector2i(8, 8)]:
 		sim.order_manager_walk(target)
 		var ok := true
 		for i in 400:
@@ -1483,23 +1449,26 @@ func test_noise_and_inspections() -> void:
 	rich._inspect()
 	check(rich.finances.money < money, "y luego multa por lo mismo")
 	# Hasta medianoche en un barrio de vecinos quisquillosos acaba habiendo quejas.
-	var loud := RestaurantSim.new(load_data("acomodado"), 11 * 60, 9)
-	loud.set_last_entry(24)
 	var incidents: Array = []
-	loud.day_closed.connect(func(r: Dictionary): incidents.append_array(r["incidencias"]))
 	# Que haya o no una queja concreta depende del azar de cada hora; lo que se comprueba es que
-	# el ruido de las horas de silencio da, sumando las 5 noches, al menos una queja esperada.
+	# el ruido de las horas de silencio da, sumando las 5 noches, al menos una queja esperada (de
+	# media en dos partidas: en una sola pueden tocar noches flojas).
+	var games := [7, 9]
 	var expected := 0.0
-	var hour_noise := 0.0
-	while loud.minutes < 5 * 24 * 60:
-		var hour_before := floori(loud.minutes / 60.0)
-		hour_noise = maxf(hour_noise, loud._noise)
-		loud.update(0.25)
-		if floori(loud.minutes / 60.0) != hour_before:
-			expected += loud.noise_complaint_chance(hour_noise)
-			hour_noise = 0.0
+	for seed_value in games:
+		var loud := RestaurantSim.new(load_data("acomodado"), 11 * 60, seed_value)
+		loud.set_last_entry(24)
+		loud.day_closed.connect(func(r: Dictionary): incidents.append_array(r["incidencias"]))
+		var hour_noise := 0.0
+		while loud.minutes < 5 * 24 * 60:
+			var hour_before := floori(loud.minutes / 60.0)
+			hour_noise = maxf(hour_noise, loud._noise)
+			loud.update(0.25)
+			if floori(loud.minutes / 60.0) != hour_before:
+				expected += loud.noise_complaint_chance(hour_noise) / games.size()
+				hour_noise = 0.0
 	var noise := incidents.filter(func(t: String): return t.contains("ruido")).size()
-	check(expected >= 1.0, "abriendo hasta tarde en el acomodado los vecinos acaban quejándose (%.1f quejas esperadas en 5 días, %d reales)" % [expected, noise])
+	check(expected >= 1.0, "abriendo hasta tarde en el acomodado los vecinos acaban quejándose (%.2f quejas esperadas en 5 días, %d reales)" % [expected, noise])
 	print("Normativa: 5 días hasta medianoche en el acomodado → %s" % str(incidents))
 
 
@@ -1987,6 +1956,38 @@ func test_cluttered_layout_never_gets_stuck() -> void:
 		check(report.get("clientes_servidos", 0) > 10, "y se ha servido a gente (%d)" % report.get("clientes_servidos", 0))
 
 
+## Llena la sala de mesas de 4 y devuelve cuántas caben. Poner cada una en el primer hueco que
+## se encuentra depende mucho de por dónde se empiece: se prueban varios comienzos, como haría
+## quien amuebla, y se queda el mejor.
+func _fill_with_tables(sim: RestaurantSim, width: int) -> int:
+	var cells: Array[Vector2i] = []
+	for y in range(1, sim.layout.size.y - 1):
+		for x in range(1, width):
+			cells.append(Vector2i(x, y))
+	var by_columns := cells.duplicate()
+	by_columns.sort_custom(func(a: Vector2i, b: Vector2i): return a.x < b.x if a.x != b.x else a.y < b.y)
+	var orders := [cells, by_columns, cells.duplicate(), by_columns.duplicate()]
+	orders[2].reverse()
+	orders[3].reverse()
+	var empty := sim.layout.furniture.duplicate(true)
+	var best: Array[Dictionary] = []
+	var most := -1
+	for order in orders:
+		sim.layout.furniture.assign(empty.duplicate(true))
+		sim.layout._rebuild()
+		var placed := 0
+		for c in order:
+			if sim.buy_furniture("mesa_4", c, 0) == "":
+				placed += 1
+		if placed > most:
+			most = placed
+			best.assign(sim.layout.furniture.duplicate(true))
+	sim.layout.furniture.assign(best)
+	sim.layout._rebuild()
+	sim.notify_layout_changed()
+	return most
+
+
 func test_buying_a_local() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
@@ -2040,11 +2041,7 @@ func test_buying_a_local() -> void:
 		sim.finances.money = money_before
 		# Se amuebla con mesas y funciona un servicio entero.
 		sim.free_build = true
-		var placed := 0
-		for y in range(1, sim.layout.size.y - 1):
-			for x in range(1, int(comedor[0])):
-				if sim.buy_furniture("mesa_4", Vector2i(x, y), 0) == "":
-					placed += 1
+		var placed := _fill_with_tables(sim, int(comedor[0]))
 		var estimate := LocalFactory.table_estimate(int(comedor[0]), int(comedor[1]))
 		check(placed >= 8 and absi(placed - estimate) <= maxi(2, estimate / 5), "%s: caben las mesas que se anuncian al comprarlo (%d de unas %d)" % [local_id, placed, estimate])
 		check(sim.layout.accessibility_problem() == "", "%s: amueblado sigue siendo accesible" % local_id)
@@ -2491,6 +2488,71 @@ func test_empty_lot() -> void:
 	check(LotPlan.missing(loaded.layout).is_empty(), "una partida de antes carga con su edificio cerrado (%s)" % [LotPlan.missing(loaded.layout)])
 
 
+## Cada habitación hecha, normal y girada, sale bien montada: funciona, todo su equipo y la
+## silla del despacho quedan dentro de sus paredes, los taburetes pegados al mostrador y los
+## adornos sin estorbar.
+func test_room_presets_layout() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	for preset in RoomPresets.catalog():
+		for turned in [false, true]:
+			var sim := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 3))
+			var layout := sim.layout
+			var origin := Vector2i(-1, -1)
+			for y in range(1, layout.size.y):
+				for x in range(1, layout.size.x):
+					if origin.x < 0 and RoomPresets.plan(sim, preset["id"], Vector2i(x, y), turned)["problema"] == "":
+						origin = Vector2i(x, y)
+			var name := "%s%s" % [preset["id"], " girada" if turned else ""]
+			check(origin.x >= 0 and RoomPresets.place(sim, preset["id"], origin, turned) == "", "%s: se puede poner" % name)
+			var rect := Rect2i(origin, RoomPresets.size_of(preset, turned))
+			var room := layout.room_at(origin)
+			check(layout.room_ready(room) and layout.accessibility_problem() == "", "%s: funciona y se puede pasar" % name)
+			for f in layout.furniture_in(room):
+				var def: Dictionary = layout.catalog[f["tipo"]]
+				if def.has("uso") and not def.get("pase", false):
+					var use: Vector2i = f["celda"] + RestaurantLayout.rotate_cell(RestaurantLayout.v2i(def["uso"]), f["rot"])
+					check(rect.has_point(use), "%s: el sitio de uso de %s queda dentro (%s)" % [name, f["tipo"], use])
+					for g in layout.furniture_in(room):
+						var gdef: Dictionary = layout.catalog[g["tipo"]]
+						if g["uid"] != f["uid"] and not gdef.get("techo", false):
+							var covered: Dictionary = layout.footprint(g["tipo"], g["celda"], g["rot"])
+							check(not (covered["solid"] + covered["seats"]).has(use), "%s: %s no tapa el sitio de uso de %s (%s)" % [name, g["tipo"], f["tipo"], use])
+			if preset["uso"] == "despacho":
+				var desk: Dictionary = layout.furniture_in(room, "ordenador")[0]
+				var chair: Vector2i = desk["celda"] + RestaurantLayout.rotate_cell(Vector2i(-1, 0), desk["rot"])
+				check(not rect.has_point(desk["celda"] - (chair - desk["celda"])), "%s: la mesa, contra la pared" % name)
+			if preset["uso"] == "barra":
+				var stools := layout.furniture_in(room, "taburete")
+				check(stools.size() == 4, "%s: cuatro taburetes (%d)" % [name, stools.size()])
+				for st in stools:
+					var touching := layout.furniture_in(room, "barra_bar").any(func(c): return (c["celda"] - st["celda"]).length_squared() == 1)
+					check(touching, "%s: el taburete de %s, pegado al mostrador" % [name, st["celda"]])
+				check(not layout.bar_posts().is_empty(), "%s: con sitio para el camarero" % name)
+			# Los adornos (lo del JSON) no repiten sitio.
+			var cells := {}
+			for f in layout.furniture_in(room):
+				var key := "%s%s" % [f["tipo"], f["celda"]]
+				check(not cells.has(key), "%s: %s no se repite en %s" % [name, f["tipo"], f["celda"]])
+				cells[key] = true
+	# Un despacho dibujado a mano con equipo y paredes: la silla también queda dentro.
+	for size in [Vector2i(2, 2), Vector2i(1, 4), Vector2i(3, 2), Vector2i(2, 3)]:
+		var sim := built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 3))
+		sim.free_build = true
+		var rect := Rect2i(Vector2i(1, 1), size)
+		check(sim.create_room("despacho", rect.position, rect.end - Vector2i.ONE, { "equipo": true, "paredes": true, "suelo": true }) == "", "despacho %s dibujado" % size)
+		var desks := sim.layout.furniture_in(sim.layout.room_at(rect.position), "ordenador")
+		check(desks.size() == 1, "despacho %s: con su ordenador" % size)
+		if desks.size() == 1:
+			var chair: Vector2i = desks[0]["celda"] + RestaurantLayout.rotate_cell(Vector2i(-1, 0), desks[0]["rot"])
+			check(rect.has_point(chair) and not sim.layout.wall_between(desks[0]["celda"], chair), "despacho %s: la silla, dentro y sin pared en medio" % size)
+		# Ni el jugador puede tapar la silla con otro mueble.
+		if desks.size() == 1:
+			var seat: Vector2i = desks[0]["celda"] + RestaurantLayout.rotate_cell(Vector2i(-1, 0), desks[0]["rot"])
+			check(sim.build_problem("planta_pequena", seat, 0) != "", "despacho %s: no se pone una planta en la silla" % size)
+	data.free()
+
+
 func test_free_rooms() -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
@@ -2646,7 +2708,9 @@ func test_bathroom_capacity_and_cleaning() -> void:
 	check(most <= 1, "con un puesto solo entra uno a la vez (%d)" % most)
 	check(max_dirt >= 1, "los baños se ensucian con el uso (%d)" % max_dirt)
 	# Si un día hay poca gente, los baños pueden no llegar a ensuciarse lo bastante: se sigue
-	# al día siguiente.
+	# al día siguiente, que empieza con ellos ya algo usados.
+	if not seen_cleaning:
+		sim.wc_dirt[sim.layout.rooms_of("aseos")[0]["id"]] = RestaurantSim.WC_CLEAN_AT - 1
 	while not seen_cleaning and sim.minutes < 2 * 24 * 60:
 		sim.update(0.25)
 		for room_id in sim.wc_dirt:

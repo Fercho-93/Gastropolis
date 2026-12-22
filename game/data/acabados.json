@@ -16,6 +16,7 @@
 		"maceta": { "metalico": 0.0, "rugosidad": 0.8, "especular": 0.35 },
 		"acento": { "metalico": 0.0, "rugosidad": 0.5, "especular": 0.5 },
 		"hoja": { "metalico": 0.0, "rugosidad": 0.68, "especular": 0.45 },
+		"cuerpo": { "metalico": 0.0, "rugosidad": 0.24, "especular": 0.6 },
 		"lacado": { "metalico": 0.0, "rugosidad": 0.15, "especular": 0.65 }
 	},
 	"colores": {

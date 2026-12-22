@@ -33,9 +33,9 @@
 			{ "tipo": "ficus", "celda": [0, 0] },
 			{ "tipo": "lampara_pie", "celda": [13, 10] },
 			{ "tipo": "planta_pequena", "celda": [14, 10] },
-			{ "tipo": "horno", "celda": [15, 0] },
-			{ "tipo": "plancha", "celda": [15, 1] },
-			{ "tipo": "nevera", "celda": [14, 0] }
+			{ "tipo": "horno", "celda": [13, 0] },
+			{ "tipo": "plancha", "celda": [14, 0] },
+			{ "tipo": "nevera", "celda": [15, 0] }
 		],
 		"barra_cocina": [[12, 0], [12, 1], [12, 2], [12, 3], [12, 4], [12, 5], [12, 6]],
 		"puerta_cocina": [12, 7],
@@ -44,7 +44,7 @@
 		"recepcion": [0, 11],
 		"puestos_camareros": [[11, 0], [10, 0], [11, 12], [4, 0], [7, 0]],
 		"puesto_gestor": [10, 10],
-		"puestos_cocina": [[13, 1], [13, 4], [13, 6]],
+		"puestos_cocina": [[13, 2], [13, 4], [13, 6]],
 		"aparicion": [-2, 12],
 		"cola": [[-1, 11], [-1, 10], [-1, 9], [-1, 8], [-1, 7], [-1, 6]]
 	},

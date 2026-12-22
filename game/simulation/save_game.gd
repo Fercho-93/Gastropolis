@@ -14,10 +14,11 @@ extends RefCounted
 ## 3: el local comprado es un solar con paredes en sus cuatro lados; en las partidas de antes,
 ## el edificio ya estaba hecho: se le ponen las paredes de la derecha y de abajo al cargar.
 ## 4: la entrada de un solar es una puerta de una casilla.
+## 5: baños con cabinas individuales; los inodoros sueltos de unos baños con varios pasan a cabina.
 ## La IA de clientes, barrio y personal (vínculos, recuerdos de oídas, rasgos, necesidades,
 ## momentos y relaciones) no sube la versión: lo que falte en una partida antigua se crea
 ## al cargar (vínculos nuevos, rasgos fijos por el nombre de cada empleado, sin roces).
-const VERSION := 4
+const VERSION := 5
 
 
 ## La partida en un diccionario guardable (solo tipos básicos de Godot).
@@ -159,6 +160,8 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 			for e in missing:
 				if sides.has(e):
 					layout.walls[e] = WallPlan.segment("pared", RestaurantLayout.RAW_WALL)
+	if int(state.get("version", 1)) < 5:
+		Bathrooms.enclose_old_toilets(layout)
 	layout.entrance_door = plan.get("puerta_entrada", "")
 	layout._next_uid = int(plan["siguiente_mueble"])
 	layout._next_room_id = int(plan["siguiente_habitacion"])

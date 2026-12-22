@@ -105,7 +105,7 @@ var shout_until := -1.0
 ## Vecino (Neighbor) que es cada miembro, o null (niños, clientes anónimos).
 var people: Array = []
 ## Viaje al baño de un miembro: necesita ir (wc_need), quién (wc_member), "" / "yendo" /
-## "dentro" / "volviendo", la casilla a la que va y cuánto le queda dentro.
+## "dentro" / "al_lavabo" / "lavando" / "volviendo", la casilla a la que va y cuánto le queda dentro.
 var wc_need := false
 var wc_member := 0
 var wc_state := ""
@@ -116,6 +116,9 @@ var wc_done := false
 var wc_denied := false
 ## Baños en los que está (id de la habitación) y minutos que lleva esperando a que haya un puesto libre.
 var wc_room := -1
+## Puesto que usa (su casilla) y qué es: "cabina", "urinario" o "inodoro".
+var wc_stall := Vector2i(-999, -999)
+var wc_kind := ""
 var wc_wait := 0.0
 ## Quien lidera el grupo deja los abrigos en el ropero: "" / "yendo" / "dejando" / "volviendo".
 var coat_state := ""

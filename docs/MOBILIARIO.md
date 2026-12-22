@@ -445,7 +445,7 @@ niveles.
 | ✅ | `horno` | Horno de convección | E | 1 | 1.100 | horno | Kw 6 |
 | 🆕 | `horno_lena` | Horno de leña | P | 2 | 3.200 | horno, pizza | Amb 5 R4 si se ve desde el comedor · Cal 10 |
 | ✅ | `plancha` | Plancha y parrilla | E | 1 | 850 | plancha | Kw 5 |
-| 🆕 | `freidora` | Freidora doble | E | 1 | 700 | freidora | Lim −2 · Kw 4 |
+| ✅ | `freidora` | Freidora doble | E | 1 | 700 | freidora | Lim −2 · Vel 4 % · Kw 4 (pendiente) |
 | 🆕 | `wok` | Fuego de wok | E | 1 | 900 | wok | Kw 4 |
 | 🆕 | `salamandra` | Gratinador de pared | E | pared | 600 | gratinar | Vel 5 % platos gratinados |
 | 🆕 | `parrilla_carbon` | Parrilla de carbón | P | 1 | 1.400 | brasa | +5 calidad en carnes · Cal 8 · Lim −2 |
@@ -457,7 +457,7 @@ nuevas** y los tipos de cocina del GDD (italiana, asiática, hamburguesería, as
 
 | Estado | id | Nombre | Gama | Huella | Precio | Etiquetas | Efectos |
 |---|---|---|---|---|---|---|---|
-| 🆕 | `nevera_bajo` | Bajo mostrador refrigerado | B | 1 | 750 | nevera | Encimera encima · Kw 2 |
+| ✅ | `nevera_bajo` | Nevera bajo encimera | B | 1 | 750 | nevera | Encimera encima · Cap 15 frescos y 8 platos hechos · conserva +2 días los frescos · Kw 2 (pendiente) |
 | ✅ | `nevera` | Nevera industrial (armario) | E | 1 | 1.400 | nevera | Kw 4 · Cap 40 frescos y 24 platos hechos · conserva +2 días los frescos |
 | 🆕 | `congelador` | Arcón congelador | E | 1 | 900 | congelado | Los congelados no caducan · Kw 3 |
 | 🆕 | `abatidor` | Abatidor de temperatura | P | 1 | 2.400 | — | Vel 10 % en postres fríos · Lim +1 |
@@ -468,17 +468,23 @@ nuevas** y los tipos de cocina del GDD (italiana, asiática, hamburguesería, as
 | Estado | id | Nombre | Gama | Huella | Precio | Efectos |
 |---|---|---|---|---|---|---|
 | ✅ | `mesa_acero` | Mesa de trabajo | B | 1 | 380 | Vel 5 % |
-| 🆕 | `mesa_acero_balda` | Mesa con balda y tabla | E | 1 | 520 | Vel 7 % |
-| 🆕 | `estanteria_cocina` | Estantería de acero | B | 1 | 160 | +20 % capacidad de despensa si no hay despensa grande |
+| ✅ | `mesa_acero_balda` | Mesa con balda y tabla | E | 1 | 520 | Vel 7 % |
+| ✅ | `estanteria_cocina` | Estantería de cocina | B | 1 | 160 | Vel 2 % (lo previsto, +20 % de despensa si no hay una grande, queda pendiente) |
 | ✅ | `fregadero` | Fregadero industrial | B | 1 | 300 | Lim +2 |
 | ✅ | `lavavajillas` | Lavavajillas | E | 1 | 950 | Lim +4 · Kw 3 |
-| 🆕 | `lavavajillas_capota` | Lavavajillas de capota | P | 1 | 2.100 | Lim +6 · Vel 3 % · Kw 5 |
+| ✅ | `lavavajillas_capota` | Lavavajillas de capota | P | 1 | 2.100 | Lim +6 · Vel 3 % · Kw 5 |
 | ✅ | `campana` | Campana extractora | E | techo | 700 | Lim +3 · quita el calor de 4 fuegos |
 | 🆕 | `campana_mural` | Campana mural grande | P | techo, 2 | 1.300 | Lim +5 · quita el calor de 8 fuegos |
 | ✅ | `pase` | Mostrador de pase | B | 1 | 320 | Pase de platos |
-| 🆕 | `pase_caliente` | Pase con lámparas de calor | E | 1 | 650 | Los platos esperan 50 % más sin enfriarse |
+| ✅ | `pase_caliente` | Pase con lámparas de calor | E | 1 | 650 | Los platos esperan 50 % más sin enfriarse |
 | ✅ | `cafetera` | Cafetera de cocina | B | 1 | 160 | Café del gestor (energía) |
-| 🆕 | `cubo_reciclaje` | Cubos de reciclaje | B | 1 | 60 | Lim +1 · necesario en inspecciones (barrios con normativa) |
+| ✅ | `cubo_reciclaje` | Cubos de reciclaje | B | 1 | 60 | Lim +1 · necesario en inspecciones (barrios con normativa) |
+
+**Cómo está hecha la línea** (`kitchen_models.gd`): todos los aparatos tienen la encimera a la
+misma altura (`KitchenModels.TOP`, 0,88 m; el pase, 0,91) con su peto, así que en fila forman una
+sola encimera. Los de chapa se eligen en cinco acabados (acero, crema, verde salvia, rojo cereza y
+azul noche; ranura `cuerpo` de las variantes). Los modelos van **limpios y apagados**: lo que se
+cuece, la lumbre y los platos del pase los pone `kitchen_view.gd` según lo que se cocina de verdad.
 
 Fichas de la cocina (estilo común: **acero inoxidable** `c7ccd1`, partes negras `3d4248`,
 tiradores `b0bec5`, fuegos `e2553b` luminosos):
@@ -537,7 +543,9 @@ detalles que valoran ciertos perfiles (familias, sibaritas).
 |---|---|---|---|---|---|---|
 | ✅🔁 | `inodoro` | Inodoro | B | 1 | 220 | 1 puesto |
 | 🆕 | `inodoro_suspendido` | Inodoro suspendido | P | 1 | 520 | 1 puesto · Lim +1 · Amb 1 |
-| 🆕 | `urinario` | Urinario | B | pared | 180 | Medio puesto (más rápido) |
+| ✅ | `cabina` | Cabina con inodoro | B | 1 | 340 | 1 puesto con puerta y pestillo; se entra por delante |
+| ✅ | `urinario` | Urinario | B | pared | 180 | 1 puesto, más rápido; solo en baños de hombres |
+| ✅ | `cartel_mujeres`, `cartel_hombres` | Carteles | B | pared | 25 | Dicen para quién es el baño (sin cartel, mixto) |
 | ✅🔁 | `lavabo` | Lavabo de pie | B | 1 | 160 | Obligatorio |
 | 🆕 | `lavabo_encimera` | Lavabo doble de encimera | P | 2 | 680 | Amb 2 · 2 a la vez |
 | 🆕 | `secamanos` | Secamanos | B | pared | 110 | Lim +1 |
@@ -818,9 +826,36 @@ luces, plantas y adornos. Una pieza pertenece a una colección (o a ninguna: neu
 
 - **Construcción**: modelos con piezas simples (cajas, cilindros, esferas) como ahora, con
   **mallas y materiales compartidos** (hecho: una malla por forma y medidas, un material por
-  color, acabado y fantasma). Cada modelo nuevo es una función en `FurnitureModels`. Un
+  color, acabado y fantasma). Cada modelo nuevo es una función en `FurnitureModels` (las mesas y sus sillas, en
+  `TableModels`; plantas, luces y decoración, en `DecorModels`; cocina y despensa, en
+  `KitchenModels`; baños, ropero, barra y despacho, en `RoomModels`; las piezas curvas, en
+  `Shapes`; la caja biselada y la fusión de mallas, en `MeshMerge`). Un
   material compartido no se cambia nunca: lo que brilla o cambia pide uno propio
-  (`_emissive`, `_glow`) y un acabado distinto se pide con `_set_finish`.
+  (`_glow`, que DayLight cambia con la hora), lo que luce fijo usa `_shine` y un acabado distinto se pide con `_set_finish`.
+- **Pinceladas** (hecho, `PaintLook`): los materiales de los muebles llevan una textura de trazos
+  proyectada desde los tres ejes (las mallas no tienen UV) que multiplica su color, y luz
+  envolvente. Un material nuevo hecho a mano pasa por `PaintLook.paint`; los fantasmas, no.
+- **Piezas con más forma** (hecho): además de cajas, cilindros y esferas, `FurnitureModels`
+  tiene `_rbox` (caja con los **cantos achaflanados**: 44 triángulos, cada arista coge luz;
+  para tableros, cojines, frentes y encimeras, no para patas), `_rod` (varilla entre dos
+  puntos: patas abiertas, travesaños, barandillas) y `_ring` (aro: reposapiés, ribetes).
+- **Formas curvas** (hecho, `Shapes`): lo que se ve de lejos es la silueta, así que casi nada
+  es ya una caja. Piezas: `pad` (tablero, mueble o cojín de esquinas redondas, que puede ir
+  abombado), `panel` (lo mismo de pie: puertas, pantallas), `lathe` (torneados: patas, macetas,
+  lámparas, tazas), `tube` (tubo doblado: respaldos de varilla, grifos, brazos), `wrap`
+  (respaldo que abraza el asiento), `leaf` (hoja) y `cloth` (mantel con pliegues). Son rectos a
+  propósito los costados de la barra (los módulos se juntan sin juntas) y los de los aparatos
+  de cocina (en fila forman una sola línea), con cantos suaves.
+- **Todo cabe en su sitio** (hecho, `tests/test_mobiliario.gd`): ningún modelo se sale más de
+  3 cm de sus casillas, ni flota, ni pasa de 8.000 triángulos. Un mueble no puede tapar el
+  sitio desde el que se usa otro, ni compartir la silla de un escritorio.
+- **Muebles fundidos en el local** (hecho): `FurnitureModels.build(..., merge = true)` funde
+  las piezas de cada mueble en una malla por acabado y por si hacen sombra, con el color en
+  los vértices (lo transparente, una por material). Lo que brilla, las luces y la mancha de
+  sombra quedan aparte. Dos muebles iguales (mismo tipo y color) comparten las mallas
+  fundidas. El catálogo entero pasa de 1.971 piezas sueltas a 418 dibujos (unos 179.000
+  triángulos entre los 62 muebles). El fantasma y las miniaturas no se
+  funden.
 - **Acabados** (hecho, `data/acabados.json`): cada ranura de color (`madera`, `tela`, `metal`,
   `piedra`, `maceta`, `borde`, `acento`) tiene metálico, rugosidad y especular, y los colores
   fijos de los modelos (latón, acero, cromo, mármol, porcelana…) dicen el suyo en `colores`.

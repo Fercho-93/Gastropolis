@@ -10,8 +10,8 @@ extends RefCounted
 
 ## Minutos en el ropero y en el baño.
 const COAT_TIME := 0.5
-const WC_MIN_TIME := 1.2
-const WC_MAX_TIME := 2.4
+## Minutos que intenta llegar al lavabo antes de volverse a la mesa.
+const WASH_PATIENCE := 4.0
 ## Minutos esperando un puesto libre en los baños antes de enfadarse.
 const WC_PATIENCE := 8.0
 const NONE := Vector2i(-999, -999)
@@ -354,7 +354,8 @@ func update_wc(g: CustomerGroup, dt: float) -> void:
 				return
 			if not member.arrived() or member.last_cell != seat:
 				return
-			var rooms := sim.usable_bathrooms()
+			var who := Bathrooms.public_for(g, g.wc_member)
+			var rooms := sim.usable_bathrooms().filter(func(r): return Bathrooms.admits(Bathrooms.public_of(sim.layout, r), who))
 			if rooms.is_empty():
 				g.wc_done = true
 				g.wc_need = false
@@ -364,16 +365,14 @@ func update_wc(g: CustomerGroup, dt: float) -> void:
 				g.wc_denied = true
 				moment(g, "sin_bano")
 				sim.day_stats["sin_banos"] += 1
-				var broken := not sim.layout.rooms_of("aseos").is_empty()
-				sim.announcement.emit("Los baños están fuera de servicio" if broken else "Alguien pregunta por los baños… ¡y no hay!", seat)
+				sim.announcement.emit(_no_bathroom_text(who), seat)
 				return
-			var reserved := reserved_use_cells()
 			var taken := sim.cells_taken_by_others("")
 			var options: Array = []
 			for room in rooms:
-				for c in sim.layout.stall_cells(room):
-					if not reserved.has(c) and not taken.has(c):
-						options.append([c, room["id"]])
+				for s in Bathrooms.free_stalls(sim.layout, room, who, _stalls_in_use(room["id"])):
+					if not taken.has(s["celda"]):
+						options.append([s["celda"], room, s["tipo"]])
 			if options.is_empty():
 				# Todos los puestos ocupados: esperan su turno, pero no eternamente.
 				g.wc_wait += dt
@@ -382,20 +381,28 @@ func update_wc(g: CustomerGroup, dt: float) -> void:
 					moment(g, "cola_bano")
 					sim.announcement.emit("Hay cola para el baño", seat)
 				return
+			var urinals := options.filter(func(o): return o[2] == "urinario")
+			if not urinals.is_empty() and sim.rng.randf() < float(_wc_cfg()["prefiere_urinario"]):
+				options = urinals
 			var pick: Array = options[sim.rng.randi() % options.size()]
 			if member.go_to(sim.layout, pick[0]):
 				g.wc_state = "yendo"
 				g.wc_cell = pick[0]
-				g.wc_room = pick[1]
+				g.wc_stall = pick[0]
+				g.wc_room = pick[1]["id"]
+				g.wc_kind = pick[2]
+				# Unos baños con varios puestos para mujeres y hombres a la vez incomodan un poco.
+				if Bathrooms.public_of(sim.layout, pick[1]) == Bathrooms.EVERYONE \
+						and Bathrooms.capacity(sim.layout, pick[1]) > 1 and not g.marks.has("bano_mixto"):
+					moment(g, "bano_mixto", g.wc_member)
 		"yendo":
 			if member.arrived() and member.last_cell == g.wc_cell:
 				g.wc_state = "dentro"
-				g.wc_timer = sim.rng.randf_range(WC_MIN_TIME, WC_MAX_TIME)
+				g.wc_timer = _wc_time("urinario" if g.wc_kind == "urinario" else "cabina")
 		"dentro":
 			g.wc_timer -= dt
 			if g.wc_timer <= 0.0:
-				member.go_to(sim.layout, seat)
-				g.wc_state = "volviendo"
+				_go_wash(g, member, seat)
 				var before: int = sim.wc_dirt.get(g.wc_room, 0)
 				sim.wc_dirt[g.wc_room] = before + 1
 				if before + 1 == RestaurantSim.WC_CLEAN_AT or before + 1 == RestaurantSim.WC_MAX_DIRT:
@@ -405,6 +412,18 @@ func update_wc(g: CustomerGroup, dt: float) -> void:
 					moment(g, "bano_sucio", g.wc_member)
 				elif g.wc_wait <= 0.0:
 					moment(g, "bano_ok", g.wc_member)
+		"al_lavabo":
+			g.wc_timer -= dt
+			if member.arrived() and member.last_cell == g.wc_cell:
+				g.wc_state = "lavando"
+				g.wc_timer = _wc_time("lavarse")
+			elif g.wc_timer <= 0.0:
+				# No le dejan llegar al lavabo: se vuelve a la mesa.
+				_leave_wc(g, member, seat)
+		"lavando":
+			g.wc_timer -= dt
+			if g.wc_timer <= 0.0:
+				_leave_wc(g, member, seat)
 		"volviendo":
 			if member.arrived() and member.last_cell == seat:
 				g.wc_state = ""
@@ -412,6 +431,57 @@ func update_wc(g: CustomerGroup, dt: float) -> void:
 				g.wc_done = true
 				g.wc_wait = 0.0
 				g.wc_cell = NONE
+
+
+## Números de los baños (clientes_ia.json, "banos").
+func _wc_cfg() -> Dictionary:
+	return ai.cfg["banos"]
+
+
+func _wc_time(kind: String) -> float:
+	var span: Array = _wc_cfg()[kind]
+	return sim.rng.randf_range(float(span[0]), float(span[1]))
+
+
+## Puestos de esta habitación que alguien usa o va a usar (y quien se está lavando las manos,
+## que sigue dentro aunque ya haya dejado el suyo).
+func _stalls_in_use(room_id: int) -> Array:
+	var out := []
+	for g in sim.groups:
+		if g.wc_room == room_id and g.wc_state in ["yendo", "dentro", "al_lavabo", "lavando"]:
+			out.append(g.wc_stall if g.wc_state in ["yendo", "dentro"] else g.wc_cell)
+	return out
+
+
+## Al salir, se lava las manos si hay un lavabo libre; si no, vuelve a la mesa.
+func _go_wash(g: CustomerGroup, member: Mover, seat: Vector2i) -> void:
+	var reserved := reserved_use_cells()
+	reserved.erase(g.wc_cell)
+	var taken := sim.cells_taken_by_others("")
+	for room in sim.layout.rooms_of("aseos"):
+		if room["id"] != g.wc_room:
+			continue
+		for c in Bathrooms.basins(sim.layout, room):
+			if not reserved.has(c) and not taken.has(c) and member.go_to(sim.layout, c):
+				g.wc_state = "al_lavabo"
+				g.wc_cell = c
+				g.wc_timer = WASH_PATIENCE
+				return
+	_leave_wc(g, member, seat)
+
+
+func _leave_wc(g: CustomerGroup, member: Mover, seat: Vector2i) -> void:
+	member.go_to(sim.layout, seat)
+	g.wc_state = "volviendo"
+
+
+func _no_bathroom_text(who: String) -> String:
+	var rooms := sim.layout.rooms_of("aseos")
+	if rooms.is_empty():
+		return "Alguien pregunta por los baños… ¡y no hay!"
+	if rooms.any(func(r): return Bathrooms.admits(Bathrooms.public_of(sim.layout, r), who)):
+		return "Los baños están fuera de servicio"
+	return "No hay baños de %s: alguien se queda sin ir" % who
 
 
 func _relieve(g: CustomerGroup, member: int, value: float) -> void:
@@ -600,6 +670,7 @@ func choose_dish(who: Neighbor = null) -> String:
 ## ritmo y vive el momento (plato buenísimo, flojo, frío si se quedó esperando en el pase).
 func serve(g: CustomerGroup) -> void:
 	ai.ensure(g)
+	sim.kitchen.clear_pass(g)
 	var now := sim.minutes
 	var v := ai.cfg.get("visita", {}) as Dictionary
 	var c := ai.cfg.get("comer", {}) as Dictionary
@@ -607,7 +678,7 @@ func serve(g: CustomerGroup) -> void:
 		# Grupos sin IA (pruebas antiguas): cada plato es de un miembro, por orden.
 		for i in g.dishes.size():
 			g.items.append({ "receta": g.dishes[i], "quien": i % maxi(1, g.size) })
-	var cold := g.ready_since >= 0.0 and now - g.ready_since > float(v.get("plato_frio_tras", 5.0))
+	var cold := g.ready_since >= 0.0 and now - g.ready_since > float(v.get("plato_frio_tras", 5.0)) * sim.layout.pass_warmth
 	var quality := g.food_quality_sum / maxf(1.0, float(g.dishes_ready - g.poured))
 	var shared := 0
 	var has_food := false

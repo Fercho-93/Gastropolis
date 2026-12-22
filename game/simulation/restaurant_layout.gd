@@ -100,6 +100,10 @@ var open_plan := false
 const NONE := Vector2i(-999, -999)
 ## Lo que trae el plano de fábrica (en un local diáfano, nada): se le suma lo construido.
 var _fixed_cook_stations: Array[Vector2i] = []
+## Los puestos con fogón de obra (los comprados son muebles y se dibujan como tales).
+var fixed_cook_stations: Array[Vector2i]:
+	get:
+		return _fixed_cook_stations
 var _fixed_pass := NONE
 var _fixed_waiter_homes: Array[Vector2i] = []
 var _fixed_manager_home := NONE
@@ -121,6 +125,8 @@ var kitchen_buildable := {}
 ## Lo que da la cocina: equipos disponibles (etiqueta -> cuántos), platos más que cada
 ## cocinero lleva a la vez, fracción de tiempo que se ahorra y limpieza que aporta.
 var kitchen_tags := {}
+## Cuánto más aguantan calientes los platos en el pase (1 = lo normal; con lámparas, más).
+var pass_warmth := 1.0
 var kitchen_capacity := 0
 var kitchen_speed := 0.0
 var kitchen_cleanliness := 0.0
@@ -326,7 +332,10 @@ func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int,
 		# Colgar algo del techo: vale cualquier casilla del comedor o del despacho.
 		if not buildable.has(cell) and not _is_hangable(cell):
 			return "Aquí no se puede colgar"
-		return ""
+		var place: String = catalog[tipo].get("solo_en", "")
+		if place != "" and room_at(cell).get("tipo", "") != place:
+			return "Esto va dentro de %s" % room_types.get(place, {}).get("dentro_de", "una habitación")
+		return Bathrooms.placement_problem(self, tipo, cell, ignore_uid)
 	var def: Dictionary = catalog[tipo]
 	var in_kitchen_only: bool = def.get("zona", "") != ""
 	for c in fp["solid"] + fp["seats"]:
@@ -345,6 +354,9 @@ func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int,
 		for c in fp["solid"] + fp["seats"]:
 			if not room_at(c).is_empty() and room_at(c)["tipo"] != "comedor":
 				return "Las mesas van en el comedor, no en una habitación"
+	var in_bathroom := Bathrooms.placement_problem(self, tipo, cell, ignore_uid)
+	if in_bathroom != "":
+		return in_bathroom
 	var across := WallPlan.furniture_wall_problem(self, tipo, cell, rot)
 	if across != "":
 		return across
@@ -362,7 +374,37 @@ func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int,
 			return "Choca con otro mueble"
 		if people.has(c):
 			return "Hay alguien en medio"
+	# La casilla desde la que se usa un mueble (la silla del ordenador, delante del inodoro)
+	# tiene que quedar libre: el gestor se sienta ahí aunque la prueba de paso dé por buena
+	# cualquier casilla «para sentarse», tenga encima lo que tenga.
+	var in_use := _use_spots(ignore_uid)
+	for c in fp["solid"] + fp["seats"]:
+		if in_use.has(c):
+			return "Ese sitio tiene que quedar libre"
+	if def.has("uso"):
+		var spot := cell + rotate_cell(v2i(def["uso"]), rot)
+		if taken.has(spot):
+			return "Delante tiene que quedar sitio libre"
+		# Dos muebles pueden usarse desde la misma casilla, salvo que en ella haya una silla.
+		if in_use.has(spot) and (in_use[spot] or _has_chair(def)):
+			return "Ahí ya hay una silla"
 	return _with_access_check(tipo, cell, rot, ignore_uid)
+
+
+## ¿Trae el mueble su propia silla en la casilla de uso (el escritorio)?
+static func _has_chair(def: Dictionary) -> bool:
+	return def.has("objeto") and def.get("sentado", true)
+
+
+## Casillas de uso de los muebles colocados (menos el que se está moviendo) -> si hay una silla.
+func _use_spots(ignore_uid: int) -> Dictionary:
+	var out := {}
+	for f in furniture:
+		var def: Dictionary = catalog.get(f["tipo"], {})
+		if f["uid"] != ignore_uid and def.has("uso") and not def.get("techo", false):
+			var spot: Vector2i = f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"])
+			out[spot] = out.get(spot, false) or _has_chair(def)
+	return out
 
 
 ## Prueba de verdad que con el mueble en su sitio todo el local sigue siendo accesible.
@@ -494,6 +536,7 @@ func _rebuild() -> void:
 	kitchen_capacity = 0
 	kitchen_speed = 0.0
 	kitchen_cleanliness = 0.0
+	pass_warmth = 1.0
 	stools.clear()
 	objects = _fixed_objects.duplicate(true)
 	RoomUsage.refresh(self)
@@ -510,6 +553,7 @@ func _rebuild() -> void:
 		kitchen_capacity += int(def.get("capacidad", 0))
 		kitchen_speed += float(def.get("rapidez", 0.0))
 		kitchen_cleanliness += float(def.get("limpieza", 0.0))
+		pass_warmth = maxf(pass_warmth, float(def.get("aguanta_caliente", 1.0)))
 		if def.get("taburete", false):
 			stools.append(f["celda"])
 		if def.has("objeto"):
@@ -647,7 +691,10 @@ func _service_cell_for(t: Table) -> Vector2i:
 func _build_navigation() -> void:
 	_sittable.clear()
 	astar = NavGrid.new()
-	astar.setup(region, walls)
+	# Los tabiques de las cabinas de los baños también cortan el paso.
+	var barriers := walls.duplicate()
+	barriers.merge(Bathrooms.partitions(self))
+	astar.setup(region, barriers)
 	for zone in zones:
 		if zone["bloqueada"]:
 			astar.fill_solid_region(zone["rect"])
@@ -663,6 +710,10 @@ func _build_navigation() -> void:
 			_sittable[o["uso"]] = true
 	for c in stools:
 		_sittable[c] = true
+	# Una cabina está ocupada por su inodoro, pero se puede entrar en ella a usarlo.
+	for f in furniture:
+		if f["tipo"] == "cabina":
+			_sittable[f["celda"]] = true
 	for seat in _sittable:
 		astar.set_point_solid(seat)
 	# Quien pasa por la calle evita la fila de la cola (como haría la gente).
@@ -1182,17 +1233,34 @@ func furniture_in(room: Dictionary, tipo: String = "") -> Array[Dictionary]:
 ## ¿Tiene la habitación todo lo que necesita para funcionar?
 func room_ready(room: Dictionary) -> bool:
 	for need in room_types.get(room["tipo"], {}).get("necesita", []):
-		if furniture_in(room, need).is_empty():
+		if not _has_any(room, need):
 			return false
 	return true
+
+
+## Una necesidad puede cumplirse con varios muebles: «inodoro|cabina».
+func _has_any(room: Dictionary, need: String) -> bool:
+	for tipo in need.split("|"):
+		if not furniture_in(room, tipo).is_empty():
+			return true
+	return false
+
+
+## Nombre de una necesidad: «Inodoro o cabina individual».
+func need_name(need: String) -> String:
+	var names: PackedStringArray = []
+	for tipo in need.split("|"):
+		var name: String = catalog.get(tipo, {}).get("nombre", tipo)
+		names.append(name if names.is_empty() else name.to_lower())
+	return " o ".join(names)
 
 
 ## Lo que le falta a la habitación (nombres de muebles), o [] si está completa.
 func room_missing(room: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	for need in room_types.get(room["tipo"], {}).get("necesita", []):
-		if furniture_in(room, need).is_empty():
-			out.append(catalog.get(need, {}).get("nombre", need))
+		if not _has_any(room, need):
+			out.append(need_name(need))
 	return out
 
 
@@ -1253,11 +1321,11 @@ func use_cells(room_tipo: String = "") -> Array[Vector2i]:
 	return out
 
 
-## Casillas desde las que se usa cada inodoro de unos baños (un puesto = un inodoro).
+## Casillas en las que se está al usar cada puesto de unos baños (ver Bathrooms.stalls).
 func stall_cells(room: Dictionary) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	for f in furniture_in(room, "inodoro"):
-		out.append(f["celda"] + rotate_cell(v2i(catalog["inodoro"]["uso"]), f["rot"]))
+	for s in Bathrooms.stalls(self, room):
+		out.append(s["celda"])
 	return out
 
 
@@ -1337,8 +1405,9 @@ static func line_between(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 ## Equipo básico para una habitación de este tipo y tamaño, colocado como se haría a mano:
 ## los inodoros y lavabos contra una pared mirando hacia dentro, la barra con el mostrador,
 ## el sitio del camarero y los taburetes en fila... Lista de {tipo, celda, rot}; con "uno"
-## solo hace falta que se pueda poner el primero de los que lleven la misma etiqueta.
-func plan_equipment(tipo: String, rect: Rect2i) -> Array[Dictionary]:
+## solo hace falta que se pueda poner el primero de los que lleven la misma etiqueta. `public`:
+## para quién son unos baños ("mujeres", "hombres" o "todos").
+func plan_equipment(tipo: String, rect: Rect2i, public: String = "") -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
 	var x0 := rect.position.x
 	var y0 := rect.position.y
@@ -1346,30 +1415,33 @@ func plan_equipment(tipo: String, rect: Rect2i) -> Array[Dictionary]:
 	var h := rect.size.y
 	match tipo:
 		"aseos":
-			if w == 1:
-				# Pasillo estrecho: el inodoro y el lavabo uno tras otro.
-				items.append({ "tipo": "inodoro", "celda": Vector2i(x0, y0), "rot": 0 })
-				items.append({ "tipo": "lavabo", "celda": Vector2i(x0, y0 + 2), "rot": 0 })
-			else:
-				var stalls := clampi(w - 1, 1, 3)
-				for i in stalls:
-					items.append({ "tipo": "inodoro", "celda": Vector2i(x0 + i, y0), "rot": 0 })
-				for i in range(stalls, mini(w, stalls + 2)):
-					items.append({ "tipo": "lavabo", "celda": Vector2i(x0 + i, y0), "rot": 0 })
+			items = Bathrooms.plan(self, rect, public)
 		"ropero":
-			items.append({ "tipo": "perchero", "celda": Vector2i(x0, y0), "rot": 0 })
+			# En una sola fila, el perchero mira hacia el otro lado de la fila: así quien deja
+			# el abrigo se queda dentro del ropero.
+			items.append({ "tipo": "perchero", "celda": Vector2i(x0, y0), "rot": 3 if h == 1 and w >= 2 else 0 })
 			if w * h >= 6:
 				items.append({ "tipo": "perchero", "celda": Vector2i(x0 + w - 1, y0), "rot": 0 })
 		"barra":
-			# Quien sirve, detrás; el mostrador, en medio (con un hueco para pasar), y los taburetes
-			# pegados a él. Sin sitio detrás, el mostrador va al fondo.
-			var counters := maxi(1, w - 1)
-			var counter_row := y0 + 1 if h >= 3 else y0
-			for i in counters:
-				items.append({ "tipo": "barra_bar", "celda": Vector2i(x0 + i, counter_row), "rot": 0 })
-			for i in mini(counters, 4):
+			# Los taburetes, pegados al frente del mostrador; con fondo, el camarero trabaja
+			# detrás y entra por el hueco del final (si el mostrador ocupara todo el ancho, se
+			# quedaría encerrado).
+			if h > w and w >= 2:
+				# Más alta que ancha: el mostrador en columna, con el frente a la derecha.
+				var counters := h - 1
+				var counter_col := x0 + w - 2
+				for i in counters:
+					items.append({ "tipo": "barra_bar", "celda": Vector2i(counter_col, y0 + i), "rot": 3 })
+				for i in mini(counters, 4):
+					items.append({ "tipo": "taburete", "celda": Vector2i(counter_col + 1, y0 + i), "rot": 0 })
+			else:
+				var counters := maxi(1, w - 1)
+				var counter_row := y0 + h - 2 if h >= 3 else y0
+				for i in counters:
+					items.append({ "tipo": "barra_bar", "celda": Vector2i(x0 + i, counter_row), "rot": 0 })
 				if h >= 2:
-					items.append({ "tipo": "taburete", "celda": Vector2i(x0 + i, counter_row + 1), "rot": 0 })
+					for i in mini(counters, 4):
+						items.append({ "tipo": "taburete", "celda": Vector2i(x0 + i, counter_row + 1), "rot": 0 })
 		"cocina":
 			# El pase en el borde, con su lado de recoger hacia fuera (lo más cerca posible de
 			# la entrada); el fogón al fondo, con el cocinero dentro; y la cafetera.
@@ -1393,14 +1465,31 @@ func plan_equipment(tipo: String, rect: Rect2i) -> Array[Dictionary]:
 					item.erase("d")
 					items.append(item)
 		"almacen":
-			# Estanterías contra la pared del fondo de la despensa.
-			for i in clampi(w - 1, 1, 3) if h >= 2 else 1:
-				items.append({ "tipo": "estanteria_despensa", "celda": Vector2i(x0 + i, y0), "rot": 0 })
+			# Estanterías contra la pared más larga de la despensa (la del fondo o la izquierda).
+			if h > w and w >= 2:
+				for i in clampi(h - 1, 1, 3):
+					items.append({ "tipo": "estanteria_despensa", "celda": Vector2i(x0, y0 + i), "rot": 3 })
+			else:
+				for i in clampi(w - 1, 1, 3) if h >= 2 else 1:
+					items.append({ "tipo": "estanteria_despensa", "celda": Vector2i(x0 + i, y0), "rot": 0 })
 		"despacho":
+			# La silla (la casilla de uso) siempre dentro: si no, al levantar las paredes se
+			# queda al otro lado. Mejor con la mesa de espaldas a una pared, y primero a la del
+			# fondo (la pantalla mira a la cámara), luego a la de la izquierda.
+			var desks: Array[Dictionary] = []
 			for y in range(y0, y0 + h):
 				for x in range(x0, x0 + w):
-					for rot in 4:
-						# Con la silla también dentro, no al otro lado de la pared.
-						if rect.has_point(Vector2i(x, y) + rotate_cell(v2i(catalog["ordenador"]["uso"]), rot)):
-							items.append({ "tipo": "ordenador", "celda": Vector2i(x, y), "rot": rot, "uno": "ordenador" })
+					for rot in [3, 2, 0, 1]:
+						var c := Vector2i(x, y)
+						var chair := c + rotate_cell(v2i(catalog.get("ordenador", {}).get("uso", [-1, 0])), rot)
+						if not rect.has_point(chair):
+							continue
+						var against_wall := not rect.has_point(c - (chair - c))
+						# sort_custom no respeta el orden de los empates: el sitio también cuenta.
+						var rank := ([3, 2, 0, 1].find(rot) + (0 if against_wall else 10)) * 1000 + (y - y0) * w + (x - x0)
+						desks.append({ "tipo": "ordenador", "celda": c, "rot": rot, "uno": "ordenador", "orden": rank })
+			desks.sort_custom(func(a: Dictionary, b: Dictionary): return a["orden"] < b["orden"])
+			for d in desks:
+				d.erase("orden")
+				items.append(d)
 	return items

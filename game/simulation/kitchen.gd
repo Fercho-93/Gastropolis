@@ -5,13 +5,24 @@ extends RefCounted
 ## CLAUDE.md), que conserva los mismos nombres públicos como envoltorios finos.
 ##
 ## Los cocineros se mueven por la cocina según cómo va el plato (docs/IA_PERSONAJES.md, 3.5):
-## nevera → encimera → fogón, horno o plancha (según la receta) → pase. El tiempo de cada plato
+## cada receta tiene sus pasos (RecipeSteps): nevera, encimera, fogón, horno, plancha, pase. El tiempo de cada plato
 ## no cambia por moverse (el equilibrio es el de siempre): lo que cambia es que se ve qué hacen
 ## y, cuando la cocina no da abasto, se nota (van con prisa, avisan y se agobian).
 ## Los platos que llegan a la cola (comidas, bebidas, postres, cafés...) se tratan todos igual:
 ## cada receta trae su tiempo y su equipo.
 
+## Muebles que sirven para cada sitio de una receta.
+const PIECES := {
+	"nevera": ["nevera", "nevera_bajo"], "encimera": ["mesa_acero", "mesa_acero_balda", "nevera_bajo"], "horno": ["horno"],
+	"plancha": ["plancha"], "freidora": ["freidora"], "pase": ["pase", "pase_caliente"], "cafetera": ["cafetera"],
+}
+
 var sim: RestaurantSim
+## Platos terminados que esperan en el pase a que los recojan: [{grupo, receta}]. Solo es para
+## verlos: cuántos hay listos lo lleva cada grupo.
+var pass_dishes: Array[Dictionary] = []
+## Por dónde va el gestor cuando cocina él.
+var manager_cooking: ManagerCooking
 ## Parámetros de "cocina" de personal_ia.json.
 var cfg: Dictionary
 ## Sitios de la cocina (nevera, encimera, pase, horno, plancha) de cada cocinero, calculados
@@ -19,9 +30,10 @@ var cfg: Dictionary
 var _spots: Dictionary = {}
 var _spots_layout: RestaurantLayout = null
 var _spots_furniture := -1
-## Hacia dónde mira el cocinero en cada sitio de la cocina (hacia el mueble que usa).
+var _spots_cooks := -1
+## Hacia dónde se mira en cada sitio de la cocina y qué mueble es: sitio+casilla -> [hacia, tipo].
 var _look: Dictionary = {}
-## Pasos de una receta y cuándo está desbordada (de personal_ia.json).
+## Pasos de una receta que no tenga los suyos (RecipeSteps) y cuándo está desbordada (de personal_ia.json).
 var _steps: Array = []
 var _swamp_limit := 2.5
 ## Último minuto en que se avisó de que la cocina no da abasto.
@@ -31,6 +43,7 @@ var _warned_at := -1000.0
 func _init(restaurant: RestaurantSim, config: Dictionary) -> void:
 	sim = restaurant
 	cfg = config
+	manager_cooking = ManagerCooking.new(sim)
 	_steps = cfg.get("pasos", [])
 	_swamp_limit = float(cfg.get("desbordada", 2.5))
 	# Si se mueven muebles, los sitios de la cocina pueden cambiar.
@@ -121,86 +134,153 @@ func _follow_recipe(c: StaffMember, swamped: bool) -> void:
 			ticket = t
 	var total := maxf(0.01, float(ticket.get("total", ticket["tiempo"])))
 	var done := clampf(1.0 - float(ticket["tiempo"]) / total, 0.0, 1.0)
-	var index := _steps.size() - 1
-	for i in _steps.size():
-		if done < float(_steps[i]["hasta"]):
-			index = i
-			break
+	var step := step_for(ticket, ticket["receta"], done, c.id, c.home, c.kitchen_step, swamped)
 	# Mientras siga en el mismo paso del mismo plato, no hay nada que recalcular.
-	if c.kitchen_step.get("paso", -1) == index and is_same(c.kitchen_step.get("plato"), ticket) and c.kitchen_step.get("prisa") == swamped:
+	if is_same(step, c.kitchen_step):
 		return
-	var step: Dictionary = _steps[index] if index >= 0 else {}
+	if c.kitchen_step.get("celda", RestaurantLayout.NONE) != step["celda"]:
+		c.mover.go_to(sim.layout, step["celda"])
+	c.kitchen_step = step
+
+
+## Qué paso toca con esta fracción del plato hecha: {paso, plato, sitio, celda, mira, mueble,
+## actividad, texto, receta, prisa}. `key` y `home`: quién cocina y su fogón. Si es el mismo
+## paso que `now`, devuelve ese mismo diccionario.
+func step_for(ticket: Dictionary, recipe_id: String, done: float, key: int, home: Vector2i, now: Dictionary, swamped := false) -> Dictionary:
+	var steps := RecipeSteps.of(recipe_id, _steps)
+	var index := RecipeSteps.index_at(steps, done)
+	if now.get("paso", -1) == index and is_same(now.get("plato"), ticket) and now.get("prisa") == swamped and now.get("puesto") == home:
+		return now
+	var step: Dictionary = steps[index] if index >= 0 else {}
 	var place: String = step.get("sitio", "fuego")
 	var activity: String = step.get("actividad", "remover")
-	if place == "fuego":
-		# El horno o la plancha, si la receta los pide; si no, su fogón.
-		var equipment: Array = sim.recipes[ticket["receta"]].get("equipo", [])
-		for tag in ["horno", "plancha"]:
-			if equipment.has(tag) and spot(tag, c) != RestaurantLayout.NONE:
-				place = tag
-				break
-	var cell := c.home if place == "fuego" else spot(place, c)
+	var cell := home if place == "fuego" else spot_at(place, key, home)
 	if cell == RestaurantLayout.NONE:
-		cell = c.home
-		activity = "remover"
-	if c.kitchen_step.get("celda", RestaurantLayout.NONE) != cell:
-		c.mover.go_to(sim.layout, cell)
-	c.kitchen_step = { "paso": index, "plato": ticket, "sitio": place, "celda": cell, "actividad": activity,
-			"receta": ticket["receta"], "prisa": swamped,
-			"mira": Vector2i(1, 0) if cell == c.home else _look.get(cell, Vector2i(1, 0)) }
+		for other in RecipeSteps.INSTEAD.get(place, []):
+			cell = spot_at(other, key, home)
+			if cell != RestaurantLayout.NONE:
+				place = other
+				break
+	if cell == RestaurantLayout.NONE:
+		cell = home
+		place = "fuego"
+		activity = RecipeSteps.AT_STOVE.get(activity, "remover")
+	if cell != home and _claimed(cell, key):
+		# Lo está usando otro: mientras, sigue en su fogón en vez de hacer cola en medio.
+		cell = home
+		place = "fuego"
+		if not activity in ["emplatar", "servir"]:
+			activity = "vigilar"
+	var look: Array = station_look(home) if place == "fuego" else _look.get(_look_key(place, cell), [Vector2i(1, 0), "", ""])
+	return { "paso": index, "plato": ticket, "sitio": place, "celda": cell, "actividad": activity, "texto": step.get("texto", ""),
+			"receta": recipe_id, "prisa": swamped, "puesto": home, "mira": look[0], "mueble": look[1], "acabado": look[2] }
+
+
+## ¿Hay otro cocinando en esta casilla, o yendo a ella?
+func _claimed(cell: Vector2i, key: int) -> bool:
+	if key != ManagerCooking.KEY and sim.manager.cooking.get("celda", RestaurantLayout.NONE) == cell:
+		return true
+	for c in sim.cooks():
+		if c.id != key and c.kitchen_step.get("celda", RestaurantLayout.NONE) == cell:
+			return true
+	return false
+
+
+## Hacia dónde está el fogón de un puesto de cocina: los que se compran pueden estar girados.
+func station_look(home: Vector2i) -> Array:
+	var layout := sim.layout
+	for f in layout.furniture:
+		var def: Dictionary = layout.catalog.get(f["tipo"], {})
+		if def.get("puesto", false) and f["celda"] + RestaurantLayout.rotate_cell(RestaurantLayout.v2i(def["uso"]), f["rot"]) == home:
+			return [f["celda"] - home, f["tipo"], f.get("variante", "")]
+	return [Vector2i(1, 0), "fogon", ""]
+
+
+## El aparato que usa este cocinero para un sitio de la receta: {celda, hacia} (hacia = donde
+## se pone él), o {} si la cocina no lo tiene. Un gesto al calor sin su aparato va al fogón.
+func appliance(place: String, key: int, home: Vector2i) -> Dictionary:
+	var cell := home if place == "fuego" else spot_at(place, key, home)
+	var at_stove := place == "fuego" or cell == RestaurantLayout.NONE
+	var look: Vector2i = station_look(home)[0] if at_stove else _look[_look_key(place, cell)][0]
+	return { "sitio": "fuego" if at_stove else place, "celda": (home if at_stove else cell) + look, "hacia": -look }
+
+
+## Quita del pase los platos de este grupo (o solo `count` de ellos).
+func clear_pass(g: CustomerGroup, count := 1000) -> void:
+	for i in range(pass_dishes.size() - 1, -1, -1):
+		if count > 0 and pass_dishes[i]["grupo"] == g:
+			pass_dishes.remove_at(i)
+			count -= 1
+
+
+static func _look_key(place: String, cell: Vector2i) -> String:
+	return "%s%s" % [place, cell]
 
 
 ## Casilla desde la que se usa un sitio de la cocina ("nevera", "encimera", "pase", "horno",
-## "plancha") para este cocinero, o NONE si la cocina no lo tiene o no se llega. Se guarda
-## hasta que cambie el plano.
+## "plancha", "cafetera") para este cocinero, o NONE si la cocina no lo tiene o no se llega.
+## Se guarda hasta que cambie el plano.
 func spot(place: String, c: StaffMember) -> Vector2i:
-	if _spots_layout != sim.layout or _spots_furniture != sim.layout.furniture.size():
+	return spot_at(place, c.id, c.home)
+
+
+func spot_at(place: String, key: int, home: Vector2i) -> Vector2i:
+	var cooks := sim.cooks().size()
+	if _spots_layout != sim.layout or _spots_furniture != sim.layout.furniture.size() or _spots_cooks != cooks:
+		_spots_cooks = cooks
 		_spots_layout = sim.layout
 		_spots_furniture = sim.layout.furniture.size()
 		_spots.clear()
 		_look.clear()
-	if not _spots.has(c.id):
-		_spots[c.id] = {}
-	var mine: Dictionary = _spots[c.id]
-	if not mine.has(place) or mine[place][0] != c.home:
-		mine[place] = [c.home, _find_spot(place, c.home)]
+	if not _spots.has(key):
+		_spots[key] = {}
+	var mine: Dictionary = _spots[key]
+	if not mine.has(place) or mine[place][0] != home:
+		mine[place] = [home, _find_spot(place, home)]
 	return mine[place][1]
 
 
 func _find_spot(place: String, home: Vector2i) -> Vector2i:
 	var layout := sim.layout
-	var anchors: Array[Vector2i] = []
-	var kinds := { "nevera": ["nevera"], "encimera": ["mesa_acero"], "horno": ["horno"], "plancha": ["plancha"], "pase": ["pase"] }
+	# Cada mueble que vale: [casilla, qué es, hacia dónde da su frente].
+	var anchors: Array = []
 	for f in layout.furniture:
-		if kinds.get(place, []).has(f["tipo"]):
-			anchors.append_array(layout.footprint(f["tipo"], f["celda"], f["rot"])["solid"])
+		if PIECES.get(place, []).has(f["tipo"]):
+			for cell in layout.footprint(f["tipo"], f["celda"], f["rot"])["solid"]:
+				anchors.append([cell, f["tipo"], RestaurantLayout.rotate_cell(Vector2i(0, 1), f["rot"]), f.get("variante", "")])
 	# La cocina de fábrica: la encimera es su barra, y el pase está al otro lado de ella.
 	if anchors.is_empty() and place == "encimera":
-		anchors = layout.counter_cells.duplicate()
+		for c in layout.counter_cells:
+			anchors.append([c, "barra", Vector2i.ZERO])
 	if anchors.is_empty() and place == "pase" and layout.pass_cell != RestaurantLayout.NONE:
 		for c in layout.counter_cells:
 			if absi(c.x - layout.pass_cell.x) <= 1 and absi(c.y - layout.pass_cell.y) <= 1:
-				anchors.append(c)
+				anchors.append([c, "barra", Vector2i.ZERO])
 	# No vale un sitio al que solo se llega pasando por el puesto de otro cocinero: en una
 	# cocina estrecha se quedaría atascado detrás de él.
 	var others: Array[Vector2i] = []
-	for st in layout.cook_stations:
-		if st != home:
-			others.append(st)
+	for c in sim.cooks():
+		if c.home != home:
+			others.append(c.home)
 	var best := RestaurantLayout.NONE
 	var best_d := INF
 	for a in anchors:
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-			var cell: Vector2i = a + d
-			if not _in_kitchen(cell) or not layout.can_stand(cell) or cell == layout.pass_cell:
+			var cell: Vector2i = a[0] + d
+			if not _in_kitchen(cell) or not layout.can_stand(cell) or cell == layout.pass_cell or layout.wall_between(a[0], cell):
 				continue
-			if layout.cook_stations.has(cell) and cell != home:
+			if others.has(cell):
 				continue  # El puesto de otro cocinero.
 			var dist := Vector2(cell - home).length()
+			if a[1] == "barra" and layout.objects.get("cafetera", {}).get("celda", RestaurantLayout.NONE) == a[0]:
+				dist += 5.0  # Con la cafetera encima no queda sitio para trabajar.
+			# La nevera y el horno se abren por delante: por detrás o de lado, solo si no hay otra.
+			if place in ["nevera", "horno", "plancha", "freidora", "cafetera"] and d != a[2]:
+				dist += 20.0
 			if dist < best_d and (cell == home or not layout.find_path(home, cell, others).is_empty()):
 				best = cell
 				best_d = dist
-				_look[cell] = a - cell
+				_look[_look_key(place, cell)] = [a[0] - cell, a[1], a[3] if a.size() > 3 else ""]
 	return best
 
 
@@ -250,6 +330,8 @@ func finish_dish(cook, ticket: Dictionary, penalty := 0.0) -> void:
 	var quality: float = float(ticket["calidad"]) - sim.prepared.reheat_penalty() if ticket.get("hecho", false) else _dish_quality(cook, ticket)
 	g.food_quality_sum += clampf(quality - penalty, 0.0, 100.0)
 	g.dishes_ready += 1
+	pass_dishes = pass_dishes.filter(func(d): return d["grupo"].state == CustomerGroup.State.ESPERANDO_COMIDA)
+	pass_dishes.append({ "grupo": g, "receta": recipe_id })
 	sim.day_stats["platos"][recipe_id] = sim.day_stats["platos"].get(recipe_id, 0) + 1
 	sim.service_event.emit("plato_listo", cook.mover.last_cell)
 
@@ -301,6 +383,8 @@ func manager_next_prep(w) -> bool:
 	var dish := String(sim.recipes[recipe_id]["nombre"]).to_lower()
 	w.task["fase"] = "atender"
 	w.task["tiempo"] = _prep_minutes(sim.prepared.base_minutes(ticket), recipe_id == sim.manager.last_prepared)
+	w.task["total"] = w.task["tiempo"]
+	w.task["receta"] = recipe_id
 	w.task["texto"] = "Preparando " + dish
 	if ticket.has("tanda"):
 		w.task["texto"] = "Adelantando %d de %s" % [ticket["tanda"], dish]
@@ -318,6 +402,7 @@ func manager_put_on_fire() -> void:
 			return
 		ticket = sim.kitchen_queue.pop_front()
 	ticket["tiempo"] = _minutes_for(sim.prepared.base_minutes(ticket), sim.manager.velocidad) * (1.0 - RestaurantSim.PREP_SHARE)
+	ticket["total"] = ticket["tiempo"]
 	ticket["listo"] = false
 	ticket["espera"] = 0.0
 	sim.manager.last_prepared = ticket["receta"]

@@ -246,20 +246,13 @@ func is_carrying_box() -> bool:
 	return task.get("fase", "") == "llevar_caja"
 
 
-## Qué hace el cocinero según el paso de la receta en que va (Kitchen).
-const KITCHEN_STEP_TEXT := {
-	"nevera": "cogiendo género de la nevera", "encimera": "cortando en la encimera",
-	"fuego": "al fuego", "horno": "con el horno", "plancha": "en la plancha", "pase": "emplatando en el pase",
-}
-
-
 func describe_task() -> String:
 	if not personal.is_empty() and task.is_empty() and tickets.is_empty():
 		return String(personal.get("texto", "Libre"))
 	if puesto == ROLE_COOK:
 		if tickets.is_empty():
 			return "Libre"
-		var where: String = KITCHEN_STEP_TEXT.get(kitchen_step.get("sitio", ""), "")
+		var where := String(kitchen_step.get("texto", "")).to_lower()
 		return "Cocinando %d plato(s)%s" % [tickets.size(), " · " + where if where != "" else ""]
 	match task.get("tipo", ""):
 		"pedido": return "Tomando nota"

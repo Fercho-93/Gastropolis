@@ -121,6 +121,7 @@ func _fill_games() -> void:
 		_game_list.add_child(Editorial.hairline())
 		if i == _selected:
 			row.set_selected(true)
+	TouchList.prepare(_game_list.get_parent())
 
 
 func _select(i: int) -> void:
@@ -156,6 +157,7 @@ func _fill_saves() -> void:
 	forget.size_flags_horizontal = Control.SIZE_SHRINK_END
 	forget.pressed.connect(_confirm_delete.bind(forget, func(): Game.library.delete_game(game["partida"])))
 	_save_list.add_child(forget)
+	TouchList.prepare(_save_list.get_parent())
 
 
 ## Fila de un guardado: tipo, día y hora de juego, dinero, cuándo; Borrar y Cargar.

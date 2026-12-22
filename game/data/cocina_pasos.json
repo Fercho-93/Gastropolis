@@ -1,0 +1,104 @@
+{
+	"_nota": "Cómo se hace cada receta, paso a paso: lo siguen los cocineros y el gestor cuando cocina él. 'hasta' = fracción del plato hecha al acabar el paso; 'sitio' = dónde se pone (nevera, encimera, fuego, horno, plancha, freidora, cafetera, pase; si la cocina no lo tiene, el que haga sus veces); 'actividad' = gesto y utensilios (BotCooking); 'texto' = lo que se lee en su ficha. No cambian lo que tarda el plato.",
+	"recetas": {
+		"ensalada_mixta": [
+			{ "hasta": 0.15, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo la verdura" },
+			{ "hasta": 0.5, "sitio": "encimera", "actividad": "cortar", "texto": "Cortando lechuga y tomate" },
+			{ "hasta": 0.68, "sitio": "encimera", "actividad": "alinar", "texto": "Aliñando la ensalada" },
+			{ "hasta": 0.86, "sitio": "encimera", "actividad": "mezclar", "texto": "Mezclando la ensalada" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Emplatando" }
+		],
+		"tortilla_patatas": [
+			{ "hasta": 0.1, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo huevos y patatas" },
+			{ "hasta": 0.28, "sitio": "encimera", "actividad": "cortar", "texto": "Cortando las patatas" },
+			{ "hasta": 0.48, "sitio": "fuego", "actividad": "freir", "texto": "Friendo las patatas" },
+			{ "hasta": 0.6, "sitio": "encimera", "actividad": "batir", "texto": "Batiendo los huevos" },
+			{ "hasta": 0.76, "sitio": "fuego", "actividad": "sofreir", "texto": "Cuajando la tortilla" },
+			{ "hasta": 0.9, "sitio": "fuego", "actividad": "voltear", "texto": "Dándole la vuelta a la tortilla" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Emplatando" }
+		],
+		"paella_marisco": [
+			{ "hasta": 0.09, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo el marisco" },
+			{ "hasta": 0.2, "sitio": "encimera", "actividad": "cortar", "texto": "Picando el tomate" },
+			{ "hasta": 0.36, "sitio": "fuego", "actividad": "sofreir", "texto": "Haciendo el sofrito" },
+			{ "hasta": 0.45, "sitio": "fuego", "actividad": "echar", "texto": "Echando el arroz" },
+			{ "hasta": 0.66, "sitio": "fuego", "actividad": "sofreir", "texto": "Repartiendo el arroz" },
+			{ "hasta": 0.92, "sitio": "fuego", "actividad": "vigilar", "texto": "Vigilando la paella" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Emplatando" }
+		],
+		"pollo_asado": [
+			{ "hasta": 0.1, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo el pollo" },
+			{ "hasta": 0.22, "sitio": "encimera", "actividad": "alinar", "texto": "Aliñando el pollo" },
+			{ "hasta": 0.34, "sitio": "encimera", "actividad": "cortar", "texto": "Cortando las patatas" },
+			{ "hasta": 0.44, "sitio": "horno", "actividad": "hornear", "texto": "Metiendo el pollo en el horno" },
+			{ "hasta": 0.82, "sitio": "horno", "actividad": "vigilar_horno", "texto": "Vigilando el horno" },
+			{ "hasta": 0.91, "sitio": "horno", "actividad": "sacar_horno", "texto": "Sacando el pollo del horno" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Emplatando" }
+		],
+		"entrecot": [
+			{ "hasta": 0.12, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo la carne" },
+			{ "hasta": 0.26, "sitio": "encimera", "actividad": "alinar", "texto": "Salpimentando la carne" },
+			{ "hasta": 0.72, "sitio": "plancha", "actividad": "plancha", "texto": "Marcando la carne en la brasa" },
+			{ "hasta": 0.88, "sitio": "fuego", "actividad": "flambear", "texto": "Flambeando la salsa" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Emplatando" }
+		],
+		"macarrones_queso": [
+			{ "hasta": 0.1, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo el queso" },
+			{ "hasta": 0.36, "sitio": "fuego", "actividad": "remover", "texto": "Cociendo la pasta" },
+			{ "hasta": 0.5, "sitio": "fuego", "actividad": "sofreir", "texto": "Haciendo la salsa de tomate" },
+			{ "hasta": 0.6, "sitio": "encimera", "actividad": "decorar", "texto": "Cubriendo de queso" },
+			{ "hasta": 0.69, "sitio": "horno", "actividad": "hornear", "texto": "Metiendo la fuente en el horno" },
+			{ "hasta": 0.83, "sitio": "horno", "actividad": "vigilar_horno", "texto": "Gratinando" },
+			{ "hasta": 0.91, "sitio": "horno", "actividad": "sacar_horno", "texto": "Sacando la fuente del horno" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Emplatando" }
+		],
+		"patatas_bravas": [
+			{ "hasta": 0.1, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo el tomate y el pimentón" },
+			{ "hasta": 0.32, "sitio": "encimera", "actividad": "cortar", "texto": "Cortando las patatas" },
+			{ "hasta": 0.6, "sitio": "freidora", "actividad": "freir_cesta", "texto": "Friendo las patatas" },
+			{ "hasta": 0.78, "sitio": "fuego", "actividad": "sofreir", "texto": "Haciendo la salsa brava" },
+			{ "hasta": 0.88, "sitio": "encimera", "actividad": "alinar", "texto": "Echando la salsa brava" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Emplatando" }
+		],
+		"croquetas": [
+			{ "hasta": 0.1, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo la leche" },
+			{ "hasta": 0.34, "sitio": "fuego", "actividad": "remover", "texto": "Ligando la bechamel" },
+			{ "hasta": 0.58, "sitio": "encimera", "actividad": "amasar", "texto": "Dando forma a las croquetas" },
+			{ "hasta": 0.88, "sitio": "freidora", "actividad": "freir_cesta", "texto": "Friendo las croquetas" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Emplatando" }
+		],
+		"flan": [
+			{ "hasta": 0.4, "sitio": "nevera", "actividad": "nevera", "texto": "Sacando el flan" },
+			{ "hasta": 0.75, "sitio": "encimera", "actividad": "alinar", "texto": "Echando el caramelo" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Emplatando" }
+		],
+		"tarta_queso": [
+			{ "hasta": 0.35, "sitio": "nevera", "actividad": "nevera", "texto": "Sacando la tarta" },
+			{ "hasta": 0.58, "sitio": "encimera", "actividad": "cortar", "texto": "Cortando una porción" },
+			{ "hasta": 0.8, "sitio": "encimera", "actividad": "decorar", "texto": "Adornando la tarta" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Emplatando" }
+		],
+		"agua_mineral": [
+			{ "hasta": 0.35, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo el agua" },
+			{ "hasta": 0.85, "sitio": "encimera", "actividad": "servir", "texto": "Sirviendo el agua" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Dejándola en el pase" }
+		],
+		"refresco": [
+			{ "hasta": 0.35, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo el refresco" },
+			{ "hasta": 0.85, "sitio": "encimera", "actividad": "servir", "texto": "Sirviendo el refresco" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Dejándolo en el pase" }
+		],
+		"cana": [
+			{ "hasta": 0.8, "sitio": "encimera", "actividad": "servir", "texto": "Tirando la caña" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Dejándola en el pase" }
+		],
+		"copa_vino": [
+			{ "hasta": 0.8, "sitio": "encimera", "actividad": "servir", "texto": "Sirviendo el vino" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Dejándolo en el pase" }
+		],
+		"cafe": [
+			{ "hasta": 0.8, "sitio": "cafetera", "actividad": "cafe_maquina", "texto": "Haciendo el café" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Dejándolo en el pase" }
+		]
+	}
+}

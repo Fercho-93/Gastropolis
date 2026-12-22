@@ -20,6 +20,12 @@ El detalle de cada cambio está en los pull requests y en `docs/GDD.md`, apartad
 - Habitaciones hechas repasadas: todo queda dentro, con su puerta de verdad, que se puede poner
   en el lado que se quiera (al construir o después), y «Revisar habitaciones» para arreglar las
   que quedaron mal.
+- Aspecto de cuadro: pinceladas, luz suave, prado y calle de adoquines, con muebles más
+  detallados y cocinas a color.
+- El gestor cocina él mismo, paso a paso, y se ve todo lo que se está cocinando.
+- Baños separados para mujeres y hombres, con cabinas individuales.
+- El ordenador del despacho se desliza con el dedo desde cualquier punto.
+- Arreglado: un cliente podía quedarse para siempre recogiendo el abrigo.
 
 ## v0.0 · Base (hito 0)
 

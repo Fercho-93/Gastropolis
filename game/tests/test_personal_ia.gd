@@ -226,7 +226,7 @@ static func _team(t) -> void:
 static func _kitchen_steps(t) -> void:
 	var sim := _quiet_sim(t, 15)
 	var c: StaffMember = sim.cooks()[0]
-	var recipe_id: String = sim.menu.keys()[0]
+	var recipe_id := "tortilla_patatas"
 	c.tickets = [{ "receta": recipe_id, "tiempo": 10.0, "total": 10.0 }]
 	sim.kitchen._follow_recipe(c, false)
 	var fridge := sim.kitchen.spot("nevera", c)
@@ -241,7 +241,7 @@ static func _kitchen_steps(t) -> void:
 	c.tickets[0]["tiempo"] = 0.5
 	sim.kitchen._follow_recipe(c, false)
 	t.check(c.kitchen_step.get("sitio", "") == "pase", "y termina en el pase")
-	t.check(c.describe_task().contains("pase"), "la ficha cuenta en qué paso va: %s" % c.describe_task())
+	t.check(c.describe_task().contains("emplatando"), "la ficha cuenta en qué paso va: %s" % c.describe_task())
 	# Un sitio al que solo se llega pasando por el puesto del otro cocinero no vale.
 	var other: StaffMember = sim.cooks()[1]
 	for place in ["nevera", "encimera", "pase"]:

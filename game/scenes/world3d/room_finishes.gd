@@ -4,7 +4,7 @@ extends Node3D
 ## Se rehace entero cuando cambian los suelos o las paredes (es barato). La luz de las
 ## cristales cambian con la hora (set_night); las lámparas las enciende DayLight.
 
-const STREET_COLOR := Color("9aa3a8")
+const STREET_COLOR := Color("fffaf0")
 const FRAME_COLOR := Color("f4f1ea")
 const WARM := Color("ffd9a0")
 const THICKNESS := 0.2
@@ -50,6 +50,7 @@ func setup(restaurant_sim: RestaurantSim) -> void:
 	_frame_mat = StandardMaterial3D.new()
 	_frame_mat.albedo_color = FRAME_COLOR
 	_frame_mat.roughness = 0.6
+	PaintLook.paint(_frame_mat)
 	_highlight = MeshInstance3D.new()
 	_highlight.mesh = BoxMesh.new()
 	var hm := StandardMaterial3D.new()
@@ -136,8 +137,11 @@ func _build_floors() -> void:
 ## Material de un estilo de suelo (lo comparten todos sus trozos).
 func _floor_material(key: String) -> ShaderMaterial:
 	var layout := sim.layout
+	if key == LotPlan.GRASS:
+		return Meadow.lot_material()
 	var mat := ShaderMaterial.new()
 	mat.shader = FINISH_SHADER
+	mat.set_shader_parameter("brush_tex", PaintLook.BRUSH)
 	mat.set_shader_parameter("use_color", true)
 	if layout.floor_catalog.has(key):
 		# Textura continua en coordenadas del mundo: el suelo es una sola pieza, sin
@@ -146,6 +150,12 @@ func _floor_material(key: String) -> ShaderMaterial:
 		var surface := clampf(0.85 - 0.5 * float(def.get("brillo", 0.4)), 0.35, 0.9)
 		_finish_params(mat, "f", key, surface, float(def.get("relieve", 0.0)), 0.5)
 		mat.set_shader_parameter("specular", 0.6)
+	elif key == "calle":
+		# La acera, de losas de piedra.
+		mat.set_shader_parameter("albedo_tex", PaintLook.SLABS)
+		mat.set_shader_parameter("has_texture", true)
+		mat.set_shader_parameter("uv_scale", 0.4)
+		mat.set_shader_parameter("roughness", 0.95)
 	else:
 		mat.set_shader_parameter("roughness", 0.85)
 	return mat
@@ -514,6 +524,7 @@ func _trim_mat(key: String, color: Color) -> StandardMaterial3D:
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = color
 		mat.roughness = 0.75
+		PaintLook.paint(mat)
 		_wall_mats["trim_" + key] = mat
 	return _wall_mats["trim_" + key]
 
@@ -757,6 +768,7 @@ func _style_mat(id: String) -> Material:
 	var def: Dictionary = sim.layout.wall_catalog.get("estilos", {}).get(id, {})
 	var mat := ShaderMaterial.new()
 	mat.shader = FINISH_SHADER
+	mat.set_shader_parameter("brush_tex", PaintLook.BRUSH)
 	if FinishTextures.wall_texture(id) != null:
 		_finish_params(mat, "w", id, float(def.get("rugosidad", 0.85)), float(def.get("relieve", 0.0)), 1.0)
 	else:
@@ -904,6 +916,12 @@ func _build_rooms() -> void:
 		if room.get("libre", false) and room["tipo"] == RoomUsage.DEFAULT:
 			# Habitación libre sin equipo: aún no es nada (sus muebles lo decidirán).
 			text = "SALA"
+		if room["tipo"] == "aseos":
+			var public := Bathrooms.public_of(layout, room)
+			if public != Bathrooms.EVERYONE:
+				text = public.to_upper()
+			elif Bathrooms.capacity(layout, room) > 1:
+				text = "BAÑOS MIXTOS"
 		var warn := not missing.is_empty()
 		if warn:
 			text += "\nfalta: " + ", ".join(missing).to_lower()

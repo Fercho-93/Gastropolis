@@ -87,6 +87,9 @@ Claude propone; el dueño decide. Si una petición choca con el diseño ya acord
 # Pruebas (desde la raíz del repo). Deben pasar siempre antes de un push.
 godot --headless --path game -s res://tests/run_tests.gd
 
+# Más rápido: en cuatro partes a la vez (hay que mirar el resultado de las cuatro)
+for k in 1 2 3 4; do godot --headless --path game -s res://tests/run_tests.gd -- --parte=$k/4 & done; wait
+
 # Primera vez en una máquina nueva: importar el proyecto
 godot --headless --path game --import
 ```
@@ -109,6 +112,7 @@ game/
   build_info.gd  versión del juego (la reescribe la publicación)
 tools/
   sonidos/       preparar_elevenlabs.py (bucles y niveles de los sonidos) y README con las descripciones usadas
+  texturas/      pintar.py: pinceladas, adoquines, losas y manchas de `scenes/world3d/texturas/`
 docs/
   GDD.md         documento de diseño: la "biblia" del juego
   MOBILIARIO.md  diseño detallado de muebles, colecciones y ambiente
@@ -120,13 +124,14 @@ docs/
 |---|---|---|---|
 | Clientes (IA) | `simulation/restaurant_sim.gd`, `population.gd`, `neighbor.gd`, `person_sheet.gd`, `satisfaction.gd` | `perfiles.json`, `rasgos.json`, `demand.json` | GDD 5.1.1, 5.7 |
 | Personal (IA) | `simulation/staff_member.gd`, `schedule.gd`, `restaurant_sim.gd` | — | GDD 5.4 |
-| Cocina e inventario | `simulation/inventory.gd`, `suppliers.gd` (a quién se compra), `pantry.gd` (lotes, sitio, cajas), `prepared_dishes.gd` (platos hechos), `kitchen.gd`, `recipe_costing.gd`; `ui/pantry_section.gd`, `ui/kitchen_section.gd` | `recipes.json`, `ingredients.json`, `proveedores.json`, `despensa.json` | GDD 5.5, 5.6 |
+| Cocina e inventario | `simulation/kitchen.gd`, `recipe_steps.gd` (pasos de cada receta), `manager_cooking.gd` (el gestor cocinando), `inventory.gd`, `suppliers.gd` (a quién se compra), `pantry.gd` (lotes, sitio, cajas), `prepared_dishes.gd` (platos hechos), `recipe_costing.gd`; `scenes/characters/bot_cooking.gd` (gestos y utensilios), `scenes/world3d/dish_models.gd` (platos), `kitchen_view.gd` (lo que está al fuego y en el pase); `ui/pantry_section.gd`, `ui/kitchen_section.gd` | `recipes.json`, `cocina_pasos.json`, `ingredients.json`, `proveedores.json`, `despensa.json` | GDD 5.5, 5.6 |
 | Economía y finanzas | `simulation/restaurant_sim.gd`, `ui/day_report.gd` | `restaurant_start.json`, `locales.json` | GDD 5.9 |
 | Construcción y mobiliario | `simulation/restaurant_layout.gd`, `local_expansion.gd`, `room_presets.gd` (habitaciones hechas), `room_door.gd` (dónde va la puerta), `room_review.gd` (qué está mal y cómo se arregla), `scenes/build/`, `ui/build_panel.gd` | `muebles.json`, `colecciones.json`, `habitaciones.json`, `suelos.json`, `paredes.json` | GDD 5.3, MOBILIARIO.md |
+| Baños | `simulation/bathrooms.gd`, `customers.gd`, `scenes/world3d/bathroom_models.gd`, `bathroom_view.gd` | `muebles.json`, `clientes_ia.json` | GDD 5.3 |
 | Barrio | `simulation/population.gd`, `restaurant_sim.gd` | `barrios.json` | GDD 5.1 |
 | Partidas y menús | `simulation/save_game.gd` (qué se guarda), `simulation/save_library.gd` (los guardados de cada partida en `user://partidas`), `simulation/game.gd` (cuándo se guarda), `scenes/start/` (menú principal, elegir barrio y local), `ui/save_browser.gd`, `ui/game_menu.gd` | — | GDD 10 |
 | Gestor (avatar) | `simulation/manager.gd`, `mover.gd` | — | GDD 2, 5.4.1 |
-| Gráficos y cámara | `scenes/world3d/`, `scenes/characters/` | — | GDD 6 |
+| Gráficos y cámara | `scenes/world3d/` (muebles: `furniture_models.gd`, `table_models.gd`, `decor_models.gd`, `kitchen_models.gd`, `room_models.gd`, `fixture_models.gd`, `shapes.gd`, `mesh_merge.gd`; aspecto de cuadro: `paint_look.gd`; entorno: `meadow.gd` y sus `.gdshader`), `scenes/characters/` | `acabados.json`, `iluminacion.json` | GDD 6, MOBILIARIO 7 |
 | Interfaz | `ui/` | `ui/theme/` | GDD 7 |
 | Sonido | `audio/audio.gd`, `audio/audio_mix.gd` | `audio.json`, `audio/sonidos/` | GDD 6, 10 |
 

@@ -121,6 +121,8 @@ static func _tidy(sim: RestaurantSim, room: Dictionary) -> String:
 	for f in misplaced(layout, room):
 		var uid: int = f["uid"]
 		var tipo: String = f["tipo"]
+		var was_at: Vector2i = f["celda"]
+		var was_rot: int = f["rot"]
 		var locked := sim.furniture_locked(uid)
 		if locked != "":
 			return locked.to_lower()
@@ -136,11 +138,27 @@ static func _tidy(sim: RestaurantSim, room: Dictionary) -> String:
 		for s in spots:
 			if _keeps_door(layout, rect, tipo, s) and layout.placement_problem(tipo, s["celda"], s["rot"], uid, people) == "":
 				layout.move_furniture(uid, s["celda"], s["rot"])
+				if not _reachable(layout, rect, tipo, use_cell(layout, tipo, s["celda"], s["rot"])):
+					layout.move_furniture(uid, was_at, was_rot)
+					continue
 				done = true
 				break
 		if not done:
 			return "no cabe dentro: %s" % String(layout.catalog[tipo]["nombre"]).to_lower()
 	return ""
+
+
+## ¿Se llega a la silla de este mueble desde otra casilla de la habitación? (en un rincón, con
+## la mesa a un lado y una planta al otro, no). Los que no traen silla se usan de pie: vale con
+## que su sitio esté libre.
+static func _reachable(layout: RestaurantLayout, rect: Rect2i, tipo: String, use: Vector2i) -> bool:
+	if not RestaurantLayout._has_chair(layout.catalog[tipo]):
+		return true
+	for d: Vector2i in RoomPresets.SIDES.values():
+		var c := use + d
+		if rect.has_point(c) and layout.can_stand(c) and not layout.wall_between(c, use):
+			return true
+	return false
 
 
 ## ¿Deja libre el paso de las puertas que ya hay? (ni el mueble ni su silla delante)

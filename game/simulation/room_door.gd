@@ -74,7 +74,10 @@ static func opens_to_dining(layout: RestaurantLayout, rect: Rect2i, e: Vector2i)
 ## La mejor puerta: que dé a la sala, que no se abra encima de quien usa un mueble y lo más
 ## cerca posible de la entrada. NONE si no hay ningún tramo que valga.
 static func best(layout: RestaurantLayout, rect: Rect2i) -> Vector2i:
+	# También las sillas de los ordenadores, que no están entre los sitios de uso de los clientes.
 	var used := layout.use_cells()
+	for spot: Vector2i in layout._use_spots(-1):
+		used.append(spot)
 	var door := NONE
 	var best_score := INF
 	for e in options(layout, rect):

@@ -57,6 +57,8 @@ var _message: Label
 var _message_tween: Tween
 var _current := "resumen"
 var _refresh_left := 0.0
+## La lista se está deslizando (con el dedo o por la inercia).
+var _sliding := false
 ## Secciones con archivo propio.
 var _pantry := PantrySection.new(self)
 var _kitchen := KitchenSection.new(self)
@@ -157,6 +159,8 @@ func _ready() -> void:
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.scroll_started.connect(func(): _sliding = true)
+	_scroll.scroll_ended.connect(func(): _sliding = false)
 	right.add_child(_scroll)
 	_content = VBoxContainer.new()
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -183,6 +187,7 @@ func pending_count() -> int:
 
 
 func open() -> void:
+	_sliding = false
 	show()
 	_message.text = ""
 	_show(_current)
@@ -216,8 +221,9 @@ func _process(delta: float) -> void:
 	_refresh_left = 1.0
 	_update_header()
 	_update_badges()
-	# Lo que cambia solo con el tiempo se actualiza en directo (sin perder la posición).
-	if LIVE_MODULES.has(_current) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	# Lo que cambia solo con el tiempo se actualiza en directo (sin perder la posición), pero
+	# no a mitad de un deslizamiento: rehacer la lista lo cortaría.
+	if LIVE_MODULES.has(_current) and not _sliding and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_show(_current)
 
 
@@ -241,6 +247,7 @@ func _show(id: String) -> void:
 		"barrio": _district_module()
 		"finanzas": _finances_module()
 	_target = _content
+	TouchList.prepare(_scroll)
 	_update_header()
 	_update_badges()
 	if saved > 0:
