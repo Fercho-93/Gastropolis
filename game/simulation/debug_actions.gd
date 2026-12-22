@@ -39,6 +39,59 @@ static func fill_pantry(sim: RestaurantSim) -> void:
 			sim.inventory.stock[ingredient_id] = maxf(sim.inventory.amount(ingredient_id), needed[ingredient_id])
 
 
+## Monta (gratis) un local recién comprado: despacho, almacén, cocina equipada y mesas, pero
+## sin carta, sin género y sin personal: para seguir la comida desde el principio.
+static func new_kitchen(sim: RestaurantSim) -> String:
+	sim.free_build = true
+	LotBuilder.raise_building(sim)
+	var w := sim.layout.size.x
+	var h := sim.layout.size.y
+	var problems: Array[String] = [
+		sim.create_room("despacho", Vector2i(w - 3, h - 2), Vector2i(w - 1, h - 1), { "equipo": true }),
+		sim.create_room("almacen", Vector2i(w - 3, h - 4), Vector2i(w - 1, h - 3), { "equipo": true }),
+		sim.create_room("cocina", Vector2i(w - 3, 0), Vector2i(w - 1, h - 5), { "equipo": true, "suelo": true }),
+	]
+	for cell in sim.layout.kitchen_buildable.keys():
+		if sim.buy_furniture("nevera", cell, 0) == "":
+			break
+	for y in range(1, h - 1, 2):
+		for x in range(1, w - 4, 3):
+			sim.buy_furniture("mesa_4", Vector2i(x, y), 0)
+	sim.free_build = false
+	problems = problems.filter(func(p: String): return p != "")
+	return "Local montado: falta elegir la carta y comprar" if problems.is_empty() else ", ".join(problems)
+
+
+## Trae ahora mismo un pedido de los proveedores, con sus cajas por guardar.
+static func delivery(sim: RestaurantSim) -> String:
+	if sim.menu.is_empty():
+		return "Primero elige algún plato en la carta"
+	# Si la despensa ya está a tope no habría nada que pedir: se gasta la mitad.
+	if sim.suppliers.needed().is_empty():
+		for ingredient_id in sim.inventory.stock:
+			sim.inventory.stock[ingredient_id] *= 0.5
+	sim.suppliers.deliver(true)
+	return "Pedido en la entrada: %d caja(s) por guardar" % sim.pantry.boxes.size()
+
+
+## Llena la nevera de platos hechos (y pone las cantidades sugeridas para que los repongan).
+static func ready_dishes(sim: RestaurantSim) -> String:
+	if sim.prepared.capacity() <= 0:
+		return "Hace falta una nevera industrial"
+	sim.prepared.apply_suggestions()
+	for recipe_id in sim.prepared.targets:
+		var missing: int = sim.prepared.targets[recipe_id] - sim.prepared.count(recipe_id)
+		if missing > 0:
+			sim.prepared.add(recipe_id, missing, 70.0)
+	return "%d platos hechos en la nevera (caben %d)" % [sim.prepared.total(), sim.prepared.capacity()]
+
+
+## Lo que hay de fresco en la despensa pasa a durar solo hasta esta noche: avisos y merma.
+static func expiring_goods(sim: RestaurantSim) -> String:
+	sim.pantry.age_fresh_goods()
+	return "Productos que se estropean esta noche: %d" % sim.pantry.expiring_tonight().size()
+
+
 ## Hace llegar ya un grupo de clientes: vecinos de verdad si la partida tiene barrio.
 ## kind: "" (normal), "critico" o "cumple". Devuelve el grupo.
 static func spawn_group(sim: RestaurantSim, size: int, kind: String = "") -> CustomerGroup:

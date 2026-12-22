@@ -120,7 +120,7 @@ docs/
 |---|---|---|---|
 | Clientes (IA) | `simulation/restaurant_sim.gd`, `population.gd`, `neighbor.gd`, `person_sheet.gd`, `satisfaction.gd` | `perfiles.json`, `rasgos.json`, `demand.json` | GDD 5.1.1, 5.7 |
 | Personal (IA) | `simulation/staff_member.gd`, `schedule.gd`, `restaurant_sim.gd` | — | GDD 5.4 |
-| Cocina e inventario | `simulation/inventory.gd`, `recipe_costing.gd`, `restaurant_sim.gd` | `recipes.json`, `ingredients.json` | GDD 5.5, 5.6 |
+| Cocina e inventario | `simulation/inventory.gd`, `suppliers.gd` (a quién se compra), `pantry.gd` (lotes, sitio, cajas), `prepared_dishes.gd` (platos hechos), `kitchen.gd`, `recipe_costing.gd`; `ui/pantry_section.gd`, `ui/kitchen_section.gd` | `recipes.json`, `ingredients.json`, `proveedores.json`, `despensa.json` | GDD 5.5, 5.6 |
 | Economía y finanzas | `simulation/restaurant_sim.gd`, `ui/day_report.gd` | `restaurant_start.json`, `locales.json` | GDD 5.9 |
 | Construcción y mobiliario | `simulation/restaurant_layout.gd`, `local_expansion.gd`, `scenes/build/`, `ui/build_panel.gd` | `muebles.json`, `colecciones.json`, `habitaciones.json`, `suelos.json`, `paredes.json` | GDD 5.3, MOBILIARIO.md |
 | Barrio | `simulation/population.gd`, `restaurant_sim.gd` | `barrios.json` | GDD 5.1 |

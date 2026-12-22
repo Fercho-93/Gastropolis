@@ -54,13 +54,15 @@ func update_cooks(dt: float) -> void:
 			sim.staff_life.progress_personal(c, dt)
 		else:
 			# Coge platos de la cola hasta llenar sus fuegos (deja lo que hiciera en su rato libre).
-			while c.tickets.size() < c.cooking_capacity() + sim.layout.kitchen_capacity and not sim.kitchen_queue.is_empty():
-				var ticket: Dictionary = sim.kitchen_queue.pop_front()
-				ticket["tiempo"] = cooking_time(sim.recipes[ticket["receta"]], c.velocidad)
-				ticket["total"] = ticket["tiempo"]
-				c.tickets.append(ticket)
-				if not c.personal.is_empty():
-					sim.staff_life.stop_personal(c)
+			var slots: int = c.cooking_capacity() + sim.layout.kitchen_capacity
+			while c.tickets.size() < slots and not sim.kitchen_queue.is_empty():
+				_start_ticket(c, sim.kitchen_queue.pop_front())
+			# Sin comandas esperando, adelanta platos (dejando un fuego libre por si entra alguna).
+			while c.tickets.size() < maxi(1, slots - 1) and sim.kitchen_queue.is_empty():
+				var batch: Dictionary = sim.prepared.start_next()
+				if batch.is_empty():
+					break
+				_start_ticket(c, batch)
 			if c.tickets.is_empty():
 				c.kitchen_step = {}
 				if sim.minutes >= c.next_think:
@@ -79,6 +81,30 @@ func update_cooks(dt: float) -> void:
 			for ticket in c.tickets.filter(func(t: Dictionary): return t["tiempo"] <= 0.0):
 				finish_dish(c, ticket)
 			c.tickets = c.tickets.filter(func(t: Dictionary): return t["tiempo"] > 0.0)
+
+
+## Un cocinero se pone con un plato (o una tanda), dejando lo que hiciera en su rato libre.
+func _start_ticket(c: StaffMember, ticket: Dictionary) -> void:
+	ticket["tiempo"] = _minutes_for(sim.prepared.base_minutes(ticket), c.velocidad)
+	ticket["total"] = ticket["tiempo"]
+	c.tickets.append(ticket)
+	if not c.personal.is_empty():
+		sim.staff_life.stop_personal(c)
+
+
+## Devuelve a la cola lo que alguien tenía al fuego (cambia de puesto, le despiden...). Las
+## tandas para guardar se dejan: sus ingredientes vuelven a la despensa.
+func requeue(tickets: Array[Dictionary]) -> void:
+	for t in tickets:
+		if t.has("tanda"):
+			sim.prepared.abandon(t)
+			continue
+		var again := { "grupo": t.get("grupo"), "receta": t["receta"] }
+		for key in ["hecho", "calidad", "dia", "genero"]:
+			if t.has(key):
+				again[key] = t[key]
+		sim.kitchen_queue.push_front(again)
+	tickets.clear()
 
 
 ## ¿Hay más platos en cola de los que pueden llevar los cocineros? (se nota: van con prisa)
@@ -187,7 +213,11 @@ func _in_kitchen(cell: Vector2i) -> bool:
 
 ## Minutos que tarda en hacerse un plato: según lo rápido que sea quien cocina y el equipo.
 func cooking_time(recipe: Dictionary, velocidad: float) -> float:
-	return float(recipe["tiempo_prep_min"]) * lerpf(1.4, 0.7, velocidad / 100.0) * (1.0 - minf(sim.layout.kitchen_speed, RestaurantSim.MAX_KITCHEN_SPEED))
+	return _minutes_for(float(recipe["tiempo_prep_min"]), velocidad)
+
+
+func _minutes_for(base: float, velocidad: float) -> float:
+	return base * lerpf(1.4, 0.7, velocidad / 100.0) * (1.0 - minf(sim.layout.kitchen_speed, RestaurantSim.MAX_KITCHEN_SPEED))
 
 
 ## ¿Hay en la cocina el equipo que pide este plato?
@@ -206,16 +236,29 @@ func dishes_without_equipment() -> Array[Dictionary]:
 
 
 func finish_dish(cook, ticket: Dictionary, penalty := 0.0) -> void:
-	var g: CustomerGroup = ticket["grupo"]
 	var recipe_id: String = ticket["receta"]
+	if ticket.has("tanda"):
+		sim.prepared.add(recipe_id, int(ticket["tanda"]), clampf(_dish_quality(cook, ticket) - penalty, 0.0, 100.0))
+		sim.day_stats["platos_preparados"] += int(ticket["tanda"])
+		sim.service_event.emit("plato_listo", cook.mover.last_cell)
+		return
+	var g: CustomerGroup = ticket["grupo"]
 	if g.state != CustomerGroup.State.ESPERANDO_COMIDA:
 		sim.day_stats["platos_tirados"] += 1
 		return
-	var difficulty := float(sim.recipes[recipe_id]["dificultad"])
-	g.food_quality_sum += clampf(cook.effective_skill() + 15.0 - difficulty * 5.0 + sim.rng.randf_range(-8.0, 8.0) - penalty, 0.0, 100.0)
+	# Lo hecho por adelantado sale como quedó aquel día, menos lo que pierde al recalentarlo.
+	var quality: float = float(ticket["calidad"]) - sim.prepared.reheat_penalty() if ticket.get("hecho", false) else _dish_quality(cook, ticket)
+	g.food_quality_sum += clampf(quality - penalty, 0.0, 100.0)
 	g.dishes_ready += 1
 	sim.day_stats["platos"][recipe_id] = sim.day_stats["platos"].get(recipe_id, 0) + 1
 	sim.service_event.emit("plato_listo", cook.mover.last_cell)
+
+
+## Cómo sale un plato: lo que sabe quien cocina, lo difícil que es, un poco de suerte y la
+## calidad del género que mandó el proveedor.
+func _dish_quality(cook, ticket: Dictionary) -> float:
+	var difficulty := float(sim.recipes[ticket["receta"]]["dificultad"])
+	return cook.effective_skill() + 15.0 - difficulty * 5.0 + sim.rng.randf_range(-8.0, 8.0) + float(ticket.get("genero", 0.0))
 
 
 # --- El gestor en la cocina -----------------------------------------------------------------
@@ -229,29 +272,52 @@ func manager_free_slots() -> int:
 
 ## Minutos que le lleva preparar un plato (con el mismo plato seguido, menos).
 func prep_time(recipe_id: String, batch: bool) -> float:
-	var recipe: Dictionary = sim.recipes[recipe_id]
-	var t := maxf(0.5, float(recipe["tiempo_prep_min"]) * RestaurantSim.PREP_SHARE * lerpf(1.4, 0.7, sim.manager.velocidad / 100.0))
+	return _prep_minutes(float(sim.recipes[recipe_id]["tiempo_prep_min"]), batch)
+
+
+func _prep_minutes(base: float, batch: bool) -> float:
+	var t := maxf(0.5, base * RestaurantSim.PREP_SHARE * lerpf(1.4, 0.7, sim.manager.velocidad / 100.0))
 	return t * (RestaurantSim.BATCH_PREP_FACTOR if batch else 1.0) / sim.manager.speed_factor()
 
 
-## Si hay algo que preparar y sitio al fuego, empieza a preparar el siguiente plato.
+## ¿Puede el gestor adelantar platos ahora? Sin comandas esperando y dejando un fuego libre.
+func manager_can_batch() -> bool:
+	return sim.kitchen_queue.is_empty() and manager_free_slots() >= 2 and sim.prepared.has_work()
+
+
+## Si hay algo que preparar y sitio al fuego, empieza a preparar el siguiente plato (o, si no
+## hay comandas, la siguiente tanda para guardar).
 func manager_next_prep(w) -> bool:
-	if sim.kitchen_queue.is_empty() or manager_free_slots() <= 0:
+	var ticket: Dictionary = {}
+	if not sim.kitchen_queue.is_empty() and manager_free_slots() > 0:
+		ticket = sim.kitchen_queue[0]
+	elif manager_can_batch():
+		ticket = sim.prepared.start_next()
+		if not ticket.is_empty():
+			w.task["tanda"] = ticket
+	if ticket.is_empty():
 		return false
-	var recipe_id: String = sim.kitchen_queue[0]["receta"]
+	var recipe_id: String = ticket["receta"]
+	var dish := String(sim.recipes[recipe_id]["nombre"]).to_lower()
 	w.task["fase"] = "atender"
-	w.task["tiempo"] = prep_time(recipe_id, recipe_id == sim.manager.last_prepared)
-	w.task["texto"] = "Preparando " + String(sim.recipes[recipe_id]["nombre"]).to_lower()
+	w.task["tiempo"] = _prep_minutes(sim.prepared.base_minutes(ticket), recipe_id == sim.manager.last_prepared)
+	w.task["texto"] = "Preparando " + dish
+	if ticket.has("tanda"):
+		w.task["texto"] = "Adelantando %d de %s" % [ticket["tanda"], dish]
+	elif ticket.get("hecho", false):
+		w.task["texto"] = "Terminando " + dish
 	return true
 
 
 ## Termina de preparar el plato que tenía entre manos y lo pone en el fuego.
 func manager_put_on_fire() -> void:
-	if sim.kitchen_queue.is_empty() or manager_free_slots() <= 0:
-		return
-	var ticket: Dictionary = sim.kitchen_queue.pop_front()
-	var recipe: Dictionary = sim.recipes[ticket["receta"]]
-	ticket["tiempo"] = cooking_time(recipe, sim.manager.velocidad) * (1.0 - RestaurantSim.PREP_SHARE)
+	var ticket: Dictionary = sim.manager.task.get("tanda", {})
+	sim.manager.task.erase("tanda")
+	if ticket.is_empty():
+		if sim.kitchen_queue.is_empty() or manager_free_slots() <= 0:
+			return
+		ticket = sim.kitchen_queue.pop_front()
+	ticket["tiempo"] = _minutes_for(sim.prepared.base_minutes(ticket), sim.manager.velocidad) * (1.0 - RestaurantSim.PREP_SHARE)
 	ticket["listo"] = false
 	ticket["espera"] = 0.0
 	sim.manager.last_prepared = ticket["receta"]
@@ -292,10 +358,13 @@ func manager_collect_ready() -> void:
 ## Un plato olvidado en el fuego se quema: se tira (y se pierde la comida) y hay que repetirlo.
 func burn_dish(ticket: Dictionary) -> void:
 	sim.manager.tickets.erase(ticket)
-	sim.day_stats["platos_tirados"] += 1
-	var g: CustomerGroup = ticket["grupo"]
-	sim.announcement.emit("¡Se te ha quemado un plato!", manager_cook_cell())
+	var batch := int(ticket.get("tanda", 0))
+	sim.day_stats["platos_tirados"] += maxi(1, batch)
+	sim.announcement.emit("¡Se te ha quemado una tanda entera!" if batch > 1 else "¡Se te ha quemado un plato!", manager_cook_cell())
 	sim.service_event.emit("plato_quemado", manager_cook_cell())
+	if batch > 0:
+		return
+	var g: CustomerGroup = ticket["grupo"]
 	if g.state != CustomerGroup.State.ESPERANDO_COMIDA:
 		return
 	var recipe: Dictionary = sim.recipes[ticket["receta"]]

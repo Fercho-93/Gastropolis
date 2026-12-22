@@ -28,7 +28,8 @@ func poured(recipe_id: String) -> bool:
 
 ## ¿Se puede servir ahora? (en la carta, con equipo e ingredientes).
 func available(recipe_id: String) -> bool:
-	return sim.menu.has(recipe_id) and sim.can_cook(recipe_id) and sim.inventory.can_make(sim.recipes[recipe_id])
+	return sim.menu.has(recipe_id) and sim.can_cook(recipe_id) \
+			and (sim.prepared.count(recipe_id) > 0 or sim.inventory.can_make(sim.recipes[recipe_id]))
 
 
 ## ¿Hay algo de esa categoría en la carta que se pueda servir ahora?
@@ -59,7 +60,7 @@ func choose(cat: String, who: Neighbor = null, child := false) -> String:
 	var total := 0.0
 	var night := sim.hour() >= 20
 	for recipe_id in sim.menu:
-		if category(recipe_id) != cat or not sim.can_cook(recipe_id) or not sim.inventory.can_make(sim.recipes[recipe_id]):
+		if category(recipe_id) != cat or not available(recipe_id):
 			continue
 		var recipe: Dictionary = sim.recipes[recipe_id]
 		if child and recipe.get("alcohol", false):
@@ -100,10 +101,10 @@ func order_round(g: CustomerGroup) -> Array[Dictionary]:
 			_drinks(g, list, float(ai.visit("bebida_al_sentarse", 0.85)))
 		"comida":
 			for mind in g.minds:
-				var dish := _take("principal", mind.who, mind.is_child)
-				if dish != "":
-					mind.main_dish = dish
-					list.append({ "receta": dish, "quien": mind.member })
+				var dish := _take("principal", mind.who, mind.is_child, mind.member)
+				if not dish.is_empty():
+					mind.main_dish = dish["receta"]
+					list.append(dish)
 			if list.is_empty():
 				return list
 			# Un entrante para compartir si son bastantes y tienen hambre (uno por cada cuatro).
@@ -113,9 +114,9 @@ func order_round(g: CustomerGroup) -> Array[Dictionary]:
 			hungry /= maxf(1.0, g.minds.size())
 			if g.size >= int(ai.visit("entrante_desde", 3)) and sim.rng.randf() < float(ai.visit("entrante_prob", 0.55)) * (0.6 + hungry):
 				for i in ceili(g.size / 4.0):
-					var starter := _take("entrante", null, false)
-					if starter != "":
-						list.append({ "receta": starter, "quien": -1 })
+					var starter := _take("entrante", null, false, -1)
+					if not starter.is_empty():
+						list.append(starter)
 			# Si no pidieron antes las bebidas, las piden ahora con la comida.
 			if not g.rounds_done.has("bebidas"):
 				_drinks(g, list, float(ai.visit("bebida_al_sentarse", 0.85)))
@@ -123,9 +124,9 @@ func order_round(g: CustomerGroup) -> Array[Dictionary]:
 			for mind in g.minds:
 				for cat in ["postre", "cafe", "bebida"]:
 					if mind.wants.get(cat, false):
-						var item := _take(cat, mind.who, mind.is_child)
-						if item != "":
-							list.append({ "receta": item, "quien": mind.member })
+						var item := _take(cat, mind.who, mind.is_child, mind.member)
+						if not item.is_empty():
+							list.append(item)
 				mind.wants.clear()
 		"copas":
 			_drinks(g, list, 0.8)
@@ -136,14 +137,24 @@ func _drinks(g: CustomerGroup, list: Array[Dictionary], chance: float) -> void:
 	for mind in g.minds:
 		# Con más sed, más seguro que piden algo.
 		if sim.rng.randf() < chance + 0.3 * mind.needs.urgency("sed"):
-			var drink := _take("bebida", mind.who, mind.is_child)
-			if drink != "":
-				list.append({ "receta": drink, "quien": mind.member })
+			var drink := _take("bebida", mind.who, mind.is_child, mind.member)
+			if not drink.is_empty():
+				list.append(drink)
 
 
-## Elige y lo saca de la despensa (así dos del mismo grupo no cuentan con el mismo huevo).
-func _take(cat: String, who: Neighbor, child: bool) -> String:
+## Elige y lo saca de la despensa (así dos del mismo grupo no cuentan con el mismo huevo) o de
+## los platos ya hechos, si queda alguno. Devuelve la línea del pedido: {receta, quien} y, si ya
+## estaba hecho, {hecho, calidad, dia}; si no, los puntos que da el género {genero}. {} = nada.
+func _take(cat: String, who: Neighbor, child: bool, member: int) -> Dictionary:
 	var recipe_id := choose(cat, who, child)
-	if recipe_id != "":
-		sim.inventory.consume(sim.recipes[recipe_id])
-	return recipe_id
+	if recipe_id == "":
+		return {}
+	var line := { "receta": recipe_id, "quien": member }
+	var portion: Dictionary = sim.prepared.take(recipe_id)
+	if not portion.is_empty():
+		line["hecho"] = true
+		line.merge(portion)
+		return line
+	line["genero"] = sim.pantry.quality(sim.recipes[recipe_id])
+	sim.inventory.consume(sim.recipes[recipe_id])
+	return line

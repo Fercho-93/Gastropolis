@@ -63,6 +63,8 @@ static func options(target: Dictionary, sim: RestaurantSim) -> Array:
 			list.append({ "id": "cubrir_todo", "texto": "Encargarme de todo (cocinar, atender y limpiar)", "trabajo": true })
 		if e.covering != "cocina":
 			list.append({ "id": "cubrir_cocina", "texto": "Ponerme a cocinar", "trabajo": true })
+		if e.covering != "almacen" and not sim.pantry.boxes.is_empty():
+			list.append({ "id": "cubrir_almacen", "texto": "Guardar el pedido que ha llegado", "trabajo": true })
 		if e.covering != "sala":
 			list.append({ "id": "cubrir_sala", "texto": "Ponerme a atender mesas", "trabajo": true })
 		if e.covering != "limpieza":
@@ -132,6 +134,8 @@ static func opening(target: Dictionary, sim: RestaurantSim) -> String:
 				return "Estoy limpiando el local. ¿Sigo o hago otra cosa?" + tired
 			"cocina":
 				return "Estoy pendiente de los fogones. ¿Sigo o hago otra cosa?" + tired
+			"almacen":
+				return "Estoy guardando el pedido. ¿Sigo o hago otra cosa?" + tired
 			"todo":
 				return "Me encargo de todo: cocina, sala y limpieza. ¿Sigo o hago otra cosa?" + tired
 		return "¿Qué hago ahora?" + tired
@@ -194,6 +198,9 @@ static func choose(target: Dictionary, option_id: String, sim: RestaurantSim) ->
 			"cubrir_sala":
 				sim.set_manager_covering("sala")
 				return "Manos a la obra: a atender mesas."
+			"cubrir_almacen":
+				sim.set_manager_covering("almacen")
+				return "Cada cosa a su sitio: lo fresco, a la nevera."
 			"cubrir_limpieza":
 				sim.set_manager_covering("limpieza")
 				return "A dejar el local reluciente."
@@ -406,6 +413,9 @@ static func _doing_line(g: CustomerGroup, sim: RestaurantSim, member: int) -> St
 static func _work_report(s: StaffMember, sim: RestaurantSim) -> String:
 	if s.puesto == StaffMember.ROLE_COOK:
 		var pending := sim.kitchen_queue.size()
+		var ahead := sim.prepared.cooking()
+		if pending == 0 and ahead > 0:
+			return "Bien. Aprovecho la calma para adelantar: %d raciones en marcha." % ahead
 		if pending == 0 and s.tickets.is_empty():
 			return "Tranquilo. La cocina está al día."
 		if pending <= 3:

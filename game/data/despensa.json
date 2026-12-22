@@ -1,0 +1,13 @@
+{
+	"_comentario": "Almacén y platos hechos (Pantry y PreparedDishes). Capacidades en kg (o litros): cada ingrediente dice lo que ocupa una unidad suya (ocupa).",
+	"capacidad_base": { "frio": 20, "seco": 45, "platos": 12 },
+	"seco_por_casilla_de_almacen": 8,
+	"cajas": { "volumen": 18, "maximo": 6, "minutos_guardar": 0.5, "minutos_llevar_max": 12, "minutos_sin_frio": 180 },
+	"tandas": {
+		"tiempo_por_racion_extra": 0.15,
+		"recalentado": 3,
+		"desde_hora": 8,
+		"parar_antes_de_cerrar": 2,
+		"peso_ultimo_dia": 0.5
+	}
+}

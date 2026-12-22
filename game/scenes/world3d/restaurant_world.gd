@@ -50,6 +50,8 @@ var _dirty_marks := {}
 var _stain_marks := {}
 ## Muebles colocados (mesas y decoración): se rehacen al reformar el local.
 var _furniture_root: Node3D
+## Las cajas del pedido que esperan en la entrada.
+var delivery: DeliveryBoxes
 ## Suelos, paredes, ventanas, cuadros y luces del local.
 var finishes: RoomFinishes
 
@@ -78,6 +80,9 @@ func setup(restaurant_sim: RestaurantSim) -> void:
 	fx = FxStage.new()
 	add_child(fx)
 	fx.setup(sim)
+	delivery = DeliveryBoxes.new()
+	add_child(delivery)
+	delivery.setup(sim)
 
 
 static func to_world(p: Vector2, y: float = 0.0) -> Vector3:
@@ -251,6 +256,7 @@ func _sync_staff(bot: Bot, s: StaffMember) -> void:
 	bot.entity = s
 	bot.position = to_world(s.mover.pos)
 	bot.carrying = s.is_carrying_food()
+	_carry_box(bot, s.task)
 	bot.eyes = Bot.Eyes.FELIZ if s.moral >= 40.0 else Bot.Eyes.NORMAL
 	# Vida propia (StaffLife): el gesto de lo que hace por su cuenta y, como mucho unos pocos
 	# a la vez, su bocadillo («Zzz», «café», «!», un corazón...).
@@ -274,6 +280,12 @@ func _sync_staff(bot: Bot, s: StaffMember) -> void:
 		bot.face_direction(Vector3(look.x, 0, look.y))
 		return
 	_pose_for_task(bot, s.mover, s.task)
+
+
+## Con una caja del pedido en brazos, camino del almacén o de la nevera.
+func _carry_box(bot: Bot, task: Dictionary) -> void:
+	var with_box: bool = task.get("fase", "") == "llevar_caja"
+	bot.carrying_box = ("fria" if task["caja"]["frio"] else "seca") if with_box else ""
 
 
 ## Postura y orientación de quien hace tareas de sala (camareros y el gestor).
@@ -445,6 +457,7 @@ func _update_gestor(delta: float) -> void:
 		_gestor.pose = Bot.Pose.DE_PIE
 	_gestor.carrying = (m.task.get("tipo", "") == "servir" and m.task.get("fase", "") == "ir_mesa") \
 			or (m.state == Manager.State.USANDO and m.using == "cafetera")
+	_carry_box(_gestor, m.task)
 	# El cansancio se le nota en la cara.
 	if m.energy < 20.0:
 		_gestor.eyes = Bot.Eyes.CERRADOS

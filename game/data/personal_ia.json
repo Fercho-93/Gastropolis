@@ -47,7 +47,7 @@
 		"espera_max": 10,
 		"peso_espera": 0.15,
 		"companero_mas_cerca": 2,
-		"esfuerzo": { "fregar": 1.0, "limpiar_bano": 1.0, "recoger_mesa": 0.7, "limpiar_barra": 0.7 }
+		"esfuerzo": { "fregar": 1.0, "limpiar_bano": 1.0, "recoger_mesa": 0.7, "limpiar_barra": 0.7, "guardar": 0.7 }
 	},
 	"escaqueo": { "distancia_jefe": 6, "pillado": 3 },
 	"momentos": {
