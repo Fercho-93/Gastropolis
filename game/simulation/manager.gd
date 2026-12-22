@@ -37,6 +37,8 @@ var habilidad := 55.0
 var velocidad := 55.0
 ## Platos que tiene al fuego: [{grupo, receta, tiempo, listo, espera}].
 var tickets: Array[Dictionary] = []
+## Lo que hace en la cocina ahora mismo (ver Kitchen.step_for), o vacío.
+var cooking := {}
 ## Último plato que preparó (si repite, va más rápido).
 var last_prepared := ""
 ## Energía de 0 a 100: baja con el día (más andando y trabajando); el café y la noche la
@@ -195,6 +197,8 @@ func describe() -> String:
 			return "Hablando con " + talk_name if talk_name != "" else "Hablando"
 		State.TRABAJANDO:
 			return _task_text()
+	if cooking.get("texto", "") != "":
+		return cooking["texto"]
 	if covering == "sala":
 		return "Atendiendo mesas (sin nada pendiente)"
 	if covering == "limpieza":
@@ -227,7 +231,7 @@ func _task_text() -> String:
 		"acomodar": return "Acompañando a unos clientes"
 		"recoger_mesa": return "Recogiendo una mesa"
 		"fregar": return "Fregando el suelo"
-		"cocinar": return task.get("texto", "Recogiendo platos de la cocina")
+		"cocinar": return cooking["texto"] if cooking.get("texto", "") != "" else task.get("texto", "Recogiendo platos de la cocina")
 		"barra": return "Sirviendo en la barra"
 		"limpiar_barra": return "Limpiando la barra"
 		"limpiar_bano": return "Limpiando los baños"

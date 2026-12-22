@@ -712,6 +712,11 @@ func _update_manager_energy(dt: float) -> void:
 
 func _update_manager(dt: float) -> void:
 	_update_manager_energy(dt)
+	_update_manager_work(dt)
+	kitchen.manager_cooking.update()
+
+
+func _update_manager_work(dt: float) -> void:
 	# Trabajando en sala (una tarea suelta o atendiendo/limpiando de continuo).
 	if manager.state == Manager.State.TRABAJANDO or (manager.state == Manager.State.LIBRE and manager.covering != ""):
 		_walk(manager.mover, "m", dt)

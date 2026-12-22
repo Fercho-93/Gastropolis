@@ -87,6 +87,9 @@ Claude propone; el dueño decide. Si una petición choca con el diseño ya acord
 # Pruebas (desde la raíz del repo). Deben pasar siempre antes de un push.
 godot --headless --path game -s res://tests/run_tests.gd
 
+# Más rápido: en cuatro partes a la vez (hay que mirar el resultado de las cuatro)
+for k in 1 2 3 4; do godot --headless --path game -s res://tests/run_tests.gd -- --parte=$k/4 & done; wait
+
 # Primera vez en una máquina nueva: importar el proyecto
 godot --headless --path game --import
 ```
@@ -120,9 +123,10 @@ docs/
 |---|---|---|---|
 | Clientes (IA) | `simulation/restaurant_sim.gd`, `population.gd`, `neighbor.gd`, `person_sheet.gd`, `satisfaction.gd` | `perfiles.json`, `rasgos.json`, `demand.json` | GDD 5.1.1, 5.7 |
 | Personal (IA) | `simulation/staff_member.gd`, `schedule.gd`, `restaurant_sim.gd` | — | GDD 5.4 |
-| Cocina e inventario | `simulation/inventory.gd`, `recipe_costing.gd`, `restaurant_sim.gd` | `recipes.json`, `ingredients.json` | GDD 5.5, 5.6 |
+| Cocina e inventario | `simulation/kitchen.gd`, `recipe_steps.gd` (pasos de cada receta), `manager_cooking.gd` (el gestor cocinando), `scenes/characters/bot_cooking.gd` (gestos y utensilios), `scenes/world3d/dish_models.gd` (platos), `simulation/inventory.gd`, `recipe_costing.gd`, `restaurant_sim.gd` | `recipes.json`, `cocina_pasos.json`, `ingredients.json` | GDD 5.5, 5.6 |
 | Economía y finanzas | `simulation/restaurant_sim.gd`, `ui/day_report.gd` | `restaurant_start.json`, `locales.json` | GDD 5.9 |
 | Construcción y mobiliario | `simulation/restaurant_layout.gd`, `local_expansion.gd`, `scenes/build/`, `ui/build_panel.gd` | `muebles.json`, `colecciones.json`, `habitaciones.json`, `suelos.json`, `paredes.json` | GDD 5.3, MOBILIARIO.md |
+| Baños | `simulation/bathrooms.gd`, `customers.gd`, `scenes/world3d/bathroom_models.gd`, `bathroom_view.gd` | `muebles.json`, `clientes_ia.json` | GDD 5.3 |
 | Barrio | `simulation/population.gd`, `restaurant_sim.gd` | `barrios.json` | GDD 5.1 |
 | Partidas y menús | `simulation/save_game.gd` (qué se guarda), `simulation/save_library.gd` (los guardados de cada partida en `user://partidas`), `simulation/game.gd` (cuándo se guarda), `scenes/start/` (menú principal, elegir barrio y local), `ui/save_browser.gd`, `ui/game_menu.gd` | — | GDD 10 |
 | Gestor (avatar) | `simulation/manager.gd`, `mover.gd` | — | GDD 2, 5.4.1 |

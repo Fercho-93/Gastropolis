@@ -123,20 +123,24 @@ static func _stage(t) -> void:
 	# Vapor de las ollas: un cocinero cocinando lo enciende y al dejar de cocinar se apaga.
 	FxSettings._quality = "todos"
 	var cook := sim.cooks()[0]
-	cook.task = { "tipo": "cocinar" }
+	cook.mover = Mover.new(cook.home)
+	cook.tickets = [{ "grupo": null, "receta": "tortilla_patatas", "tiempo": 6.0, "total": 10.0 }]
+	cook.kitchen_step = sim.kitchen.step_for(cook.tickets[0], "tortilla_patatas", 0.4, cook.id, cook.home, {})
 	stage._update_steam()
-	var steam: CPUParticles3D = stage._steam.get(cook.id)
+	var steam: CPUParticles3D = stage._steam.get("s%d|vapor_olla" % cook.id)
+	t.check(stage._steam.has("s%d|chisporroteo" % cook.id), "y friendo, el aceite chisporrotea")
 	t.check(steam != null and steam.emitting and not steam.one_shot, "el cocinero cocinando echa vapor")
-	cook.task = {}
+	var tickets := cook.tickets.duplicate()
+	cook.tickets.clear()
 	stage._update_steam()
 	t.check(not steam.emitting, "y deja de echarlo al acabar")
-	cook.task = { "tipo": "cocinar" }
+	cook.tickets.assign(tickets)
 	FxSettings._quality = "ninguno"
 	stage._update_steam()
-	t.check(not steam.emitting, "con «ninguno» el vapor se apaga aunque cocine")
+	t.check(not stage._steam.has("s%d|vapor_olla" % cook.id), "con «ninguno» no hay vapor aunque cocine")
 	sim.fire(cook)
 	stage._update_steam()
-	t.check(not stage._steam.has(cook.id), "si despiden al cocinero, su vapor desaparece")
+	t.check(stage._steam.is_empty(), "si despiden al cocinero, su vapor desaparece")
 	FxSettings._quality = previous
 	t.root.remove_child(stage)
 	stage.free()

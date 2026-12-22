@@ -151,6 +151,8 @@ func _sync_customer(bot: Bot, g: CustomerGroup, member_index: int) -> void:
 	bot.pose = Bot.Pose.SENTADO if seated else (Bot.Pose.ANDANDO if moving else Bot.Pose.DE_PIE)
 	var mind := g.mind_of(member_index)
 	bot.eating = seated and g.state == CustomerGroup.State.COMIENDO
+	if bot.eating:
+		bot.set_dish(_dish_of(g, member_index))
 	if mind != null:
 		# Come de verdad mientras le queda plato; con el café o una bebida, bebe.
 		bot.eating = seated and mind.eat_left > 0.0 and mind.eat_kind == "plato"
@@ -176,6 +178,14 @@ func _sync_customer(bot: Bot, g: CustomerGroup, member_index: int) -> void:
 	# Levantan la mano para llamar al camarero si llevan rato esperando.
 	bot.waving = member_index == 0 and seated and g.hand_raised()
 	bot.set_thought("" if in_bathroom else _thought_for(g, member_index), _mood_color(mood))
+
+
+## Lo que tiene en el plato este miembro del grupo ("" si no se sabe).
+func _dish_of(g: CustomerGroup, member_index: int) -> String:
+	for it in g.items:
+		if int(it.get("quien", -1)) == member_index and not DishModels.is_drink(it["receta"]):
+			return it["receta"]
+	return ""
 
 
 ## Qué piensa cada miembro del grupo (casi siempre solo uno lo muestra, para no saturar).
@@ -260,7 +270,11 @@ func _sync_staff(bot: Bot, s: StaffMember) -> void:
 		bot.eyes = Bot.Eyes.ENFADADO
 	elif s.activity == "bostezar":
 		bot.eyes = Bot.Eyes.CERRADOS
+	if s.task.has("grupo") and bot.carrying and not s.task["grupo"].dishes.is_empty():
+		bot.set_dish(s.task["grupo"].dishes[0])
 	if s.puesto == StaffMember.ROLE_COOK:
+		if _pose_cooking(bot, s.mover, s.kitchen_step if s.personal.is_empty() else {}):
+			return
 		if moving:
 			bot.pose = Bot.Pose.ANDANDO
 			bot.face_direction(to_world(s.mover.facing))
@@ -273,6 +287,17 @@ func _sync_staff(bot: Bot, s: StaffMember) -> void:
 		bot.face_direction(Vector3(look.x, 0, look.y))
 		return
 	_pose_for_task(bot, s.mover, s.task)
+
+
+## Quien cocina, ya en su sitio: de cara al mueble y con los utensilios de su paso de la receta.
+func _pose_cooking(bot: Bot, mover: Mover, step: Dictionary) -> bool:
+	var there: bool = not step.is_empty() and mover.arrived() and mover.last_cell == step["celda"]
+	bot.set_cooking(step if there else {})
+	if there:
+		bot.pose = Bot.Pose.DE_PIE
+		bot.activity = ""
+		bot.face_direction(Vector3(step["mira"].x, 0, step["mira"].y))
+	return there
 
 
 ## Postura y orientación de quien hace tareas de sala (camareros y el gestor).
@@ -434,7 +459,10 @@ func _update_gestor(delta: float) -> void:
 	_wave_left -= delta * maxf(1.0, Game.clock.speed)
 	var m := sim.manager
 	_gestor.position = to_world(m.mover.pos)
-	if m.mover.is_moving() and not m.mover.blocked:
+	_gestor.set_chef(not m.cooking.is_empty() or m.covering == "cocina" or m.task.get("tipo", "") == "cocinar")
+	if _pose_cooking(_gestor, m.mover, m.cooking):
+		pass
+	elif m.mover.is_moving() and not m.mover.blocked:
 		_gestor.pose = Bot.Pose.ANDANDO
 		_gestor.face_direction(to_world(m.mover.facing))
 	elif m.state == Manager.State.USANDO:
@@ -447,6 +475,8 @@ func _update_gestor(delta: float) -> void:
 		_gestor.pose = Bot.Pose.DE_PIE
 	_gestor.carrying = (m.task.get("tipo", "") == "servir" and m.task.get("fase", "") == "ir_mesa") \
 			or (m.state == Manager.State.USANDO and m.using == "cafetera")
+	if _gestor.carrying and m.task.has("grupo") and not m.task["grupo"].dishes.is_empty():
+		_gestor.set_dish(m.task["grupo"].dishes[0])
 	# El cansancio se le nota en la cara.
 	if m.energy < 20.0:
 		_gestor.eyes = Bot.Eyes.CERRADOS

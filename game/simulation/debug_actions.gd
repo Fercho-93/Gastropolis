@@ -256,6 +256,20 @@ static func fx_event(sim: RestaurantSim, kind: String) -> String:
 	return "Suceso «%s» en la casilla %d, %d" % [kind, cell.x, cell.y]
 
 
+## Se va toda la cocina y se queda el gestor a los fogones, con todas las recetas en la carta y
+## la despensa llena: para ver cómo cocina cada plato.
+static func cook_yourself(sim: RestaurantSim) -> String:
+	for c in sim.cooks():
+		sim.fire(c)
+	for id in sim.recipes:
+		if not sim.menu.has(id):
+			sim.add_dish(id)
+	sim.inventory.restock_to(sim.stock_targets, sim.ingredients)
+	sim.manager.energy = 100.0
+	sim.set_manager_covering("cocina")
+	return "Sin cocineros: ahora cocinas tú"
+
+
 ## Todos los sucesos con efecto a la vez: para ver que el límite de efectos a la vez aguanta.
 static func fx_storm(sim: RestaurantSim) -> String:
 	for kind in ["plato_listo", "plato_quemado", "plato_caido", "cobro", "tarta"]:

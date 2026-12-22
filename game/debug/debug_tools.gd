@@ -207,6 +207,7 @@ func _build_panel() -> void:
 	_add(row, "Hora punta: comida", func(): _scenario("comida"), "", false)
 	_add(row, "Hora punta: cena", func(): _scenario("cena"), "", false)
 	_add(row, "Al borde de la quiebra", func(): _scenario("quiebra"), "", false)
+	_add(row, "Cocinas tú", func(): _scenario("cocinas_tu"), "", false)
 	_add(row, "Oficinistas un martes", func(): _scenario("oficinistas"), "", false)
 	_add(row, "Domingo de familias", func(): _scenario("familias"), "", false)
 	_add(row, "Sobremesa de domingo", func(): _scenario("sobremesa"), "", false)

@@ -334,6 +334,10 @@ Datos: `data/personal_ia.json` y `data/rasgos_personal.json`.
   descansan en un rincón y recuperan menos. El personal va al baño sin ocupar cabina.
 - **Plato caído**: probabilidad × rasgo (torpe ×2,2, perfeccionista ×0,4).
 - **Limpieza de baños**: urge cuando les quedan dos usos para quedar fuera de servicio.
+- **Cocinar** (`recipe_steps.gd`, `manager_cooking.gd`): cada receta tiene sus pasos en
+  `data/cocina_pasos.json`. `Kitchen.step_for` dice dónde ponerse y qué hacer según la parte del
+  plato que va hecha. Si falta el mueble, se usa el que haga sus veces; si lo ocupa otro, sigue
+  en su fogón. El gestor sigue los mismos pasos cuando cocina.
 - Respecto al GDD 5.4: no hay atributos de higiene ni resistencia; la resistencia la cubren
   la energía y los rasgos.
 

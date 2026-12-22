@@ -536,7 +536,9 @@ detalles que valoran ciertos perfiles (familias, sibaritas).
 |---|---|---|---|---|---|---|
 | ✅🔁 | `inodoro` | Inodoro | B | 1 | 220 | 1 puesto |
 | 🆕 | `inodoro_suspendido` | Inodoro suspendido | P | 1 | 520 | 1 puesto · Lim +1 · Amb 1 |
-| 🆕 | `urinario` | Urinario | B | pared | 180 | Medio puesto (más rápido) |
+| ✅ | `cabina` | Cabina con inodoro | B | 1 | 340 | 1 puesto con puerta y pestillo; se entra por delante |
+| ✅ | `urinario` | Urinario | B | pared | 180 | 1 puesto, más rápido; solo en baños de hombres |
+| ✅ | `cartel_mujeres`, `cartel_hombres` | Carteles | B | pared | 25 | Dicen para quién es el baño (sin cartel, mixto) |
 | ✅🔁 | `lavabo` | Lavabo de pie | B | 1 | 160 | Obligatorio |
 | 🆕 | `lavabo_encimera` | Lavabo doble de encimera | P | 2 | 680 | Amb 2 · 2 a la vez |
 | 🆕 | `secamanos` | Secamanos | B | pared | 110 | Lim +1 |

@@ -124,6 +124,7 @@ func validate() -> Array[String]:
 	var errors: Array[String] = []
 	for e in LightCycle.validate(iluminacion):
 		errors.append(e)
+	errors.append_array(RecipeSteps.validate(recipes))
 	for recipe_id in recipes:
 		var recipe: Dictionary = recipes[recipe_id]
 		for ingredient_id in recipe["ingredientes"]:

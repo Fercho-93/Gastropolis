@@ -2,7 +2,7 @@ class_name FxStage
 extends Node3D
 ## El escenario de los efectos visuales: escucha los sucesos de la simulación (service_event,
 ## la misma señal que usa el sonido) y lanza el efecto que toca en la casilla donde pasan.
-## También enciende el vapor de las ollas mientras los cocineros cocinan. Qué efecto sale y
+## También enciende los de la cocina (vapor, chisporroteo, llamas...) mientras alguien cocina. Qué efecto sale y
 ## cuántos a la vez lo decide FxMix (lógica probada) con data/efectos.json; aquí solo se
 ## ponen los nodos. La simulación no sabe nada de esto.
 
@@ -12,7 +12,7 @@ var cfg := {}
 var _last := {}
 ## Efectos de un solo disparo que siguen vivos.
 var _active: Array[CPUParticles3D] = []
-## Un vapor por cada cocinero (id del empleado -> emisor continuo).
+## Los continuos de quien cocina: "quién|efecto" -> emisor.
 var _steam := {}
 
 
@@ -55,32 +55,60 @@ func _process(_delta: float) -> void:
 	_update_steam()
 
 
-## El vapor de las ollas: uno por cocinero que está cocinando, sobre su puesto.
+## Los efectos de quien está cocinando (vapor, chisporroteo, llamas, frío de la nevera...),
+## según lo que hace en cada paso de la receta. Con platos del gestor al fuego y él en otra
+## cosa, su fogón sigue echando vapor.
 func _update_steam() -> void:
-	var ids := FxMix.continuous(cfg, "cocinando")
-	if ids.is_empty():
-		return
+	var wanted := {}
+	for s in sim.cooks():
+		if not s.tickets.is_empty() and s.personal.is_empty():
+			_want(wanted, "s%d" % s.id, s.kitchen_step, s.mover)
+	var m := sim.manager
+	if not m.cooking.is_empty():
+		_want(wanted, "m", m.cooking, m.mover)
+	elif m.tickets.any(func(t): return not t["listo"]):
+		var home := sim.manager_cook_cell()
+		var side: Vector2i = sim.kitchen._station_look(home)[0]
+		wanted["m|vapor_olla"] = Vector2(home) + Vector2(side) * 0.97
 	var quality := FxSettings.quality()
 	var speed: int = Game.clock.speed if Game.has_game() else 1
-	var seen := {}
-	for s in sim.cooks():
-		seen[s.id] = true
-		var cooking: bool = s.task.get("tipo", "") == "cocinar"
-		var on := FxMix.continuous_on(cfg, quality, speed, cooking)
-		var p: CPUParticles3D = _steam.get(s.id)
+	for key in wanted:
+		var id: String = key.get_slice("|", 1)
+		var p: CPUParticles3D = _steam.get(key)
+		var on := FxMix.continuous_on(cfg, quality, speed, true)
 		if p == null and on:
-			var recipe: Dictionary = cfg["efectos"][ids[0]]
-			p = FxLibrary.make(ids[0], FxMix.amount(recipe, cfg, quality))
+			p = FxLibrary.make(id, FxMix.amount(cfg["efectos"][id], cfg, quality))
 			add_child(p)
-			_steam[s.id] = p
+			_steam[key] = p
 		if p != null:
-			p.position = Vector3(s.mover.pos.x, float(cfg["efectos"][ids[0]].get("altura", 1.0)), s.mover.pos.y)
+			p.position = Vector3(wanted[key].x, float(cfg["efectos"][id].get("altura", 1.0)), wanted[key].y)
 			p.emitting = on
-	# Cocineros que ya no están: su vapor se va con ellos.
+	# Lo que ya no se hace deja de echar humo y, cuando se disipa, se retira.
 	for key in _steam.keys():
-		if not seen.has(key):
-			_steam[key].queue_free()
-			_steam.erase(key)
+		if wanted.has(key):
+			continue
+		var p: CPUParticles3D = _steam[key]
+		_steam.erase(key)
+		p.emitting = false
+		if is_inside_tree():
+			get_tree().create_timer(p.lifetime).timeout.connect(p.queue_free)
+		else:
+			p.queue_free()
+
+
+## Apunta los efectos de este paso, en la cazuela (a un lado del fogón) o en el mueble.
+func _want(wanted: Dictionary, who: String, step: Dictionary, mover: Mover) -> void:
+	if step.is_empty() or not mover.arrived() or mover.last_cell != step["celda"]:
+		return
+	var look := Vector2(step["mira"])
+	var right := Vector2(-look.y, look.x)
+	var at := Vector2(mover.last_cell) + look * 0.96
+	if step["sitio"] == "fuego":
+		at += right * (-0.21 if step["actividad"] == "remover" else 0.21)
+	elif step["sitio"] in ["nevera", "horno"]:
+		at = Vector2(mover.last_cell) + look * 0.5
+	for id in cfg.get("cocina", {}).get(step["actividad"], []):
+		wanted["%s|%s" % [who, id]] = at
 
 
 ## Cuántos efectos hay vivos ahora (para el menú de pruebas y las pruebas).

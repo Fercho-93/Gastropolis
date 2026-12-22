@@ -276,6 +276,12 @@ Plan por pasos:
      Cada uso ensucia los baños: sucios los limpia el personal de limpieza (o la sala si no
      hay) y del todo sucios quedan fuera de servicio, lo que cuenta como no tener baños.
      La suciedad también baja la limpieza que ven los clientes y el rótulo avisa.
+   - ✅ **Baños de mujeres y de hombres** (diciembre 2026): cada baño es de mujeres, de hombres
+     o mixto, según el cartel que se le ponga, y cada cliente usa el suyo. La privacidad la da
+     la **cabina** (con puerta y pestillo verde o rojo; se entra solo por delante). Los
+     **urinarios** de pared solo caben en los de hombres. Después se lavan las manos. Si no hay
+     baño para alguien se queja, y la inspección lo apunta. Un baño individual, con su propia
+     puerta, sigue valiendo para todos.
 
    - ✅ **Construir habitaciones como en los Sims**: se dibujan **arrastrando** (vista previa
      verde o roja con el precio, y las paredes en azul); de un gesto salen la zona, el suelo
@@ -402,7 +408,7 @@ está parado sin hacer nada busca un hueco aunque no esté justo al lado.
 Al comprar un local no hay plantilla. Tú cocinas (tarea «cocinar»: vas al fogón, pones los platos y se hacen solos), sirves, limpias y haces los pedidos. Modos de cobertura: sala, limpieza, cocina o todo. Al contratar, cada puesto libera esa parte de tu trabajo. El rol **Compras** automatiza los pedidos con un 3–12 % de descuento.
 
 #### Cocinar tú: preparar, fuego, recoger
-Cada plato que cocina el gestor pasa por tres pasos. **Preparar** (≈15 % del tiempo del plato, con él delante en el fogón; si repite el mismo plato seguido va un 40 % más rápido). **Al fuego**: se hace solo en el fogón/horno/plancha, y mientras tanto puede atender otra cosa; caben tantos platos a la vez como su habilidad y el equipo permitan. **Recoger**: al terminar el plato espera; si el gestor pasa a menos de 2 casillas lo saca, y con un plato listo deja lo que va a hacer (salvo servir o cobrar) y vuelve. Tras 4 min el plato empieza a pasarse (−3 de calidad por minuto) y a los 14 min se quema: se tira, se gastan de nuevo los ingredientes y hay que repetirlo. Los cocineros contratados no tienen estos pasos: son profesionales y están siempre pendientes.
+Cada plato que cocina el gestor pasa por tres pasos. **Preparar** (≈15 % del tiempo del plato, con él delante en el fogón; si repite el mismo plato seguido va un 40 % más rápido). **Al fuego**: se hace solo en el fogón/horno/plancha, y mientras tanto puede atender otra cosa; caben tantos platos a la vez como su habilidad y el equipo permitan. **Recoger**: al terminar el plato espera; si el gestor pasa a menos de 2 casillas lo saca, y con un plato listo deja lo que va a hacer (salvo servir o cobrar) y vuelve. Tras 4 min el plato empieza a pasarse (−3 de calidad por minuto) y a los 14 min se quema: se tira, se gastan de nuevo los ingredientes y hay que repetirlo. Los cocineros contratados no tienen estos pasos: son profesionales y están siempre pendientes. **Lo que se ve** sale de `cocina_pasos.json`: cada receta tiene sus pasos (dónde se pone, qué gesto hace y qué se lee en su ficha), iguales para el gestor y los cocineros, y no cambian lo que tarda el plato. El gestor hace los primeros mientras prepara y, con platos al fuego y sin otra tarea, se queda pendiente del que antes acaba.
 
 ### Ordenador del despacho (interfaz)
 Siete secciones en el orden en que se necesitan, con atajo de teclado (1-7) y Esc para levantarse: **Resumen**, **Carta y precios**, **Despensa y pedidos**, **Horario**, **Personal**, **Barrio** y **Finanzas**.
@@ -769,8 +775,8 @@ Hito 1 en curso:
     de bar, barra. Sin nada de eso es una sala más del comedor (caben mesas). Al quitar su
     equipo vuelve a ser una sala. No se mezclan usos: ni un fogón en unos baños ni una mesa
     en la cocina (hay que vaciarla antes).
-  - **Habitaciones hechas** (Construir → Habitaciones, al final): baño pequeño 2×2, baños
-    4×3, cocina básica 3×3, cocina amplia 5×3, despensa 3×2, despacho 2×2, ropero 2×1 y
+  - **Habitaciones hechas** (Construir → Habitaciones, al final): baño individual 2×2, baños
+    de mujeres y de hombres 4×3, cocina básica 3×3, cocina amplia 5×3, despensa 3×2, despacho 2×2, ropero 2×1 y
     barra 5×3. Se toca el suelo, se arrastran para moverlas, «Girar» las gira y el tic las
     pone de una vez con paredes y puerta (si su uso las lleva), suelo y equipo básico. El
     precio del plano es el de verdad: se monta de prueba. Quedan como habitaciones libres.
@@ -780,7 +786,7 @@ Hito 1 en curso:
     una pared, mejor la del fondo. La barra pone los taburetes **pegados al mostrador** y el
     camarero trabaja detrás, entrando por el hueco del final; si es más alta que ancha, el
     mostrador va en columna. Los baños y la despensa alargados usan la pared larga (los baños
-    girados también tienen tres inodoros). Cada habitación hecha puede llevar **adornos**
+    girados también tienen todas sus cabinas). Cada habitación hecha puede llevar **adornos**
     (`extras` en el JSON: `sobre:<mueble>` para lo que cuelga, `rincon` para lo de suelo):
     lámpara y planta en el despacho, lámparas de bombilla y planta en la barra, planta y
     papelera en los baños... Se ponen al final y solo si caben sin estorbar y se pueden
@@ -949,7 +955,8 @@ Hito 1 en curso:
   `FxLibrary` fabrica cada efecto desde su receta, `FxMix` decide cuándo y cuántos (lógica
   probada) y `FxStage` los lanza con los sucesos de la simulación (`service_event`, la misma
   señal del sonido: la simulación no sabe nada de esto). Salen: **humo negro** al quemarse un
-  plato, **vapor** al estar listo y mientras los cocineros cocinan (uno por cocinero),
+  plato, **vapor** al estar listo y mientras alguien cocina (con chisporroteo, brasa, llamas, calor del horno o frío de la
+  nevera, según el gesto),
   **migas y polvo** al caerse un plato, **chispas doradas** al cobrar y **confeti** al darle
   la tarta a un cumpleaños (suceso nuevo `tarta`). Siguen el tiempo real, a x8 y x16 no
   salen, hay un máximo de 20 a la vez y un ajuste «Efectos: todos / pocos / ninguno» (se
@@ -995,6 +1002,17 @@ Hito 1 en curso:
   lavabo, el perchero y la mesa del despacho (silla de oficina con ruedas). En el local cada
   mueble se **funde en unas pocas mallas** (una por acabado, color en los vértices): con más
   detalle, el catálogo se dibuja en 374 pasadas en vez de las 1.174 de antes.
+- **Baños separados** (diciembre 2026): cabinas individuales con puerta, urinarios solo en los
+  de hombres, carteles, lavarse las manos y dos habitaciones hechas nuevas (apartado 5.3).
+  Las partidas antiguas se adaptan: donde había varios inodoros a la vista pasa a haber cabinas.
+- **Cocinar paso a paso** (diciembre 2026): sin cocineros, el gestor se pone gorro y delantal y
+  hace él los 15 platos y bebidas de principio a fin: abre la nevera, corta, bate, aliña, reboza,
+  fríe, saltea, da la vuelta a la tortilla en el aire, flambea, usa las pinzas en la brasa, mete
+  y saca la bandeja del horno, sirve copas, hace café y emplata (21 gestos, con sus utensilios y
+  efectos). Los cocineros contratados hacen lo mismo. Cada receta tiene su plato, que se ve en el
+  pase, en la mano de quien lo lleva y en la mesa. En la cocina ya montada, el horno, la plancha
+  y la nevera están en fila contra la pared: antes no se podía llegar al horno ni a la plancha.
+  Menú de pruebas → «Cocinas tú».
 - Siguiente: fases 4-7 del mobiliario (cocina por niveles, luz/ruido/temperatura,
   mantenimiento, terraza) y la gestión.
 

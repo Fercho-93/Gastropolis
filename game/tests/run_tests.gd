@@ -29,7 +29,7 @@ const TESTS := [
 	"test_save_and_load", "test_save_library", "res://tests/test_ia_base.gd", "res://tests/test_clientes_ia.gd",
 	"res://tests/test_barrio_ia.gd", "res://tests/test_personal_ia.gd",
 	"res://tests/test_sonido_rendimiento.gd", "res://tests/test_efectos.gd", "res://tests/test_graficos.gd",
-	"res://tests/test_mobiliario.gd", "res://tests/test_banos.gd", "test_camera_follows_fingers", "test_camera_centers_layout",
+	"res://tests/test_mobiliario.gd", "res://tests/test_banos.gd", "res://tests/test_cocina.gd", "test_camera_follows_fingers", "test_camera_centers_layout",
 	"test_editorial_list_row", "res://tests/test_deslizar.gd",
 ]
 
@@ -728,7 +728,7 @@ func test_manager_avoids_obstacles() -> void:
 	var layout := sim.layout
 	var m := sim.manager
 	# Cruzar el local de punta a punta: nunca pisa mesas, sillas ni muebles.
-	for target in [Vector2i(0, 9), Vector2i(7, 3), Vector2i(1, 0), Vector2i(10, 2), Vector2i(8, 8)]:
+	for target in [Vector2i(0, 9), Vector2i(7, 3), Vector2i(1, 0), Vector2i(10, 1), Vector2i(8, 8)]:
 		sim.order_manager_walk(target)
 		var ok := true
 		for i in 400:
