@@ -6,9 +6,10 @@ extends RefCounted
 
 ## Lo que cuesta la obra por casilla, además del terreno (comprar el bajo de al lado).
 const WORK_PER_CELL := 90.0
-## Tope de tamaño, para que el local siga cabiendo en pantalla.
-const MAX_WIDTH := 24
-const MAX_HEIGHT := 18
+## Tope de tamaño, para que el local siga cabiendo en pantalla. Deja al local más grande que se
+## vende sitio para un par de ampliaciones.
+const MAX_WIDTH := 28
+const MAX_HEIGHT := 22
 ## Licencia de obras si el barrio no dice otra cosa.
 const DEFAULT_LICENSE := { "tasa": 400, "dias": 3, "probabilidad": 0.75, "max_columnas": 3, "max_filas": 3,
 		"denegacion": "El proyecto no cumple la normativa municipal" }

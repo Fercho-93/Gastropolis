@@ -2013,6 +2013,7 @@ func test_buying_a_local() -> void:
 		check(not sim.fixed_costs.has("alquiler") and sim.fixed_costs.has("tasas"), "%s: en propiedad paga tasas, no alquiler" % local_id)
 		check(sim.layout.accessibility_problem() == "", "%s: el local vacío es accesible" % local_id)
 		check(sim.layout.size.x == int(comedor[0]) + 4, "%s: mide lo que dice su comedor" % local_id)
+		check(sim.layout.size.x + 4 <= LocalExpansion.MAX_WIDTH and sim.layout.size.y + 4 <= LocalExpansion.MAX_HEIGHT, "%s: se puede ampliar con la licencia más generosa" % local_id)
 		# El jugador decide dónde va cada cosa: aquí, todo a la derecha, de un solo gesto cada
 		# habitación (con su equipo básico).
 		var w := sim.layout.size.x
@@ -2034,9 +2035,10 @@ func test_buying_a_local() -> void:
 		var placed := 0
 		for y in range(1, sim.layout.size.y - 1):
 			for x in range(1, int(comedor[0])):
-				if placed < 12 and sim.buy_furniture("mesa_4", Vector2i(x, y), 0) == "":
+				if sim.buy_furniture("mesa_4", Vector2i(x, y), 0) == "":
 					placed += 1
-		check(placed >= 2, "%s: caben mesas (%d)" % [local_id, placed])
+		var estimate := LocalFactory.table_estimate(int(comedor[0]), int(comedor[1]))
+		check(placed >= 8 and absi(placed - estimate) <= maxi(2, estimate / 5), "%s: caben las mesas que se anuncian al comprarlo (%d de unas %d)" % [local_id, placed, estimate])
 		check(sim.layout.accessibility_problem() == "", "%s: amueblado sigue siendo accesible" % local_id)
 		sim.free_build = false
 		# La carta la hace el gestor y compra lo que piden sus platos.
@@ -2223,7 +2225,8 @@ func test_rooms() -> void:
 	var before := rooms.finances.money
 	check(rooms.create_room("aseos", Vector2i(0, 5), Vector2i(0, 6)) != "", "no se solapan habitaciones")
 	rooms.free_build = false
-	check(rooms.create_room("ropero", Vector2i(0, 8), Vector2i(0, 9)) != "", "no cabe en la recepción")
+	var entrance: Vector2i = rooms.layout.reception_cell
+	check(rooms.create_room("ropero", entrance, entrance + Vector2i(0, 1)) != "", "no cabe en la recepción")
 	check(is_equal_approx(rooms.finances.money, before), "tampoco se cobra")
 	check(rooms.layout.room_ready(rooms.layout.rooms_of("aseos")[0]), "los baños tienen inodoro y lavabo")
 	var wc := rooms.layout.rooms_of("aseos")[0]
@@ -2997,6 +3000,16 @@ func test_save_and_load() -> void:
 	check(again.layout.size == sim.layout.size and again.layout.furniture.size() == sim.layout.furniture.size(), "el local ampliado y sus muebles")
 	check(again.staff.size() == sim.staff.size() and again.menu[dish] == 13.5, "personal y carta")
 	check(not again.schedule.is_open(6), "el horario de la semana")
+	# Una partida de cuando los locales medían menos (9×8) sigue con su local, no crece sola.
+	var before: Dictionary = data.sim_data("alternativo", local_id)
+	before["start"]["local"] = LocalFactory.build(5, 8)
+	var small := built(RestaurantSim.new(before, 9 * 60, 21))
+	small.free_build = true
+	check(small.buy_furniture("mesa_4", Vector2i(3, 3), 0) == "", "mesa en el local antiguo")
+	small.free_build = false
+	var kept := SaveGame.restore(data.sim_data("alternativo", local_id), SaveGame.from_bytes(SaveGame.to_bytes(SaveGame.serialize(small, small.minutes))))
+	check(kept.layout.size == Vector2i(9, 8) and kept.layout.tables.size() == 1, "una partida antigua conserva el tamaño de su local (%s)" % kept.layout.size)
+	check(kept.layout.accessibility_problem() == "" and kept.layout.missing_essentials() == small.layout.missing_essentials(), "y su edificio sigue entero")
 	check(again.population.neighbors.filter(func(n: Neighbor): return n.visits > 0).size() == remembered, "los vecinos recuerdan sus visitas")
 	check(again.groups.is_empty(), "la sala se carga vacía")
 	check(again.population.ties.serialize() == sim.population.ties.serialize() and not again.population.ties.ties.is_empty(), "los vínculos del barrio se guardan")

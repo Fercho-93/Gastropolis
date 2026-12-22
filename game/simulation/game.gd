@@ -238,6 +238,9 @@ func start_scenario(scenario: String) -> void:
 	if scenario == "vacio":
 		start(barrio_id, GameData.locales.keys()[0])
 		return
+	if scenario == "vacio_grande":
+		start(barrio_id, GameData.locales.keys()[-1])
+		return
 	if scenario == "oficinistas":
 		start("oficinas", "", 2)
 		fast_forward_to(13.5)

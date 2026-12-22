@@ -204,6 +204,7 @@ func _build_panel() -> void:
 	row = _section(body, "Situaciones preparadas (empiezan partida nueva)")
 	_add(row, "Restaurante montado", func(): _scenario("montado"), "", false)
 	_add(row, "Local vacío", func(): _scenario("vacio"), "", false)
+	_add(row, "Gran salón vacío", func(): _scenario("vacio_grande"), "", false)
 	_add(row, "Hora punta: comida", func(): _scenario("comida"), "", false)
 	_add(row, "Hora punta: cena", func(): _scenario("cena"), "", false)
 	_add(row, "Al borde de la quiebra", func(): _scenario("quiebra"), "", false)
