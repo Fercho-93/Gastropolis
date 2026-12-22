@@ -70,7 +70,10 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 		"local_comprado": sim.property_local.duplicate(true),
 		"reputacion": sim.reputation,
 		"carta": sim.menu.duplicate(),
-		"existencias": sim.inventory.stock.duplicate(),
+		"existencias": _stock_with_batches(sim),
+		"despensa": sim.pantry.serialize(),
+		"proveedores": sim.suppliers.serialize(),
+		"platos_hechos": sim.prepared.serialize(),
 		"stock_objetivo": sim.stock_targets.duplicate(),
 		"raciones": sim.portions,
 		"pedido_automatico": sim.automatic_orders,
@@ -92,6 +95,15 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 		"hoy": sim.day_stats.duplicate(true),
 		"siguiente_grupo": sim._next_group_id,
 	}
+
+
+## Las existencias, contando los ingredientes de las tandas que están a medias (no se guardan).
+static func _stock_with_batches(sim: RestaurantSim) -> Dictionary:
+	var stock := sim.inventory.stock.duplicate()
+	var under_way := sim.prepared.ingredients_under_way()
+	for ingredient_id in under_way:
+		stock[ingredient_id] = float(stock.get(ingredient_id, 0.0)) + under_way[ingredient_id]
+	return stock
 
 
 ## El restaurante montado (sin local comprado) tiene un plano fijo, con sus puestos y su cocina.
@@ -170,6 +182,10 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	sim.reputation = float(state["reputacion"])
 	sim.menu = state["carta"].duplicate()
 	sim.inventory.stock = state["existencias"].duplicate()
+	# En las partidas de antes de los proveedores no hay nada de esto: se empieza de cero.
+	sim.pantry.restore(state.get("despensa", {}))
+	sim.suppliers.restore(state.get("proveedores", {}))
+	sim.prepared.restore(state.get("platos_hechos", {}))
 	sim.stock_targets = state["stock_objetivo"].duplicate()
 	sim.portions = int(state["raciones"])
 	sim.automatic_orders = bool(state["pedido_automatico"])
@@ -238,7 +254,8 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 		else:
 			sim.population.regenerate_ties()
 
-	sim.day_stats = state["hoy"].duplicate(true)
+	sim._reset_day_stats()  # Por si la partida es de antes de que se apuntase algún dato.
+	sim.day_stats.merge(state["hoy"].duplicate(true), true)
 	sim._next_group_id = int(state["siguiente_grupo"])
 	if sim.competition != null:
 		sim._update_market(true)

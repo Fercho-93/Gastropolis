@@ -81,6 +81,7 @@ func _initialize() -> void:
 	load("res://tests/test_sonido_rendimiento.gd").run(self)
 	load("res://tests/test_efectos.gd").run(self)
 	load("res://tests/test_graficos.gd").run(self)
+	load("res://tests/test_cocina.gd").run(self)
 	await test_camera_follows_fingers()
 	await test_camera_centers_layout()
 	await test_editorial_list_row()

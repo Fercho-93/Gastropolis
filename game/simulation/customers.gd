@@ -582,8 +582,11 @@ func take_order(g: CustomerGroup) -> void:
 			g.poured += 1
 			sim.day_stats["platos"][recipe_id] = sim.day_stats["platos"].get(recipe_id, 0) + 1
 			continue
-		longest_prep = maxf(longest_prep, float(recipe["tiempo_prep_min"]))
-		sim.kitchen_queue.append({ "grupo": g, "receta": recipe_id })
+		var ticket: Dictionary = it.duplicate()
+		ticket.erase("quien")
+		ticket["grupo"] = g
+		longest_prep = maxf(longest_prep, sim.prepared.base_minutes(ticket))
+		sim.kitchen_queue.append(ticket)
 	g.food_patience_extra = longest_prep
 	g.set_state(CustomerGroup.State.ESPERANDO_COMIDA)
 
@@ -760,6 +763,10 @@ func leave(g: CustomerGroup) -> void:
 				sim._add_stain_near(g.table.cell)
 		g.table.group = null
 		g.table = null
+	for t in sim.kitchen_queue:
+		# Lo que ya estaba hecho y nadie ha tocado vuelve a la nevera.
+		if t["grupo"] == g and t.get("hecho", false):
+			sim.prepared.add(t["receta"], 1, float(t["calidad"]), int(t["dia"]))
 	sim.kitchen_queue = sim.kitchen_queue.filter(func(t: Dictionary): return t["grupo"] != g)
 	g.wc_state = ""
 	g.trip_state = ""

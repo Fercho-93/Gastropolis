@@ -46,6 +46,9 @@ var acciones_clientes: Array = []
 ## IA del personal: ritmos de las necesidades, descansos, momentos... y rasgos de carácter.
 var personal_ia: Dictionary = {}
 var rasgos_personal: Dictionary = {}
+## Proveedores por reparto y reglas de la despensa (GDD 5.5).
+var proveedores: Dictionary = {}
+var despensa: Dictionary = {}
 
 
 func _ready() -> void:
@@ -68,6 +71,8 @@ func load_all() -> void:
 	habitaciones = _by_id(_load_json("habitaciones.json"))
 	colecciones = _by_id(_load_json("colecciones.json"))
 	personal_ia = _load_json("personal_ia.json")
+	proveedores = _load_json("proveedores.json")
+	despensa = _load_json("despensa.json")
 	rasgos_personal = _by_id(_load_json("rasgos_personal.json"))
 	var walls = _load_json("paredes.json")
 	paredes = { "estilos": _by_id(walls["estilos"]), "aberturas": _by_id(walls["aberturas"]), "adornos": _by_id(walls["adornos"]),
@@ -90,6 +95,8 @@ func sim_data(barrio_id: String = "", local_id: String = "") -> Dictionary:
 			"clientes_ia": clientes_ia, "acciones_clientes": acciones_clientes }
 	data["planos_antiguos"] = planos_antiguos
 	data["personal_ia"] = personal_ia
+	data["proveedores"] = proveedores
+	data["despensa"] = despensa
 	data["rasgos_personal"] = rasgos_personal
 	if barrios.has(barrio_id):
 		data["barrio"] = barrios[barrio_id]
@@ -195,6 +202,36 @@ func validate() -> Array[String]:
 			errors.append("El local empieza con un mueble desconocido '%s'" % m["tipo"])
 	errors.append_array(_validate_customers())
 	errors.append_array(_validate_staff_ai())
+	errors.append_array(_validate_pantry())
+	return errors
+
+
+## Proveedores y despensa: cada ingrediente tiene su reparto y cada reparto, a quién comprar.
+func _validate_pantry() -> Array[String]:
+	var errors: Array[String] = []
+	var categories := {}
+	for c in proveedores.get("repartos", []):
+		categories[c["id"]] = true
+		if c.get("proveedores", []).is_empty():
+			errors.append("proveedores.json: el reparto '%s' no tiene proveedores" % c["id"])
+		for s in c.get("proveedores", []):
+			for key in ["id", "nombre", "precio", "calidad", "fiabilidad", "pedido_minimo", "descripcion"]:
+				if not s.has(key):
+					errors.append("proveedores.json: a un proveedor de '%s' le falta '%s'" % [c["id"], key])
+	for ingredient_id in ingredients:
+		var ingredient: Dictionary = ingredients[ingredient_id]
+		if not categories.has(ingredient.get("reparto", "")):
+			errors.append("ingredients.json: '%s' no tiene un reparto conocido" % ingredient_id)
+		if float(ingredient.get("ocupa", 0.0)) <= 0.0:
+			errors.append("ingredients.json: '%s' no dice cuánto ocupa" % ingredient_id)
+	for recipe_id in recipes:
+		if recipes[recipe_id].has("tanda"):
+			for key in ["raciones", "acabado_min", "dura_dias"]:
+				if not recipes[recipe_id]["tanda"].has(key):
+					errors.append("recipes.json: a la tanda de '%s' le falta '%s'" % [recipe_id, key])
+	for key in ["capacidad_base", "cajas", "tandas"]:
+		if not despensa.has(key):
+			errors.append("despensa.json no tiene '%s'" % key)
 	return errors
 
 

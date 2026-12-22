@@ -34,7 +34,7 @@ const CANDIDATE_NAMES := ["Carmen", "Javier", "Rocío", "Álvaro", "Nuria", "Hug
 const CANDIDATES_PER_DAY := 3
 ## Tareas de sala que se reparten entre el personal y su prioridad (menos = antes).
 const WAITER_PRIORITY := { "servir": 0, "cobrar": 1, "acomodar": 2, "cocinar": 2.5, "pedido": 3,
-	"recoger_mesa": 4, "fregar": 5, "barra": 2, "limpiar_barra": 6, "limpiar_bano": 5.5 }
+	"recoger_mesa": 4, "fregar": 5, "barra": 2, "limpiar_barra": 6, "limpiar_bano": 5.5, "guardar": 4.5 }
 ## Cuando cocina el gestor, cada plato pasa por tres pasos: preparar (cortar, sofreír: con
 ## él delante), hacerse solo en el fuego/horno/plancha y recogerlo al terminar.
 ## Parte del tiempo de un plato que es de preparación (el resto se hace solo).
@@ -194,6 +194,11 @@ var _next_group_id := 1
 var staff_ai: StaffAI
 var staff_life: StaffLife
 var kitchen: Kitchen
+## El camino de la comida (GDD 5.5): a quién se compra, cómo se guarda y lo que hay ya hecho.
+## Datos en proveedores.json y despensa.json.
+var suppliers: Suppliers
+var pantry: Pantry
+var prepared: PreparedDishes
 ## Rasgos de carácter del personal: id -> datos.
 var staff_traits: Dictionary = {}
 
@@ -246,6 +251,9 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 	staff_ai = StaffAI.new(self, staff_cfg.get("tareas", {}))
 	staff_life = StaffLife.new(self, staff_cfg)
 	kitchen = Kitchen.new(self, staff_cfg.get("cocina", {}))
+	suppliers = Suppliers.new(self, data.get("proveedores", {}))
+	pantry = Pantry.new(self, data.get("despensa", {}))
+	prepared = PreparedDishes.new(self, data.get("despensa", {}).get("tandas", {}))
 	for d in start["personal"]:
 		var member := StaffMember.new(d, staff.size() + 1, layout.waiter_homes[0])
 		staff_life.setup_member(member, d.get("rasgos", null))
@@ -258,7 +266,7 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 	_apply_today_schedule()
 	_plan_inspection()
 	if not data.get("pedidos_manuales", false):
-		_restock()  # En un local nuevo la despensa empieza vacía.
+		suppliers.deliver(false)  # En un local nuevo la despensa empieza vacía.
 
 
 func update(dt: float) -> void:
@@ -268,6 +276,7 @@ func update(dt: float) -> void:
 		announcement.emit("Falta hacer el pedido a los proveedores: llegan a las %02d:00" % RESTOCK_HOUR, manager.mover.last_cell)
 	if _crossed(previous, minutes, RESTOCK_HOUR * 60):
 		_deliver_order()
+	pantry.update_boxes()
 	_spawn_customers(dt)
 	_update_groups(dt)
 	_update_waiters(dt)
@@ -419,7 +428,7 @@ func order_manager_task(task: Dictionary) -> void:
 	manager.state = Manager.State.TRABAJANDO
 
 
-## Trabajo continuo del gestor: "sala" (atender mesas), "limpieza" o "" (dejarlo).
+## Trabajo continuo del gestor (ver Manager.covering) o "" (dejarlo).
 func set_manager_covering(mode: String) -> void:
 	if mode != "" and manager.exhausted():
 		announcement.emit("Estás demasiado cansado para trabajar: tómate un café", manager.mover.last_cell)
@@ -722,6 +731,11 @@ func _update_manager(dt: float) -> void:
 				_preempt_cleaning(manager)
 				_preempt_for_dishes(manager)
 			_progress_waiter_task(manager, dt)
+		# Guardar el pedido se acaba: cuando no quedan cajas, queda libre.
+		if manager.covering == "almacen" and manager.task.is_empty() and pantry.boxes.is_empty():
+			manager.covering = ""
+			manager.state = Manager.State.LIBRE
+			manager.notice = "Pedido guardado"
 		if manager.task.is_empty() and manager.state == Manager.State.TRABAJANDO and manager.covering == "":
 			manager.state = Manager.State.LIBRE
 		return
@@ -755,11 +769,13 @@ func _update_manager(dt: float) -> void:
 func _manager_tasks() -> Array:
 	match manager.covering:
 		"limpieza":
-			return CLEANING_TASKS
+			return CLEANING_TASKS + ["guardar"]
 		"cocina":
-			return ["cocinar"]
+			return ["cocinar", "guardar"]
+		"almacen":
+			return ["guardar"]
 		"todo":
-			return ["servir", "cobrar", "acomodar", "pedido", "cocinar", "barra"] + CLEANING_TASKS
+			return ["servir", "cobrar", "acomodar", "pedido", "cocinar", "barra", "guardar"] + CLEANING_TASKS
 	return ["servir", "cobrar", "acomodar", "pedido"]
 
 
@@ -1011,9 +1027,7 @@ func set_role(s: StaffMember, rol: String) -> String:
 	s.kitchen_step = {}
 	if s.rol == "cocina":
 		# Lo que estaba cocinando vuelve a la cola.
-		for t in s.tickets:
-			kitchen_queue.push_front({ "grupo": t["grupo"], "receta": t["receta"] })
-		s.tickets.clear()
+		kitchen.requeue(s.tickets)
 	s.set_rol(rol)
 	assign_homes()
 	return ""
@@ -1101,8 +1115,7 @@ func fire(s: StaffMember) -> String:
 	if not s.task.is_empty():
 		_end_waiter_task(s)
 	staff_life.stop_personal(s)
-	for t in s.tickets:
-		kitchen_queue.push_front({ "grupo": t["grupo"], "receta": t["receta"] })
+	kitchen.requeue(s.tickets)
 	finances.spend("personal", s.salario_dia)
 	staff.erase(s)
 	staff_life.relations.forget(s.id)
@@ -1446,11 +1459,15 @@ func expand_local(dw: int, dh: int) -> String:
 ## escena se rehace.
 func _after_rebuilt_local() -> void:
 	stains.clear()
+	for b in pantry.boxes:
+		b["quien"] = null
 	for s in staff:
 		s.task = {}
-		s.tickets.clear()
+		kitchen.requeue(s.tickets)  # Solo pueden ser tandas: con comandas no se hacen obras.
 	assign_homes(true)
 	manager.stop()
+	if manager.task.has("tanda"):
+		prepared.abandon(manager.task["tanda"])
 	manager.mover = Mover.new(layout.manager_home)
 	manager.task = {}
 	_bought_this_session.clear()
@@ -2188,10 +2205,9 @@ func _finish_dish(cook, ticket: Dictionary, penalty := 0.0) -> void:
 
 # --- Día --------------------------------------------------------------------
 
+## Llena la despensa sin pasar por la entrega (la abre ya guardada).
 func _restock() -> void:
-	var cost := inventory.restock_to(stock_targets, ingredients) * (1.0 - purchase_discount())
-	if cost > 0.0:
-		finances.spend("materia_prima", cost)
+	suppliers.deliver(false)
 
 
 # --- Proveedores -------------------------------------------------------------------
@@ -2212,7 +2228,7 @@ func purchase_discount() -> float:
 
 ## Lo que costaría el pedido de hoy: completar las existencias hasta lo que se quiere tener.
 func order_cost() -> float:
-	return inventory.order_cost(stock_targets, ingredients) * (1.0 - purchase_discount())
+	return suppliers.quote(suppliers.needed())["total"]
 
 
 ## Cuándo llega el próximo pedido: hoy si aún no han dado las 11:00, y si no, mañana.
@@ -2259,6 +2275,7 @@ func add_dish(recipe_id: String, price: float = -1.0) -> String:
 func remove_dish(recipe_id: String) -> void:
 	if not menu.erase(recipe_id):
 		return
+	prepared.forget(recipe_id)
 	for ingredient_id in recipes[recipe_id]["ingredientes"]:
 		if not ingredient_is_needed(ingredient_id):
 			stock_targets.erase(ingredient_id)
@@ -2288,11 +2305,11 @@ func dishes_using(ingredient_id: String) -> Array[String]:
 	return list
 
 
-## Platos de la carta para los que ahora mismo no hay ingredientes en la despensa.
+## Platos de la carta que ahora mismo no se pueden servir: ni ingredientes ni ninguno hecho.
 func dishes_without_stock() -> Array[String]:
 	var list: Array[String] = []
 	for recipe_id in menu:
-		if not inventory.can_make(recipes[recipe_id]):
+		if prepared.count(recipe_id) == 0 and not inventory.can_make(recipes[recipe_id]):
 			list.append(recipe_id)
 	return list
 
@@ -2334,7 +2351,7 @@ func set_stock_target(ingredient_id: String, amount: float) -> void:
 
 func _deliver_order() -> void:
 	if ordering_automatic() or order_placed:
-		_restock()
+		suppliers.deliver(true)
 	order_placed = false
 
 
@@ -2348,6 +2365,7 @@ func _stock_is_low() -> bool:
 
 
 func _close_day() -> void:
+	var was_open := open_today
 	refresh_candidates()
 	_warned_no_drinks = false
 	bar_dirty = 0  # El servicio de limpieza de la noche también deja la barra impecable.
@@ -2372,6 +2390,9 @@ func _close_day() -> void:
 	_plan_inspection()
 	_resolve_license()
 	_word_of_mouth()
+	# Lo caducado y lo que no cabe se tira: se ve en el informe del día.
+	prepared.close_day(day_stats["platos"], was_open)
+	pantry.close_day()
 	var report := finances.close_day()
 	var served: int = day_stats["grupos_servidos"]
 	report.merge(day_stats)
@@ -2397,6 +2418,11 @@ func _reset_day_stats() -> void:
 		"propinas_personal": 0.0,
 		"platos": {},
 		"platos_tirados": 0,
+		# Género y platos hechos que se han echado a perder (en euros y qué ha sido).
+		"merma": 0.0,
+		"merma_detalle": {},
+		"platos_caducados": 0,
+		"platos_preparados": 0,
 		"invitaciones": 0.0,
 		"sin_banos": 0,
 		"incidencias": [],

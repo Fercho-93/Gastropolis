@@ -13,17 +13,17 @@ const ROLES := {
 	"sala": ["Sala", "Toma nota, sirve y cobra en las mesas."],
 	"barra": ["Barra", "Sirve las copas de la barra y la mantiene limpia."],
 	"acomodador": ["Acompañar", "Recibe a los clientes y los lleva a su mesa."],
-	"limpieza": ["Limpieza", "Recoge las mesas, friega el suelo y limpia la barra."],
-	"compras": ["Compras", "Hace el pedido a los proveedores cada día y negocia mejores precios."],
+	"limpieza": ["Limpieza", "Recoge las mesas, friega el suelo, limpia la barra y guarda el pedido."],
+	"compras": ["Compras", "Hace el pedido a los proveedores cada día, negocia mejores precios y lo guarda en su sitio."],
 }
 ## Tareas de sala que hace cada rol (los demás roles no las hacen).
 const ROLE_TASKS := {
 	"cocina": [],
-	"sala": ["servir", "cobrar", "pedido"],
+	"sala": ["servir", "cobrar", "pedido", "guardar"],
 	"barra": ["barra", "limpiar_barra"],
 	"acomodador": ["acomodar"],
-	"limpieza": ["recoger_mesa", "fregar", "limpiar_barra", "limpiar_bano"],
-	"compras": [],
+	"limpieza": ["recoger_mesa", "fregar", "limpiar_barra", "limpiar_bano", "guardar"],
+	"compras": ["guardar"],
 }
 
 var id: int
@@ -241,6 +241,11 @@ func is_carrying_food() -> bool:
 	return (task.get("tipo", "") == "servir" and task.get("fase", "") == "ir_mesa") or task.get("fase", "") == "llevar"
 
 
+## ¿Lleva en brazos una caja del pedido?
+func is_carrying_box() -> bool:
+	return task.get("fase", "") == "llevar_caja"
+
+
 ## Qué hace el cocinero según el paso de la receta en que va (Kitchen).
 const KITCHEN_STEP_TEXT := {
 	"nevera": "cogiendo género de la nevera", "encimera": "cortando en la encimera",
@@ -266,4 +271,5 @@ func describe_task() -> String:
 		"barra": return "Sirviendo en la barra"
 		"limpiar_barra": return "Limpiando la barra"
 		"limpiar_bano": return "Limpiando los baños"
+		"guardar": return "Guardando el pedido"
 	return "Libre"
