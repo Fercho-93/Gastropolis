@@ -151,16 +151,27 @@ static func nearest(edges: Array[Vector2i], ground: Vector2, reach := INF) -> Ve
 
 # --- Mover la puerta de una habitación ya hecha ------------------------------------------------
 
+## Una zona abierta contigua no es la dueña de la puerta. Al tocar justo en el
+## borde, el redondeo puede llevarnos a esa zona en lugar del cuarto cerrado.
+static func _closed_rect(layout: RestaurantLayout, cell: Vector2i) -> Rect2i:
+	var room := layout.room_at(cell)
+	if room.get("abierta", false) or room.get("tipo", "") == "terraza":
+		return Rect2i()
+	return room.get("rect", Rect2i())
+
+
 ## Un toque directo elige la puerta del tabique. Dentro de un cuarto también basta tocar
-## el suelo para elegir su puerta más cercana. Un tabique suelto devuelve un rectángulo vacío.
+## el suelo para elegir su puerta más cercana. Una puerta de servicio se mueve por el exterior.
 static func pick(layout: RestaurantLayout, ground: Vector2) -> Dictionary:
 	var cell := Vector2i(roundi(ground.x), roundi(ground.y))
-	var rect: Rect2i = layout.room_at(cell).get("rect", Rect2i())
+	var rect := _closed_rect(layout, cell)
 	var doors: Array[Vector2i] = []
 	for e in layout.walls:
-		if layout.walls[e]["tipo"] == "puerta" and not WallPlan.is_shell(layout, e):
+		if layout.walls[e]["tipo"] == "puerta" and (not WallPlan.is_shell(layout, e) or _service_edge(layout, e)):
 			doors.append(e)
 	var door := nearest(doors, ground, 0.75)
+	if door != NONE and _service_edge(layout, door) and EdgeGrid.world_center(door).distance_to(ground) < 0.5:
+		return { "rect": Rect2i(), "puerta": door }
 	if rect.has_area():
 		var own := existing(layout, rect)
 		if door == NONE or EdgeGrid.world_center(door).distance_to(ground) >= 0.5:
@@ -170,17 +181,29 @@ static func pick(layout: RestaurantLayout, ground: Vector2) -> Dictionary:
 			return { "rect": rect, "puerta": door }
 	if door == NONE:
 		return {}
+	if _service_edge(layout, door):
+		return { "rect": Rect2i(), "puerta": door }
 	for c in EdgeGrid.edge_cells(door):
-		var side: Rect2i = layout.room_at(c).get("rect", Rect2i())
+		var side := _closed_rect(layout, c)
 		if side.has_area() and around(side).has(door):
 			return { "rect": side, "puerta": door }
 	return { "rect": Rect2i(), "puerta": door }
+
+
+## La fachada tiene su propia herramienta, que desplaza también la recepción y la cola.
+static func _service_edge(layout: RestaurantLayout, edge: Vector2i) -> bool:
+	return LotPlan.is_lot(layout) and not WallPlan.is_facade(edge) and WallPlan.is_shell(layout, edge)
 
 
 ## En una habitación se puede cambiar de lado. En un tabique suelto se recorre el muro.
 static func move_options(layout: RestaurantLayout, rect: Rect2i, from: Vector2i) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var blocked := WallPlan.furniture_edges(layout)
+	if _service_edge(layout, from):
+		for e in LotPlan.perimeter(layout):
+			if not WallPlan.is_facade(e) and layout.walls.get(e, {}).get("tipo") == "pared" and passage_problem(layout, e, blocked) == "":
+				out.append(e)
+		return out
 	var edges := around(rect) if rect.has_area() else EdgeGrid.run_through(from, layout.walls)
 	for e in edges:
 		if layout.walls.get(e, {}).get("tipo", "") == "pared" and _problem(layout, e, blocked) == "":
@@ -197,13 +220,17 @@ static func move_cost(sim: RestaurantSim) -> float:
 ## que deja. "" si se hizo, o el motivo.
 static func move(sim: RestaurantSim, rect: Rect2i, from: Vector2i, to: Vector2i) -> String:
 	var layout := sim.layout
-	if layout.walls.get(from, {}).get("tipo", "") != "puerta" or WallPlan.is_shell(layout, from):
+	var service := _service_edge(layout, from)
+	if layout.walls.get(from, {}).get("tipo", "") != "puerta" or (WallPlan.is_shell(layout, from) and not service):
 		return "Ahí ya no hay puerta"
 	if rect.has_area() and not around(rect).has(from):
 		return "Esa puerta no es de la habitación"
 	if layout.walls.get(to, {}).get("tipo", "") == "puerta":
 		return "Ahí ya hay una puerta"
-	var reason := _problem(layout, to, WallPlan.furniture_edges(layout))
+	if service and not _service_edge(layout, to):
+		return "Elige un tramo exterior de servicio. La fachada se reserva para la entrada"
+	var furniture := WallPlan.furniture_edges(layout)
+	var reason := passage_problem(layout, to, furniture) if service else _problem(layout, to, furniture)
 	if reason != "":
 		return reason
 	if not move_options(layout, rect, from).has(to):
@@ -214,6 +241,8 @@ static func move(sim: RestaurantSim, rect: Rect2i, from: Vector2i, to: Vector2i)
 	var saved := layout.walls.duplicate(true)
 	var model: String = layout.walls[from]["abertura"]
 	WallPlan.build(layout, [from], "pared")
+	if saved[from].get("sobre_barandilla", false):
+		layout.walls[from]["barandilla"] = true
 	WallPlan.build(layout, [to], "puerta")
 	layout.walls[to]["abertura"] = model
 	var blocked := WallPlan.access_problem(layout, sim.people_cells()) != ""

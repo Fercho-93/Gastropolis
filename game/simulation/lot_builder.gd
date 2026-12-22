@@ -45,7 +45,8 @@ static func raise_building(sim: RestaurantSim, patio := false) -> String:
 ## Plan de la herramienta de habitación en este rectángulo: {bordes, puerta, puertas (dónde
 ## puede ir), con_puerta (si reutiliza una existente), suelo, coste, problema}. Respeta los
 ## tramos ya hechos a mano, incluso si solo queda registrar el cuarto para poder equiparlo.
-static func room_plan(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = RestaurantLayout.NONE) -> Dictionary:
+## Con only_walls se cierra una zona ya registrada y se conserva todo su suelo.
+static func room_plan(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = RestaurantLayout.NONE, only_walls := false) -> Dictionary:
 	var layout := sim.layout
 	var floor_cells: Array[Vector2i] = []
 	var plan := { "bordes": [], "puerta": RoomDoor.NONE, "puertas": [], "con_puerta": false,
@@ -54,7 +55,15 @@ static func room_plan(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = Restaur
 		plan["problema"] = "Dibújala dentro del solar"
 		return plan
 	var whole := rect.size == layout.size
-	if not whole and LotPlan.is_lot(layout):
+	if only_walls:
+		if rect.has_point(layout.reception_cell):
+			plan["problema"] = "La entrada queda dentro. Reduce la zona o mueve la puerta de la calle antes de cerrarla"
+			return plan
+		var blocked := WallPlan.furniture_edges(layout)
+		if EdgeGrid.rect_border(rect).any(func(e): return blocked.has(e)):
+			plan["problema"] = "Mueve el mueble que cruza el límite antes de cerrar la zona"
+			return plan
+	elif not whole and LotPlan.is_lot(layout):
 		plan["problema"] = layout.room_problem(RoomUsage.DEFAULT, rect, true)
 		if plan["problema"] != "":
 			return plan
@@ -68,16 +77,19 @@ static func room_plan(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = Restaur
 	for x in range(rect.position.x, rect.end.x):
 		for y in range(rect.position.y, rect.end.y):
 			var c := Vector2i(x, y)
-			if not whole and not LotPlan.is_lot(layout) and not layout.buildable.has(c):
+			if not only_walls and not whole and not LotPlan.is_lot(layout) and not layout.buildable.has(c):
 				plan["problema"] = "Deja libre la entrada y los puestos fijos"
 				return plan
-			if layout.floors.get(c, "") == LotPlan.GRASS:
+			if not only_walls and layout.floors.get(c, "") == LotPlan.GRASS:
 				floor_cells.append(c)
 	var border := WallPlan.room_border(layout, rect)
 	plan["bordes"] = border["bordes"]
 	plan["puerta"] = border["puerta"]
 	if whole and (plan["bordes"] as Array).is_empty() and floor_cells.is_empty():
 		plan["problema"] = "Ahí ya está todo hecho"
+		return plan
+	if only_walls and (plan["bordes"] as Array).is_empty() and plan["puerta"] == RoomDoor.NONE:
+		plan["problema"] = "Ya está rodeada"
 		return plan
 	# Una puerta compartida puede ser la única salida de la sala vecina. Prueba primero
 	# si aún permite pasar al cerrar este cuarto y, si no, deja elegir una salida más.

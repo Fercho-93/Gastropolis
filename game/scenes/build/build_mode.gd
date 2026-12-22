@@ -53,6 +53,7 @@ var drag_to := Vector2i(-999, -999)
 var dragging := false
 ## Última casilla bajo el dedo al mover una habitación de tamaño fijo.
 var _last_drag_cell := Vector2i(-999, -999)
+var _stamp_offset := Vector2i.ZERO
 var _preview_cells: Array[Vector2i] = []
 var _preview_ring: Array[Vector2i] = []
 ## Tramos de pared que se verían (bordes) y la puerta que se abriría.
@@ -169,7 +170,6 @@ func enter() -> void:
 	sim.begin_build_session()
 	if finishes != null:
 		finishes.show_plan(true)
-	sim.stop_manager()
 	_build_area()
 	_area.visible = true
 	_clear_history()
@@ -184,6 +184,7 @@ func exit() -> void:
 	if not active:
 		return
 	active = false
+	sim.end_build_session()
 	camera.set_plan_view(false)
 	dragging = false
 	carrying = false
@@ -601,7 +602,8 @@ func drag_begin(screen_pos: Vector2) -> void:
 	inner_corner = Vector2i(-999, -999)
 	if _stamping():
 		_last_drag_cell = _cell_at(screen_pos)
-		_stamp_at(_last_drag_cell, false)
+		_stamp_offset = _stamp_cell() - _last_drag_cell
+		_refresh()
 		return
 	door_choice = RoomDoor.NONE
 	drag_from = _drag_point(screen_pos)
@@ -633,7 +635,7 @@ func drag_update(screen_pos: Vector2) -> void:
 	if _stamping():
 		if c != _last_drag_cell:
 			_last_drag_cell = c
-			_stamp_at(c, false)
+			_stamp_at(c + _stamp_offset, false)
 		return
 	if mode == Mode.TABIQUE:
 		c = _drag_point(screen_pos)
@@ -648,7 +650,7 @@ func drag_cancel() -> void:
 	if not dragging:
 		return
 	dragging = false
-	message = ""
+	message = _room_hint() if mode == Mode.HABITACION and preset_id == "" else ""
 	_refresh()
 
 
@@ -722,6 +724,8 @@ func discard_plan() -> void:
 	if mode == Mode.HABITACION and room_type == EDIT_ROOM:
 		choose_room(EDIT_ROOM)
 		return
+	if mode == Mode.HABITACION and room_type != "":
+		message = _room_hint() if preset_id == "" else "Toca el suelo para colocar la habitación."
 	_refresh()
 
 
@@ -841,6 +845,8 @@ func _preview_free_room(rect: Rect2i) -> void:
 	_preview_ok = plan["problema"] == ""
 	var head := "%s %d×%d" % ["Zona abierta" if open else "Habitación", rect.size.x, rect.size.y]
 	message = "%s · %d €%s" % [head, int(plan["coste"]), _door_hint()] if _preview_ok else "%s: %s" % [head, plan["problema"]]
+	if open and _preview_ok and rect.has_point(sim.layout.reception_cell):
+		message += " · Se mantiene libre la entrada"
 
 
 func _door_hint() -> String:
@@ -880,7 +886,11 @@ func _make_room(a: Vector2i, b: Vector2i) -> void:
 		if made == "":
 			_commit(snap)
 			message = "Zona abierta lista. Coloca el primer mueble para darle uso." if open else FREE_ROOM_DONE
-			if area.size == sim.layout.size:
+			if open and area.size == sim.layout.size:
+				message = "Zona abierta en todo el solar. Usa Reformar para dejar espacio a la cocina o la despensa."
+			elif open and area.has_point(sim.layout.reception_cell):
+				message = "Zona lista. Añade mesas o barra sin tapar la entrada. Reserva otra zona para la cocina."
+			elif area.size == sim.layout.size:
 				message = "Edificio listo. Ahora puedes dividir el interior."
 		else:
 			message = made

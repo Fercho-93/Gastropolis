@@ -49,9 +49,14 @@ El botón **Construir** de la barra inferior pausa el juego. En **Decorar** pued
 girar, copiar, mover y vender muebles. Las medidas incluyen las sillas. Si la pieza está en
 rojo, **Encajar** busca sitio y orientación cerca del dedo.
 
-Para empezar sin plantillas, pulsa **Plano**. En **Muros**, dibuja las paredes a mano
-o prepara un **Patio al aire libre**. En **Habitaciones** toca dos esquinas y compara
-**Con muros** y **Sin muros** antes de confirmar. Los muebles deciden el uso de cada zona.
+Para empezar sin plantillas, pulsa **Plano → Muros → Zona abierta**. Dibuja un
+rectángulo junto a la calle, incluso sobre la entrada. Pulsa **Aplicar** y pon mesas
+o barra dejando el paso libre. **Listo** sale del editor. Puedes construir sin despacho.
+El ordenador sirve para gestionar el negocio y debe ir en otra zona.
+
+En **Muros**, dibuja las paredes a mano o prepara un **Patio al aire libre**.
+En **Habitaciones** toca dos esquinas y compara **Con muros** y **Sin muros** antes
+de confirmar. Los muebles deciden el uso de cada zona.
 También puedes elegir una habitación equipada y tocar el suelo para situarla. Usa
 **Mover puerta** para cambiar el acceso y **Revisar habitaciones** para detectar problemas.
 

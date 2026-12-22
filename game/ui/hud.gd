@@ -324,9 +324,15 @@ func _open_office(module: String) -> void:
 		return
 	dialogue.close()
 	if not Game.sim.layout.objects.has("ordenador"):
-		# Local diáfano recién comprado: primero hay que hacerse un despacho.
-		Game.sim.announcement.emit("Aún no tienes despacho: constrúyelo con su ordenador", Game.sim.manager.mover.last_cell)
-		computer.build_requested.emit("habitaciones")
+		# El aviso de gestión debe verse en el editor, donde los avisos flotantes se ocultan.
+		var desk_space := not Game.sim.layout.cells_for("ordenador").is_empty()
+		computer.build_requested.emit("equipo" if desk_space else "habitaciones")
+		if desk_space:
+			build_panel.build.choose("ordenador")
+			build_panel.build.message = "Para gestionar el local, coloca el ordenador y deja espacio para la silla."
+		else:
+			build_panel.build.message = "Para gestionar el local, dibuja una zona libre fuera de la entrada y añade el ordenador en Decorar → Equipo."
+		build_panel.build.refresh()
 		return
 	_pending_module = module
 	Game.sim.order_manager_use("ordenador")
@@ -376,11 +382,18 @@ func _process(delta: float) -> void:
 	chip_label.text = "Abierto" if open else "Cerrado"
 	chip_label.add_theme_color_override("font_color", UiStyle.GREEN.darkened(0.2) if open else UiStyle.MUTED)
 	_service_chip.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.GREEN_SOFT if open else UiStyle.SOFT, 16, 14))
-	var missing := sim.missing_essentials()
-	if not sim.layout.objects.has("ordenador") and sim.layout.open_plan:
-		missing.append("Despacho")
-	if not missing.is_empty() and sim.customers_inside() == 0:
-		stats_label.text = "Para abrir: " + " · ".join(missing)
+	var idle := not open and sim.customers_inside() == 0
+	var missing: Array[String] = []
+	if idle:
+		missing = sim.missing_essentials()
+	if not missing.is_empty() and not LotPlan.missing(sim.layout).is_empty():
+		stats_label.text = "Obra en curso · En Muros puedes completar el edificio o el patio"
+	elif idle and (not missing.is_empty() or sim.menu.is_empty()):
+		if sim.menu.is_empty():
+			if missing.has("Cocina"):
+				missing[missing.find("Cocina")] = "Cocina o barra equipada"
+			missing.append("Carta")
+		stats_label.text = "Para abrir · " + " · ".join(missing)
 	else:
 		stats_label.text = "En sala %d · Atendidos %d · Perdidos %d · En cocina %d" % [
 			sim.customers_inside(), sim.day_stats["clientes_servidos"], sim.day_stats["grupos_perdidos"],
@@ -418,7 +431,7 @@ func blocks_point(screen_pos: Vector2) -> bool:
 		return true
 	if dialogue.visible and dialogue.get_global_rect().has_point(screen_pos):
 		return true
-	if toasts.covers(screen_pos):
+	if toasts.visible and toasts.covers(screen_pos):
 		return true
 	if build_panel != null and build_panel.covers(screen_pos):
 		return true

@@ -146,6 +146,8 @@ func place(id: String, x: int, y: int, rot := 0) -> void:
 	await process_frame
 	for i in posmod(rot - build.rot, 4):
 		build.turn()
+	if panel._float.visible and scene.hud.wall_view.visible:
+		check(not panel._float.get_global_rect().intersects(scene.hud.wall_view.get_global_rect()), "Acciones de compra separadas del selector de paredes")
 	tap(point(x, y))
 	check(build.cell == Vector2i(x, y) and build.problem == "", "Colocar %s en (%d,%d)" % [id, x, y])
 	if build.cell == Vector2i(x, y) and build.problem == "":
@@ -153,6 +155,55 @@ func place(id: String, x: int, y: int, rot := 0) -> void:
 		build.confirm()
 		check(sim.layout.furniture.size() == n + 1 and sim.layout.furniture.back().tipo == id
 				and sim.layout.furniture.back().celda == Vector2i(x, y), "Comprar " + id)
+	await process_frame
+
+
+func entry_zone() -> void:
+	check(panel.current_tab() == "tabiques" and panel._card_buttons.has("h:" + RoomStamp.OPEN), "Zona abierta al entrar en Muros")
+	panel._plan_toggle.pressed.emit()
+	await process_frame
+	await process_frame
+	var key := "h:" + RoomStamp.OPEN
+	# Un toque algo impreciso debe seleccionar la tarjeta, no retener la anterior.
+	var button: Button = panel._card_buttons[key]
+	var center := button.get_global_rect().get_center()
+	finger(center, true)
+	slide(center, center + Vector2(16, 0))
+	finger(center + Vector2(16, 0), false)
+	button.pressed.emit()
+	check(not panel._swipe.just_swiped() and build.room_type == RoomStamp.OPEN, "Elegir zona abierta con un pequeño movimiento")
+	await process_frame
+	await process_frame
+	var before := sim.snapshot()
+	var y := sim.layout.reception_cell.y
+	drag(point(0, y - 1), point(3, y + 1))
+	check(build.pending and build.plan_ok() and panel._finish.text == "Aplicar" and not panel._finish.disabled, "Aplicar zona que incluye la entrada")
+	await shot("entrada")
+	panel._finish.pressed.emit()
+	check(build.active and not build.pending and panel._finish.text == "Listo", "Aplicar no sale del editor")
+	check(sim.layout.room_at(sim.layout.reception_cell).get("abierta", false) and sim.layout.walls.is_empty(), "Recepción abierta")
+	build.undo()
+	check(before == sim.snapshot(), "Deshacer recupera el solar y el presupuesto")
+	await place("planta_pequena", 1, y - 2)
+	build.undo()
+	card("tabiques", key)
+	build.set_room_size(3)
+	await process_frame
+	await process_frame
+	tap(point(4, 4))
+	drag(point(3, 3), point(4, 3))
+	check(build.pending and build.drag_from == Vector2i(4, 3), "Mover el plano fijo desde una esquina conserva el agarre")
+	build.discard_plan()
+	check(build.message.begins_with("Toca"), "Al cancelar se conserva la ayuda de tamaño fijo")
+	build.set_room_size(0)
+	panel._finish.pressed.emit()
+	await process_frame
+	await process_frame
+	check(not build.active and not scene.hud.stats_label.text.contains("Despacho"), "El despacho no es un requisito de obra")
+	scene.hud._open_office("resumen")
+	check(build.active and panel.current_tab() == "habitaciones" and build.message.contains("gestionar"), "La gestión sin ordenador explica cómo instalarlo")
+	panel.show_tab("tabiques")
+	await process_frame
 	await process_frame
 
 
@@ -310,6 +361,7 @@ func service() -> void:
 
 func go() -> void:
 	await start_lot()
+	await entry_zone()
 	await shell()
 	if "--3d" in OS.get_cmdline_user_args():
 		panel._plan_toggle.pressed.emit()

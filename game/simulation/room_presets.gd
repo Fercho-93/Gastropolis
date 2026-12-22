@@ -115,9 +115,8 @@ static func next_turn(sim: RestaurantSim, id: String, cell: Vector2i, turns: int
 static func _try(sim: RestaurantSim, id: String, origin: Vector2i, turns: int, door: Vector2i, commit: bool) -> Dictionary:
 	var layout := sim.layout
 	var preset := find(id)
-	var no_edges: Array[Vector2i] = []
-	var out := { "rect": Rect2i(), "coste": 0.0, "problema": "", "equipo": [], "bordes": no_edges, "puerta": RoomDoor.NONE,
-			"puertas": no_edges, "natural": false }
+	var out := { "rect": Rect2i(), "coste": 0.0, "problema": "", "equipo": [], "bordes": [] as Array[Vector2i],
+			"puerta": RoomDoor.NONE, "puertas": [] as Array[Vector2i], "natural": false }
 	if preset.is_empty():
 		out["problema"] = "Habitación desconocida"
 		return out
@@ -129,7 +128,9 @@ static func _try(sim: RestaurantSim, id: String, origin: Vector2i, turns: int, d
 		return out
 	var arrangement := arranged(preset, origin, turns)
 	out["equipo"] = arrangement["equipo"]
-	var problem := layout.room_problem(tipo, rect)
+	# También en una zona abierta hay que dejar enteras las mesas que ya había.
+	var enclosed := sim.room_has_walls(tipo)
+	var problem := layout.room_problem(tipo, rect) if enclosed else layout.room_problem(tipo, rect, true, true)
 	if problem != "":
 		out["problema"] = problem
 		return out
@@ -140,60 +141,78 @@ static func _try(sim: RestaurantSim, id: String, origin: Vector2i, turns: int, d
 			return out
 	# Se monta de verdad, con lo que costaría cada cosa.
 	var saved := {
-		"walls": layout.walls.duplicate(true), "floors": layout.floors.duplicate(),
+		"walls": layout.walls, "floors": layout.floors,
 		"rooms": layout.rooms.duplicate(true), "furniture": layout.furniture.duplicate(true),
 		"next_room": layout._next_room_id, "next_uid": layout._next_uid,
 	}
+	layout.walls = layout.walls.duplicate(true)
+	layout.floors = layout.floors.duplicate()
 	var cost := { "obras": 0.0, "suelos": 0.0, "muebles": 0.0 }
+	# Si el jugador ya levantó los tabiques, el primer mueble puede quedar
+	# inaccesible hasta abrir la puerta. Dejamos libres sus posibles huecos
+	# durante el montaje y reponemos cada tramo antes de elegir y cobrar.
+	var panels := {}
+	if enclosed:
+		for e in RoomDoor.options(layout, rect):
+			if layout.walls.get(e, {}).get("tipo", "") == "pared":
+				panels[e] = layout.walls[e]
+				layout.walls.erase(e)
 	# El uso exterior depende del cerramiento, aunque cambien las mesas.
 	layout.add_room(tipo, rect, not layout.room_types[tipo].get("mesas", false))
 	var room := layout.room_at(rect.position)
+	if not enclosed and room.get("libre", false):
+		room["abierta"] = true  # No se lleva los tabiques del jugador al derribarla.
 	for item in arrangement["equipo"]:
 		problem = _equipment_problem(layout, item, people)
 		if problem != "":
 			break
 		layout.add_furniture(item["tipo"], item["celda"], item["rot"], _finish(layout, preset, item["tipo"]))
 		cost["muebles"] += sim.furniture_price(item["tipo"])
+	if not panels.is_empty():
+		layout.walls.merge(panels)
+		layout._rebuild()
 	var front: Vector2i = arrangement["frente"]
 	out["natural"] = layout.inside(front) and layout.can_stand(front) and layout.dining_at(front)
 	# Paredes y puerta, si su uso las lleva (una barra o un ropero son abiertos).
-	if problem == "" and sim.room_has_walls(tipo):
-		problem = _walls_problem(layout, rect)
-		out["puertas"] = RoomDoor.options(layout, rect)
-		out["natural"] = out["natural"] and out["puertas"].has(arrangement["puerta"])
-		# La que ha elegido el jugador; si no, la suya de siempre si da a la sala; si no, la mejor.
-		var wish := door
-		if not out["puertas"].has(wish):
-			wish = arrangement["puerta"] if out["natural"] else RoomDoor.NONE
-		var border := WallPlan.room_border(layout, rect, wish)
-		out["bordes"] = border["bordes"]
-		out["puerta"] = border["puerta"]
-		cost["obras"] += WallPlan.border_cost(border)
-		WallPlan.build_border(layout, border)
-		if problem == "" and RoomDoor.existing(layout, rect).is_empty():
-			problem = "Ahí no hay por dónde ponerle una puerta"
+	if problem == "" and enclosed:
+		problem = _enclose(layout, out, arrangement["puerta"], door, people)
+		cost["obras"] += WallPlan.border_cost(out)
+	elif problem == "":
+		if tipo == "terraza" and LotPlan.is_lot(layout):
+			# Como al dibujar una terraza, solo se compra la barandilla que falta.
+			for e in EdgeGrid.rect_border(rect):
+				if WallPlan.is_shell(layout, e) and not LotPlan.is_entrance(layout, e) and not layout.walls.has(e):
+					out["bordes"].append(e)
+					layout.walls[e] = WallPlan.segment("pared", RestaurantLayout.RAW_WALL)
+					layout.walls[e]["barandilla"] = true
+					cost["obras"] += RestaurantSim.WALL_PRICE
+			layout._rebuild()
+		problem = WallPlan.access_problem(layout, people)
 	if problem == "":
 		var cells: Array = []
 		for x in range(rect.position.x, rect.end.x):
 			for y in range(rect.position.y, rect.end.y):
 				cells.append(Vector2i(x, y))
 		var material: String = preset.get("suelo", layout.room_types.get(tipo, {}).get("suelo", ""))
+		room["suelo_obra"] = {}
 		if layout.floor_catalog.has(material):
 			var changes := layout.floor_changes(cells, material)
 			cost["suelos"] = sim.floor_paint_cost(changes, material)
 			layout.set_floor(changes, material)
-		layout._rebuild()
-		if layout.accessibility_problem() != "":
-			problem = "Cerraría el paso a otra parte del local"
-	if problem == "":
+			for c in changes:
+				room["suelo_obra"][c] = material
 		var budget: float = INF if sim.free_build else sim.finances.money - (cost["obras"] + cost["suelos"] + cost["muebles"])
-		cost["muebles"] += _add_extras(sim, preset, room, rect, budget)
+		cost["muebles"] += _add_extras(sim, preset, room, out, budget, people)
 	var total: float = 0.0 if sim.free_build else cost["obras"] + cost["suelos"] + cost["muebles"]
 	out["coste"] = total
-	if problem == "" and total > sim.finances.money:
+	if problem == "" and total > 0.0 and total > sim.finances.money:
 		problem = "No hay dinero suficiente (cuesta %d €)" % int(total)
 	out["problema"] = problem
 	if commit and problem == "":
+		# Igual que al comprarlos sueltos, durante esta obra se devuelve lo pagado.
+		for i in range(saved["furniture"].size(), layout.furniture.size()):
+			var f: Dictionary = layout.furniture[i]
+			sim._bought_this_session[f["uid"]] = 0.0 if sim.free_build else sim.furniture_price(f["tipo"])
 		if not sim.free_build:
 			for k in cost:
 				if cost[k] > 0.0:
@@ -225,22 +244,52 @@ static func _equipment_problem(layout: RestaurantLayout, item: Dictionary, peopl
 	return "%s: %s" % [def["nombre"], reason.to_lower()] if reason != "" else ""
 
 
-## ¿Quedaría un hueco en la pared por algo de fuera? (una silla que entra, un mueble que se usa
-## desde dentro)
-static func _walls_problem(layout: RestaurantLayout, rect: Rect2i) -> String:
+## Una puerta puede dar a un rincón sin salida. Comprobamos el camino con el cuarto
+## cerrado, incluso en la despensa, donde las estanterías no tienen casilla de uso.
+static func _enclose(layout: RestaurantLayout, out: Dictionary, front: Vector2i, door: Vector2i, people: Array[Vector2i]) -> String:
+	var rect: Rect2i = out["rect"]
 	var blocked := WallPlan.furniture_edges(layout)
 	for e in RoomDoor.around(rect):
 		if blocked.has(e):
 			return "Un mueble de fuera estorba la pared: %s" % String(layout.catalog[blocked[e]]["nombre"]).to_lower()
-	return ""
+	var existing := RoomDoor.existing(layout, rect)
+	var options := RoomDoor.options(layout, rect)
+	out["puertas"] = options
+	out["natural"] = out["natural"] and options.has(front)
+	var manual := options.has(door)
+	var wish := door if manual else RoomDoor.NONE
+	if not manual and out["natural"] and existing.is_empty():
+		wish = front
+	var border := WallPlan.room_border(layout, rect, wish)
+	out["bordes"] = border["bordes"]
+	var candidates: Array[Vector2i] = [border["puerta"]]
+	if not manual:
+		for e in options:
+			if e != border["puerta"] and not existing.has(e) and RoomDoor.opens_to_dining(layout, rect, e):
+				candidates.append(e)
+	var saved := layout.walls
+	var problem := ""
+	for e in candidates:
+		layout.walls = saved.duplicate(true)
+		out["puerta"] = e
+		WallPlan.build_border(layout, out)
+		if not RoomDoor.has_access(layout, rect):
+			problem = "La puerta debe comunicar con la sala"
+			continue
+		problem = WallPlan.access_problem(layout, people)
+		if problem == "":
+			out["natural"] = out["natural"] and (e == front or existing.has(front))
+			return ""
+	return problem
 
 
 ## Los adornos de la habitación hecha («extras» del JSON): una lámpara sobre el mueble
 ## principal, una planta en un rincón... Van al final, con las paredes y la puerta ya puestas,
 ## y solo los que caben sin estorbar y se pueden pagar: si no, la habitación sale igual, sin él.
 ## Devuelve lo que cuestan.
-static func _add_extras(sim: RestaurantSim, preset: Dictionary, room: Dictionary, rect: Rect2i, budget: float) -> float:
+static func _add_extras(sim: RestaurantSim, preset: Dictionary, room: Dictionary, out: Dictionary, budget: float, people: Array[Vector2i]) -> float:
 	var layout := sim.layout
+	var rect: Rect2i = out["rect"]
 	var cost := 0.0
 	for extra in preset.get("extras", []):
 		var tipo: String = extra["tipo"]
@@ -253,7 +302,7 @@ static func _add_extras(sim: RestaurantSim, preset: Dictionary, room: Dictionary
 			# barra, repartidas).
 			if layout.furniture.any(func(f): return f["tipo"] == tipo and (f["celda"] - cell).length_squared() <= 1):
 				continue
-			if layout.placement_problem(tipo, cell, rot) != "":
+			if layout.placement_problem(tipo, cell, rot, -1, people) != "":
 				continue
 			var uid := layout.add_furniture(tipo, cell, rot, _finish(layout, preset, tipo))
 			# Un adorno no puede cambiar el uso de la habitación ni dejarla sin funcionar.
@@ -261,6 +310,7 @@ static func _add_extras(sim: RestaurantSim, preset: Dictionary, room: Dictionary
 			if now.get("tipo", "") != room["tipo"] or not layout.room_ready(now) or layout.accessibility_problem() != "" or not _fronts_free(layout, rect):
 				layout.remove_furniture(uid)
 				continue
+			out["equipo"].append({ "tipo": tipo, "celda": cell, "rot": rot })
 			cost += sim.furniture_price(tipo)
 			break
 	return cost

@@ -190,6 +190,7 @@ var _market_hour := -1
 var free_build := false
 ## Muebles comprados en la reforma actual (uid -> precio pagado): se devuelven enteros.
 var _bought_this_session := {}
+var _manager_origin := RestaurantLayout.NONE
 var _next_group_id := 1
 ## IA del personal (docs/IA_PERSONAJES.md, fases 4 y 5): tareas de los camareros, vida propia
 ## (necesidades, descansos, relaciones) y cocina. Datos en personal_ia.json y rasgos_personal.json.
@@ -818,6 +819,22 @@ func _end_talk() -> void:
 ## Empieza una reforma (al entrar en el modo construcción).
 func begin_build_session() -> void:
 	_bought_this_session.clear()
+	stop_manager()
+	# En un local aún vacío el gestor espera en el paso ya reservado, sin
+	# ocupar la primera mesa o el lugar donde se va a abrir una puerta.
+	if _manager_origin == RestaurantLayout.NONE and layout.open_plan and staff.is_empty() and groups.is_empty() and kitchen_queue.is_empty():
+		_manager_origin = manager.mover.last_cell
+		manager.mover = Mover.new(layout.reception_cell, manager.mover.speed)
+
+
+func end_build_session() -> void:
+	if _manager_origin == RestaurantLayout.NONE:
+		return
+	var home := layout.manager_home
+	if _manager_origin != layout.reception_cell and layout.reachable_floor(_manager_origin):
+		home = _manager_origin
+	manager.mover = Mover.new(home, manager.mover.speed)
+	_manager_origin = RestaurantLayout.NONE
 
 
 func furniture_price(tipo: String) -> float:
@@ -997,6 +1014,11 @@ func notify_layout_changed() -> void:
 ## Tras una reforma, quien iba andando recalcula su camino con los muebles nuevos (y el
 ## personal va a su puesto, que puede haber cambiado: un fogón nuevo, el pase movido...).
 func _after_layout_change() -> void:
+	# Al reformar se limpia el suelo que ha quedado cubierto o sin acceso.
+	# La tarea de fregar termina en cuanto desaparece la mancha.
+	for c in stains.keys():
+		if not layout.reachable_floor(c):
+			stains.erase(c)
 	if (manager.using != "" and not layout.objects.has(manager.using)) \
 			or (manager.target_object != "" and not layout.objects.has(manager.target_object)):
 		manager.stop()
@@ -1187,7 +1209,7 @@ func plan_open_room(rect: Rect2i, commit := false) -> Dictionary:
 	if not rect.has_area() or not Rect2i(Vector2i.ZERO, layout.size).encloses(rect):
 		plan["problema"] = "Dibuja la zona dentro del local"
 		return plan
-	plan["problema"] = layout.room_problem(RoomUsage.DEFAULT, rect, true)
+	plan["problema"] = layout.room_problem(RoomUsage.DEFAULT, rect, true, true)
 	if plan["problema"] != "":
 		return plan
 	for x in range(rect.position.x, rect.end.x):
@@ -1215,7 +1237,7 @@ func plan_open_room(rect: Rect2i, commit := false) -> Dictionary:
 ## El jugador también puede cerrar a mano una zona marcada como abierta.
 func _check_open_rooms() -> void:
 	for room in layout.rooms:
-		if room.get("abierta", false) and RoomReview.gaps(layout, room["rect"]).is_empty():
+		if room.get("abierta", false) and room["rect"].size != layout.size and RoomReview.gaps(layout, room["rect"]).is_empty():
 			room.erase("abierta")
 
 
@@ -1346,20 +1368,28 @@ const DOOR_PRICE := 80.0
 
 ## Lo que cuesta poner paredes o puertas en estos bordes (solo los que cambian).
 func inner_cost(edges: Array, kind: String) -> float:
+	if free_build:
+		return 0.0
+	if _moves_entrance(edges, kind):
+		return door_cost()
 	return WallPlan.changes(layout, edges, kind) * (WALL_PRICE if kind == "pared" else DOOR_PRICE)
+
+
+func _moves_entrance(edges: Array, kind: String) -> bool:
+	return kind == "puerta" and edges.size() == 1 and LotPlan.is_lot(layout) and WallPlan.is_facade(edges[0]) \
+			and not LotPlan.is_entrance(layout, edges[0]) and layout.walls.has(edges[0])
 
 
 ## Construye paredes o una puerta en estos bordes (ver EdgeGrid). "" si se hizo, o el motivo.
 func build_inner(edges: Array, kind: String) -> String:
 	# Una puerta en la fachada de un solar es la entrada de los clientes: se lleva ahí.
-	if kind == "puerta" and edges.size() == 1 and LotPlan.is_lot(layout) and WallPlan.is_facade(edges[0]) \
-			and not LotPlan.is_entrance(layout, edges[0]) and layout.walls.has(edges[0]):
+	if _moves_entrance(edges, kind):
 		return move_door(int(edges[0].y) / 2)
 	var problem := WallPlan.build_problem(layout, edges, kind, people_cells())
 	if problem != "":
 		return problem
-	var cost := 0.0 if free_build else inner_cost(edges, kind)
-	if cost > finances.money:
+	var cost := inner_cost(edges, kind)
+	if cost > 0.0 and cost > finances.money:
 		return "No hay dinero suficiente (cuesta %d €)" % int(cost)
 	if cost > 0.0:
 		finances.spend("obras", cost)
@@ -1401,20 +1431,12 @@ func surround_room(cell: Vector2i) -> String:
 
 ## Levanta las paredes que le faltan al contorno de un rectángulo, con una puerta.
 func surround_rect(rect: Rect2i) -> String:
-	var border := WallPlan.room_border(layout, rect)
-	if (border["bordes"] as Array).is_empty() and border["puerta"] == RestaurantLayout.NONE:
-		return "Ya está rodeada"
-	var cost := 0.0 if free_build else WallPlan.border_cost(border)
-	if cost > finances.money:
-		return "No hay dinero suficiente (cuesta %d €)" % int(cost)
-	var saved := layout.walls.duplicate(true)
+	var border := LotBuilder.room_plan(self, rect, RoomDoor.NONE, true)
+	if border["problema"] != "":
+		return border["problema"]
 	WallPlan.build_border(layout, border)
-	if WallPlan.access_problem(layout, people_cells()) != "":
-		layout.walls = saved
-		layout._rebuild()
-		return "Cerraría el paso a otra parte del local"
-	if cost > 0.0:
-		finances.spend("obras", cost)
+	if border["coste"] > 0.0:
+		finances.spend("obras", border["coste"])
 	notify_layout_changed()
 	return ""
 
@@ -1564,7 +1586,7 @@ func _after_rebuilt_local() -> void:
 	manager.stop()
 	if manager.task.has("tanda"):
 		prepared.abandon(manager.task["tanda"])
-	manager.mover = Mover.new(layout.manager_home)
+	manager.mover = Mover.new(layout.reception_cell if _manager_origin != RestaurantLayout.NONE else layout.manager_home, manager.mover.speed)
 	manager.task = {}
 	_bought_this_session.clear()
 	layout_changed.emit()
@@ -1643,7 +1665,7 @@ func snapshot() -> Dictionary:
 		"rooms": layout.rooms.duplicate(true),
 		"furniture": layout.furniture.duplicate(true), "floors": layout.floors.duplicate(),
 		"walls": layout.walls.duplicate(true), "bought": _bought_this_session.duplicate(),
-		"entrance": layout.entrance_door,
+		"entrance": layout.entrance_door, "stains": stains.duplicate(),
 		"next_uid": layout._next_uid, "next_room": layout._next_room_id,
 		"facade": facade.serialize(),
 	}
@@ -1659,6 +1681,7 @@ func restore(snap: Dictionary) -> void:
 	layout.floors = snap["floors"].duplicate()
 	layout.walls = snap["walls"].duplicate(true)
 	layout.entrance_door = snap.get("entrance", layout.entrance_door)
+	stains = snap.get("stains", stains).duplicate()
 	_bought_this_session = snap["bought"].duplicate()
 	layout._next_uid = snap["next_uid"]
 	layout._next_room_id = snap["next_room"]
@@ -2113,7 +2136,7 @@ func _add_stain_near(cell: Vector2i) -> void:
 	for dx in range(-2, 3):
 		for dy in range(-2, 3):
 			var c := cell + Vector2i(dx, dy)
-			if c.x >= 0 and layout.can_stand(c) and not stains.has(c):
+			if not stains.has(c) and layout.reachable_floor(c):
 				options.append(c)
 	if not options.is_empty():
 		stains[options[rng.randi() % options.size()]] = null

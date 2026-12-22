@@ -7,7 +7,26 @@ El personal sirve desde la barra y el contador de cocina se mantiene a cero.
 
 ![Bar en servicio con terraza delantera y mirador al fondo](captura_bar_terraza.png)
 
-## Empezar con el solar vacío
+## Empezar junto a la puerta
+
+En un solar recién comprado, pulsa **Plano → Muros → Zona abierta**. Marca un
+rectángulo de 4×3 que incluya la flecha de la calle. Pulsa **Aplicar** o el botón
+verde de confirmación. El editor seguirá abierto para que coloques mesas o una
+barra. Deja libre la casilla de la flecha, incluidas las sillas. Si prefieres una
+terraza, puedes dibujarla desde **Sala y terrazas**. **Listo** sale del editor.
+
+![Zona abierta de cuatro por tres junto a la entrada, con el precio de 60 euros antes de aplicar](captura_zona_entrada.png)
+
+Puedes construir sin despacho. Si entras en **Oficina** o **Carta** antes de
+tener ordenador, el juego te guía para instalarlo. Dibuja otra zona fuera del
+acceso y elige **Decorar → Equipo → Escritorio con ordenador**. Deja sitio para
+la silla. La cocina, la despensa y los aseos también necesitan zonas separadas.
+
+**Zona abierta** marca solo el área dibujada. **Patio al aire libre** completa el
+suelo y cierra el perímetro del solar con barandillas. Si has marcado todo el
+solar como una sola zona, usa **Reformar** para reducirla antes de añadir otras.
+
+## Construir el resto del local
 
 1. Pulsa **Construir → Plano**. Con **Centrar** verás las cuatro esquinas. Arrastra con
    un dedo para dibujar y usa dos para desplazar o ampliar la vista. Las puertas
@@ -49,7 +68,9 @@ godot --headless --path game -s res://tests/recorrido_construccion.gd -- --abier
 La opción `--3d` vuelve a la perspectiva tras levantar el perímetro para colocar el
 mobiliario y los acabados. La prueba activa las tarjetas del catálogo y envía toques y
 arrastres a la superficie de juego. Parte de un solar de 16×13, sin habitaciones
-prediseñadas y con el modo gratuito desactivado. Monta siete zonas y compra 27 muebles,
+prediseñadas y con el modo gratuito desactivado. Primero marca una zona en la entrada,
+la deshace, mueve un plano de 3×3 desde una esquina y comprueba la ayuda de gestión
+sin ordenador. A continuación monta siete zonas y compra 27 muebles,
 entre ellos siete mesas. Para comprobar el servicio prepara la carta, el inventario
 y el personal en la simulación, añade tres grupos y deja transcurrir 210 minutos con
 las llegadas habituales del barrio. La variante abierta deja incluso los aseos sin
@@ -58,13 +79,21 @@ tabiques para comprobar que ninguna zona obliga a construirlos.
 Para obtener imágenes, quita `--headless` y pasa `--capturas=<directorio>` después de
 `--` con una carpeta existente. Las capturas de cada recorrido tienen nombres distintos.
 
+La batería normal prueba las piezas del catálogo en cuatro giros. Para repetir cada
+giro en el centro, los bordes y las esquinas, ejecuta la variante ampliada.
+
+```sh
+godot --headless --path game -s res://tests/run_tests.gd -- --catalogo-completo
+```
+
 ![Servicio en la variante al aire libre con mesas, barra, cocina abierta y dos terrazas](captura_patio_manual.png)
 
 ## Cómo cambiar una distribución
 
 1. Pulsa **Construir** para pausar. En **Sala y terrazas**, elige un conjunto amueblado
    o una zona vacía a medida. Para esta última, arrastra de esquina a esquina o toca
-   las dos esquinas. Deja libre la entrada.
+   las dos esquinas. La sala o una terraza abierta pueden incluir el acceso. Al
+   acristalar, deja la entrada de la calle fuera del rectángulo.
 2. En **Reformar**, toca el interior de una habitación. La cámara encuadra sus cuatro
    flechas. Arrastra un lado para ganar o ceder espacio. Si una mesa queda a caballo
    entre dos zonas o el pase de cocina pierde la salida, el juego indica qué debes mover.

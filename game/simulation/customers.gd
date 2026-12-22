@@ -574,7 +574,7 @@ func random_free_cell_near(center: Vector2i, radius: int) -> Vector2i:
 	for dx in range(-radius, radius + 1):
 		for dy in range(-radius, radius + 1):
 			var c := center + Vector2i(dx, dy)
-			if c.x >= 0 and sim.layout.can_stand(c) and not taken.has(c) and not sim.stains.has(c):
+			if not taken.has(c) and not sim.stains.has(c) and sim.layout.reachable_floor(c):
 				options.append(c)
 	return options[sim.rng.randi() % options.size()] if not options.is_empty() else NONE
 

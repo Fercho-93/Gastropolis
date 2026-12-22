@@ -44,7 +44,7 @@
 		"precio_casilla": 15,
 		"minimo": 6,
 		"necesita": [
-			"fogon",
+			"fogon|fogon_4",
 			"pase|pase_caliente"
 		],
 		"dentro_de": "la cocina",

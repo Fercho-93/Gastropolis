@@ -46,6 +46,9 @@ static func is_shell(layout: RestaurantLayout, e: Vector2i) -> bool:
 static func finish_problem(layout: RestaurantLayout, key: Vector2i, part: String, id: String) -> String:
 	if part == "puerta":
 		return DoorStyles.problem(layout, key, id)
+	var group: String = {"estilo": "estilos", "abertura": "aberturas", "adorno": "adornos"}.get(part, "")
+	if group == "" or (id != "" and not layout.wall_catalog.get(group, {}).has(id)):
+		return "Ese acabado de pared no existe"
 	if not layout.walls.has(key):
 		if key.x == -1 and posmod(key.y, 2) == 0 and layout.door_rows.has(key.y / 2):
 			return "Es la puerta del local"
@@ -105,7 +108,7 @@ static func _faces_dining(layout: RestaurantLayout, e: Vector2i) -> bool:
 static func furniture_edges(layout: RestaurantLayout, skip_uid := -1) -> Dictionary:
 	var out := {}
 	for f in layout.furniture:
-		if f["uid"] == skip_uid:
+		if f["uid"] == skip_uid or f.get("auxiliar", false):
 			continue
 		for e in _own_edges(layout, f["tipo"], f["celda"], f["rot"]):
 			out[e] = f["tipo"]
@@ -251,9 +254,13 @@ static func _put(layout: RestaurantLayout, edges: Array, kind: String) -> void:
 	for e in changed_edges(layout, edges, kind):
 		if layout.walls.has(e):
 			var seg: Dictionary = layout.walls[e]
+			if kind == "puerta" and seg.get("barandilla", false):
+				# Al trasladar una puerta de servicio se repone la valla de origen.
+				seg["sobre_barandilla"] = true
 			seg.erase("barandilla")
 			if seg["tipo"] == "puerta" and kind != "puerta":
 				seg["abertura"] = ""  # el modelo de puerta no se queda en la pared
+				seg.erase("sobre_barandilla")
 			seg["tipo"] = kind
 			if kind == "puerta":
 				seg["abertura"] = ""

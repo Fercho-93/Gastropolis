@@ -18,7 +18,7 @@ static func misplaced(layout: RestaurantLayout, room: Dictionary) -> Array[Dicti
 	var out: Array[Dictionary] = []
 	for f in layout.furniture_in(room):
 		var def: Dictionary = layout.catalog.get(f["tipo"], {})
-		if def.has("uso") and not def.get("pase", false) and not def.get("techo", false) \
+		if def.has("uso") and not def.get("pase", false) and not def.get("techo", false) and not f.get("auxiliar", false) \
 				and not (room["rect"] as Rect2i).has_point(use_cell(layout, f["tipo"], f["celda"], f["rot"])):
 			out.append(f)
 	return out

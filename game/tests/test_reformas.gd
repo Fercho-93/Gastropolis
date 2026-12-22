@@ -82,7 +82,7 @@ static func _furniture(t, start: Dictionary) -> void:
 	t.check(valid["problema"] == "" and valid["coste"] == 0.0 and layout.kitchen_works(), "Se puede ampliar la cocina equipada por un lado libre (%s)" % valid["problema"])
 	t.check(layout.kitchen_buildable.has(Vector2i(7, 2)) and layout.accessibility_problem() == "", "Se puede usar el espacio ganado en cocina")
 	t.check(RoomRemodel.plan(sim, 0, Rect2i(1, 2, 3, 3), "terraza")["problema"] != "", "No pisa otras habitaciones")
-	t.check(RoomRemodel.plan(sim, 0, Rect2i(0, layout.reception_cell.y - 1, 3, 2), "terraza")["problema"] != "", "La terraza deja libre la entrada")
+	t.check(RoomRemodel.plan(sim, 0, Rect2i(0, layout.reception_cell.y - 1, 3, 2), "terraza")["problema"] == "", "La terraza puede incluir el paso de la entrada")
 
 
 static func _shared_walls(t, start: Dictionary) -> void:

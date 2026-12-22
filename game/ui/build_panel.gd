@@ -35,6 +35,7 @@ var _actions: PanelContainer
 var _message: Label
 var _buttons: HBoxContainer
 var _free_toggle: CheckButton
+var _finish: Button
 var _plan_toggle: Button
 var _last_frame_size := 0.0
 var _last_frame_target := Vector3.ZERO
@@ -44,7 +45,7 @@ var _section_buttons := {}
 const GAMAS := { "B": "Básica", "E": "Estándar", "P": "Premium" }
 const GAMA_COLORS := { "B": Color("8e9aab"), "E": Color("2f7fd6"), "P": Color("c9a15a") }
 ## Botones que flotan junto al mueble o al plano, y las flechas para ampliar el local.
-var _float: HBoxContainer
+var _float: BoxContainer
 var _handles := {}
 ## Catálogo plegado: solo quedan las pestañas, para ver más local.
 var _collapsed := false
@@ -193,9 +194,9 @@ func _build_ui() -> void:
 	var gap2 := Control.new()
 	gap2.custom_minimum_size = Vector2(12, 0)
 	header.add_child(gap2)
-	var finish := UiStyle.button("Listo", "verde", func(): done.emit(), Vector2(160, 76), 28, "check")
-	finish.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header.add_child(finish)
+	_finish = UiStyle.button("Listo", "verde", _finish_pressed, Vector2(160, 76), 28, "check")
+	_finish.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(_finish)
 
 	# Las tarjetas: una tira que se desliza con el dedo, con flechas a los lados cuando hay
 	# más tarjetas que no se ven.
@@ -267,7 +268,7 @@ func _build_ui() -> void:
 		h.visible = false
 		add_child(h)
 		_handles[axis] = h
-	_float = HBoxContainer.new()
+	_float = BoxContainer.new()
 	_float.add_theme_constant_override("separation", 14)
 	_float.visible = false
 	add_child(_float)
@@ -324,12 +325,16 @@ func _process(delta: float) -> void:
 	var view := get_viewport().get_visible_rect().size
 	if _float.visible:
 		var p := build.camera.unproject_position(build.focus_point())
+		# En plano caben en el margen lateral de 136 px. Una fila horizontal
+		# tapaba las últimas casillas de la despensa en las pantallas cuadradas.
+		# En pantallas bajas hay más margen a los lados, pero menos altura
+		# antes del selector de paredes que ocupa el centro de la derecha.
+		_float.vertical = build.camera.plan_view and view.y >= 1280.0
 		_float.reset_size()
 		var size := _float.get_combined_minimum_size()
-		# En ambas vistas, dejar libre la siguiente casilla. Solo cambiamos
-		# de esquina si el jugador acerca la pieza a los botones con el zoom.
-		var left := p.x > view.x - size.x - 112 and p.y < FLOAT_TOP + size.y + 100
-		_float.position = Vector2(42 if left else view.x - size.x - 42, FLOAT_TOP + 6)
+		var margin := 20 if _float.vertical else 42
+		var left := p.x > view.x - size.x - margin - 72 and p.y < FLOAT_TOP + size.y + 100
+		_float.position = Vector2(margin if left else view.x - size.x - margin, FLOAT_TOP + 6)
 	for axis in _handles:
 		var h: WallHandle = _handles[axis]
 		if not h.visible:
@@ -486,6 +491,13 @@ func _draw() -> void:
 			doors.append(e)
 	for row in layout.door_rows:
 		doors.append(WallPlan.front_edge(row))
+	# La flecha marca la única casilla reservada para recibir al cliente.
+	var entry := grid.position + (Vector2(layout.reception_cell) + Vector2(0.5, 0.5)) * step
+	var arm := minf(16.0, step.x * 0.28)
+	for direction in [Vector2(1, -1), Vector2(1, 1)]:
+		var tip := entry + Vector2.RIGHT * arm * 0.8
+		draw_line(tip - direction * arm, tip, INK, 8.0, true)
+		draw_line(tip - direction * arm, tip, Color("69edc1"), 4.0, true)
 	if build.pending and build._preview_door != RoomFinishes.NONE:
 		doors.append(build._preview_door)
 	for e in doors:
@@ -653,6 +665,7 @@ func _show_tab(tab: String) -> void:
 				var price := "%d € · " % int(raise["coste"])
 				_add_card("t:edificio", "Edificio entero", "Perímetro listo" if done else price + "Muros y suelo", Icon.new("pared", "edificio"), build.choose_inner.bind("edificio"))
 				_add_card("t:patio", "Patio al aire libre", "Perímetro listo" if done else price + "Valla y suelo", Icon.new("pared", "patio"), build.choose_inner.bind("patio"))
+				_add_card("h:" + RoomStamp.OPEN, "Zona abierta", "Marca el suelo sin tabiques", Icon.new("pared", "zona"), build.choose_room.bind(RoomStamp.OPEN))
 				_add_card("h:" + RoomStamp.FREE, "Habitación", "Con muros y puerta", Icon.new("pared", "sala"), build.choose_room.bind(RoomStamp.FREE))
 			_add_card("t:pared", "Pared", "%d € · Por tramo" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "pared"), build.choose_inner.bind("pared"))
 			_add_card("t:rodear", "Rodear habitación", "%d €/tramo + puerta" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "rodear"), build.choose_inner.bind("rodear"))
@@ -1551,12 +1564,27 @@ func _keep_thumbnail(key: String, viewport: SubViewport, rect: TextureRect) -> v
 	viewport.queue_free()
 
 
+## Si hay un dibujo, el botón inferior lo confirma. Salir con «Listo» ya no
+## puede borrar por accidente una zona que el jugador acaba de dibujar.
+func _finish_pressed() -> void:
+	if build.pending:
+		if build.plan_ok():
+			build.accept_plan()
+		return
+	done.emit()
+
+
 ## Pone al día la barra de acciones y la tarjeta elegida según lo que pasa en BuildMode.
 func _refresh() -> void:
 	if build == null or _buttons == null:
 		return
 	visible = build.active
 	queue_redraw()
+	_finish.text = "Listo"
+	_finish.disabled = build.dragging
+	if build.pending:
+		_finish.text = "Derribar" if build.mode == BuildMode.Mode.HABITACION and build.room_type == "" else "Aplicar"
+		_finish.disabled = not build.plan_ok()
 	_plan_toggle.text = "Vista 3D" if build.camera.plan_view else "Plano"
 	if visible and not _was_visible:
 		_frame_local.call_deferred()

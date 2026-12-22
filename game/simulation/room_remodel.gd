@@ -18,9 +18,6 @@ static func plan(sim: RestaurantSim, id: int, rect: Rect2i, tipo: String, wish :
 	var room := room_by_id(layout, id)
 	var out := { "problema": "", "coste": 0.0, "bordes": [], "puerta": RoomDoor.NONE, "puertas": [],
 			"obras": 0.0, "suelos": 0.0, "retirados": [], "otras_puertas": [] }
-	out["problema"] = _check(sim, room, id, rect, tipo)
-	if out["problema"] != "":
-		return out
 	var old: Rect2i = room.get("rect", Rect2i())
 	var before: String = room.get("tipo", "")
 	# Un mostrador o un perchero cambian el uso de una habitación libre,
@@ -28,6 +25,9 @@ static func plan(sim: RestaurantSim, id: int, rect: Rect2i, tipo: String, wish :
 	var enclosed: bool = old.has_area() and not room.get("abierta", false) \
 			and (sim.room_has_walls(before) or (before in ["comedor", "barra", "ropero"] and RoomReview.is_walled(layout, old)))
 	var close := enclosed if tipo == before else sim.room_has_walls(tipo)
+	out["problema"] = _check(sim, room, id, rect, tipo, close)
+	if out["problema"] != "":
+		return out
 	var saved_walls := layout.walls
 	var saved_floors := layout.floors
 	var saved_rooms := layout.rooms
@@ -63,6 +63,10 @@ static func plan(sim: RestaurantSim, id: int, rect: Rect2i, tipo: String, wish :
 		if tipo != before:
 			changed.erase("libre")
 			changed.erase("abierta")
+	# Una sala abierta, incluso en una esquina, no es dueña de los tabiques
+	# que encuentra al dibujarla. El cierre manual posterior se detecta aparte.
+	if tipo == "comedor" and not close:
+		changed["abierta"] = true
 	var price := float(layout.room_types[tipo]["precio_casilla"])
 	var added := rect.get_area() - old.intersection(rect).get_area()
 	out["obras"] = price * added
@@ -76,6 +80,7 @@ static func plan(sim: RestaurantSim, id: int, rect: Rect2i, tipo: String, wish :
 			if WallPlan.is_shell(layout, e) and not LotPlan.is_entrance(layout, e) and not layout.walls.has(e):
 				out["bordes"].append(e)
 				layout.walls[e] = WallPlan.segment("pared", RestaurantLayout.RAW_WALL)
+				layout.walls[e]["barandilla"] = true
 				out["obras"] += RestaurantSim.WALL_PRICE
 	layout._rebuild()
 	if close and out["problema"] == "":
@@ -116,7 +121,7 @@ static func plan(sim: RestaurantSim, id: int, rect: Rect2i, tipo: String, wish :
 	return out
 
 
-static func _check(sim: RestaurantSim, room: Dictionary, id: int, rect: Rect2i, tipo: String) -> String:
+static func _check(sim: RestaurantSim, room: Dictionary, id: int, rect: Rect2i, tipo: String, close: bool) -> String:
 	var layout := sim.layout
 	if not layout.room_types.has(tipo) or (id != 0 and room.is_empty()):
 		return "Vuelve a elegir la habitación"
@@ -144,8 +149,9 @@ static func _check(sim: RestaurantSim, room: Dictionary, id: int, rect: Rect2i, 
 				return "Se solapa con otra habitación"
 		for x in range(rect.position.x, rect.end.x):
 			for y in range(rect.position.y, rect.end.y):
-				if not layout.buildable.has(Vector2i(x, y)):
-					return "Deja libre la entrada y los puestos fijos"
+				var reason := layout.room_cell_problem(tipo, Vector2i(x, y), close)
+				if reason != "":
+					return reason
 	# El contorno no puede llevarse media mesa ni dejar un aparato al otro lado.
 	for f in layout.furniture:
 		var def: Dictionary = layout.catalog[f["tipo"]]
@@ -163,7 +169,7 @@ static func _check(sim: RestaurantSim, room: Dictionary, id: int, rect: Rect2i, 
 		for c in parts:
 			if rect.has_point(c) != inside:
 				return reason + " para que quepa entero"
-		if def.has("uso") and inside and not def.get("techo", false):
+		if def.has("uso") and inside and not def.get("techo", false) and not f.get("auxiliar", false):
 			var use := RoomReview.use_cell(layout, f["tipo"], f["celda"], f["rot"])
 			if rect.has_point(use) == bool(def.get("pase", false)):
 				return "El pase debe quedar en el borde, hacia la sala" if def.get("pase", false) else reason + " para poder usarlo"

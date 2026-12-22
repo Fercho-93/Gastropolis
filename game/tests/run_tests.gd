@@ -37,6 +37,9 @@ const TESTS := [
 	"res://tests/test_reformas.gd", "res://tests/test_muros_manuales.gd",
 	"res://tests/test_terrazas_manuales.gd", "res://tests/test_local_diafano.gd",
 	"test_expand_manual",
+	"res://tests/test_catalogo_posiciones.gd", "res://tests/test_terrazas_posiciones.gd",
+	"res://tests/test_acabados_posiciones.gd", "res://tests/test_puertas_posiciones.gd",
+	"res://tests/test_plantillas_posiciones.gd", "res://tests/test_entrada_abierta.gd",
 ]
 
 
@@ -2017,7 +2020,7 @@ func test_buying_a_local() -> void:
 		check(sim.layout.tables.is_empty() and sim.layout.furniture.is_empty() and sim.layout.rooms.is_empty(), "%s: el local viene diáfano, sin nada" % local_id)
 		# Se compra un solar de césped, como en los Sims: hay que levantar el edificio.
 		var missing := sim.layout.missing_essentials()
-		check(missing.size() == 4 and missing[0].begins_with("cerrar el edificio") and missing[1].begins_with("poner suelo") and missing.slice(2) == ["Cocina", "Despensa"], "%s: falta el edificio, la cocina y la despensa (%s)" % [local_id, missing])
+		check(missing.size() == 4 and missing[0].begins_with("completar el perímetro") and missing[1].begins_with("poner suelo") and missing.slice(2) == ["Cocina", "Despensa"], "%s: faltan el perímetro, el suelo, la cocina y la despensa (%s)" % [local_id, missing])
 		check(sim.layout.walls.is_empty() and sim.layout.floors.values().all(func(f: String): return f == LotPlan.GRASS), "%s: el solar es césped, sin paredes" % local_id)
 		var lot_money := sim.finances.money
 		var raise := LotBuilder.building_plan(sim)
@@ -2045,7 +2048,11 @@ func test_buying_a_local() -> void:
 		sim.finances.money = money_before
 		# Se amuebla con mesas y funciona un servicio entero.
 		sim.free_build = true
+		sim.begin_build_session()
 		var placed := _fill_with_tables(sim, int(comedor[0]))
+		sim.end_build_session()
+		check(sim.manager.mover.last_cell != sim.layout.reception_cell and sim.layout.can_stand(sim.manager.mover.last_cell),
+				"%s: el gestor deja libre la entrada tras amueblar" % local_id)
 		var estimate := LocalFactory.table_estimate(int(comedor[0]), int(comedor[1]))
 		check(placed >= 8 and absi(placed - estimate) <= maxi(2, estimate / 5), "%s: caben las mesas que se anuncian al comprarlo (%d de unas %d)" % [local_id, placed, estimate])
 		check(sim.layout.accessibility_problem() == "", "%s: amueblado sigue siendo accesible" % local_id)

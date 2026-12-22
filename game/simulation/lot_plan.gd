@@ -62,7 +62,7 @@ static func missing(layout: RestaurantLayout) -> Array[String]:
 		return out
 	var walls := missing_walls(layout).size()
 	if walls > 0:
-		out.append("cerrar el edificio (faltan %d tramo%s de pared)" % [walls, "" if walls == 1 else "s"])
+		out.append("completar el perímetro (faltan %d tramo%s de muro o valla)" % [walls, "" if walls == 1 else "s"])
 	var grass := grass_cells(layout).size()
 	if grass > 0:
 		out.append("poner suelo (quedan %d casilla%s de césped)" % [grass, "" if grass == 1 else "s"])

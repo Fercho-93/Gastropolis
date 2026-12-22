@@ -193,8 +193,10 @@ static func problem(old: RestaurantLayout, fresh: RestaurantLayout, work := "amp
 			continue
 		for x in range(rect.position.x, rect.end.x):
 			for y in range(rect.position.y, rect.end.y):
-				if not fresh.buildable.has(Vector2i(x, y)):
-					return "%s quedaría encima de un puesto del personal: muévela antes" % fresh.room_types.get(r["tipo"], {}).get("nombre", "Una habitación")
+				var closed: bool = r.get("libre", false) and not r.get("abierta", false)
+				var reason := fresh.room_cell_problem(r["tipo"], Vector2i(x, y), closed)
+				if reason != "":
+					return "%s · %s" % [fresh.room_types.get(r["tipo"], {}).get("nombre", "Habitación"), reason]
 	var furniture := fresh.furniture_problem()
 	if furniture != "":
 		return furniture + ". Muévelo antes de " + work
