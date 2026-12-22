@@ -46,7 +46,10 @@ sigue donde se dejó, con la sala vacía. En una partida nueva se elige el barri
 uno tiene su gente, sus precios, su alquiler y sus horas fuertes.
 
 Botón **Construir** (arriba): con el tiempo parado se compran, colocan, giran, mueven y
-venden mesas y decoración (verde = se puede, rojo = no, con el motivo).
+venden mesas y decoración (verde = se puede, rojo = no, con el motivo). En **Habitaciones**
+se ponen ya hechas: toca el suelo para situarla, un lado para elegir dónde va la puerta y el
+tic para construirla. Con «Mover puerta» se cambia después, y «Revisar habitaciones» busca y
+arregla lo que haya quedado mal puesto.
 
 Para dar de comer: elige los platos en **Carta**, mira qué falta y a qué proveedor se lo
 compras en **Oficina → Despensa**, guarda las cajas cuando lleguen y, si quieres, adelanta

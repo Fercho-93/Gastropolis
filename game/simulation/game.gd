@@ -231,7 +231,8 @@ func fast_forward_to(hour: float) -> void:
 ## Menú de pruebas: empieza una partida preparada para probar algo concreto.
 ## "montado": restaurante ya montado, con personal y carta (el de siempre, sin comprar local);
 ## "vacio": local recién comprado, para construir; "cocina_nueva": ese local ya montado, sin
-## carta ni género (el camino de la comida desde el principio); "comida" y "cena": el montado, ya en hora
+## carta ni género (el camino de la comida desde el principio); "habitaciones": un salón con
+## todas las habitaciones hechas y el despacho estropeado; "comida" y "cena": el montado, ya en hora
 ## punta; "quiebra": el montado, casi sin dinero; "oficinistas": distrito de oficinas un
 ## martes a la hora de comer; "familias": barrio acomodado un domingo a mediodía.
 func start_scenario(scenario: String) -> void:
@@ -242,6 +243,11 @@ func start_scenario(scenario: String) -> void:
 	if scenario == "cocina_nueva":
 		start(barrio_id, GameData.locales.keys()[0])
 		DebugActions.new_kitchen(_sim)
+		resume_build = {}
+		return
+	if scenario == "habitaciones":
+		start(barrio_id, GameData.locales.keys()[-1])
+		DebugActions.all_rooms(_sim)
 		resume_build = {}
 		return
 	if scenario == "vacio_grande":

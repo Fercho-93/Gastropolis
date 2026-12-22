@@ -290,7 +290,7 @@
 		}
 	],
 	"puerta_de_serie": {
-		"interior": "paso",
+		"interior": "madera",
 		"exterior": "madera",
 		"entrada": "cristal"
 	}

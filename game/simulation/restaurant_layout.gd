@@ -522,6 +522,8 @@ func _rebuild() -> void:
 			cook_stations.append(f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"]))
 		if def.get("pase", false) and pass_cell == NONE and kitchen_buildable.has(f["celda"]):
 			pass_cell = f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"])
+		# Si la pared se levanta después que el pase, también lleva su ventanilla.
+		_open_hatch(f["tipo"], f["celda"], f["rot"])
 		var fp := footprint(f["tipo"], f["celda"], f["rot"])
 		if def.get("tipo", "") == "mesa":
 			var table: Table = old.get(f["uid"], Table.new())
@@ -1286,6 +1288,7 @@ func working_use_cells(room_tipo: String) -> Array[Vector2i]:
 ## que funciona, pegadas a su mostrador.
 func bar_posts() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
+	var score := {}
 	for room in rooms_of("barra"):
 		if not room_ready(room):
 			continue
@@ -1299,8 +1302,24 @@ func bar_posts() -> Array[Vector2i]:
 				for f in counters:
 					if absi(f["celda"].x - c.x) <= 1 and absi(f["celda"].y - c.y) <= 1:
 						out.append(c)
+						score[c] = _bar_post_score(room, c)
 						break
+	# Primero, detrás del mostrador; los sitios del lado de los taburetes, los últimos.
+	out.sort_custom(func(a: Vector2i, b: Vector2i):
+		return a < b if score[a] == score[b] else score[a] < score[b])
 	return out
+
+
+## Cuánto se aleja un sitio de la barra del ideal: pegado al mostrador y sin taburetes al lado.
+func _bar_post_score(room: Dictionary, c: Vector2i) -> int:
+	var score := 4
+	for f in furniture_in(room):
+		var d: Vector2i = (f["celda"] - c).abs()
+		if f["tipo"] == "barra_bar" and d.x + d.y == 1:
+			score -= 2
+		elif f["tipo"] == "taburete" and maxi(d.x, d.y) <= 1:
+			score += 3
+	return score
 
 
 ## Línea de casillas entre dos toques (en horizontal o vertical, la dirección más larga).
@@ -1342,13 +1361,15 @@ func plan_equipment(tipo: String, rect: Rect2i) -> Array[Dictionary]:
 			if w * h >= 6:
 				items.append({ "tipo": "perchero", "celda": Vector2i(x0 + w - 1, y0), "rot": 0 })
 		"barra":
-			var counters := w if h >= 3 else maxi(1, w - 1)
+			# Quien sirve, detrás; el mostrador, en medio (con un hueco para pasar), y los taburetes
+			# pegados a él. Sin sitio detrás, el mostrador va al fondo.
+			var counters := maxi(1, w - 1)
+			var counter_row := y0 + 1 if h >= 3 else y0
 			for i in counters:
-				items.append({ "tipo": "barra_bar", "celda": Vector2i(x0 + i, y0), "rot": 0 })
-			var stools_row := y0 + h - 1 if h >= 2 else y0
+				items.append({ "tipo": "barra_bar", "celda": Vector2i(x0 + i, counter_row), "rot": 0 })
 			for i in mini(counters, 4):
-				if stools_row != y0:
-					items.append({ "tipo": "taburete", "celda": Vector2i(x0 + i, stools_row), "rot": 0 })
+				if h >= 2:
+					items.append({ "tipo": "taburete", "celda": Vector2i(x0 + i, counter_row + 1), "rot": 0 })
 		"cocina":
 			# El pase en el borde, con su lado de recoger hacia fuera (lo más cerca posible de
 			# la entrada); el fogón al fondo, con el cocinero dentro; y la cafetera.
@@ -1379,5 +1400,7 @@ func plan_equipment(tipo: String, rect: Rect2i) -> Array[Dictionary]:
 			for y in range(y0, y0 + h):
 				for x in range(x0, x0 + w):
 					for rot in 4:
-						items.append({ "tipo": "ordenador", "celda": Vector2i(x, y), "rot": rot, "uno": "ordenador" })
+						# Con la silla también dentro, no al otro lado de la pared.
+						if rect.has_point(Vector2i(x, y) + rotate_cell(v2i(catalog["ordenador"]["uso"]), rot)):
+							items.append({ "tipo": "ordenador", "celda": Vector2i(x, y), "rot": rot, "uno": "ordenador" })
 	return items

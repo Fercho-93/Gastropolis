@@ -4,6 +4,8 @@
 		"nombre": "Baño pequeño",
 		"uso": "aseos",
 		"tamano": [2, 2],
+		"equipo": [["inodoro", 0, 0, 0], ["lavabo", 1, 0, 0]],
+		"puerta": [1, 1, "abajo"],
 		"descripcion": "Un inodoro y un lavabo, con sus paredes, su puerta y suelo de gres."
 	},
 	{
@@ -11,6 +13,8 @@
 		"nombre": "Baños",
 		"uso": "aseos",
 		"tamano": [4, 3],
+		"equipo": [["inodoro", 0, 0, 0], ["inodoro", 1, 0, 0], ["inodoro", 2, 0, 0], ["lavabo", 3, 0, 0]],
+		"puerta": [2, 2, "abajo"],
 		"descripcion": "Tres inodoros y un lavabo: para que no se haga cola en hora punta."
 	},
 	{
@@ -18,6 +22,8 @@
 		"nombre": "Cocina básica",
 		"uso": "cocina",
 		"tamano": [3, 3],
+		"equipo": [["fogon", 0, 0, 0], ["cafetera", 2, 0, 0], ["pase", 0, 2, 0]],
+		"puerta": [2, 2, "abajo"],
 		"descripcion": "Un fogón, el mostrador de pase hacia la sala y una cafetera. Lo justo para abrir."
 	},
 	{
@@ -25,6 +31,8 @@
 		"nombre": "Cocina amplia",
 		"uso": "cocina",
 		"tamano": [5, 3],
+		"equipo": [["fogon", 1, 0, 0], ["cafetera", 4, 0, 0], ["pase", 1, 2, 0]],
+		"puerta": [3, 2, "abajo"],
 		"descripcion": "Igual que la básica, pero con sitio para más fogones, horno o nevera."
 	},
 	{
@@ -32,6 +40,8 @@
 		"nombre": "Despensa",
 		"uso": "almacen",
 		"tamano": [3, 2],
+		"equipo": [["estanteria_despensa", 0, 0, 0], ["estanteria_despensa", 1, 0, 0]],
+		"puerta": [2, 1, "abajo"],
 		"descripcion": "Dos estanterías para lo que traen los proveedores."
 	},
 	{
@@ -39,20 +49,27 @@
 		"nombre": "Despacho",
 		"uso": "despacho",
 		"tamano": [2, 2],
+		"equipo": [["ordenador", 1, 0, 0]],
+		"puerta": [1, 1, "abajo"],
 		"descripcion": "El rincón del gestor, con su ordenador."
 	},
 	{
 		"id": "ropero",
 		"nombre": "Ropero",
 		"uso": "ropero",
-		"tamano": [2, 1],
-		"descripcion": "Un perchero junto a la entrada, sin paredes."
+		"tamano": [2, 2],
+		"equipo": [["perchero", 0, 0, 0], ["perchero", 1, 0, 0]],
+		"descripcion": "Dos percheros junto a la entrada, sin paredes."
 	},
 	{
 		"id": "barra",
 		"nombre": "Barra de bar",
 		"uso": "barra",
 		"tamano": [4, 3],
-		"descripcion": "Mostrador y taburetes, abierta a la sala."
+		"equipo": [
+			["barra_bar", 0, 1, 0], ["barra_bar", 1, 1, 0], ["barra_bar", 2, 1, 0],
+			["taburete", 0, 2, 0], ["taburete", 1, 2, 0], ["taburete", 2, 2, 0]
+		],
+		"descripcion": "Mostrador con sitio detrás para quien sirve y taburetes delante, abierta a la sala."
 	}
 ]
