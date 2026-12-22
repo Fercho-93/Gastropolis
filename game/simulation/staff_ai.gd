@@ -82,6 +82,12 @@ func refresh_pending() -> void:
 		_add({ "tipo": "cocinar", "edad": manager.longest_wait(), "prioridad": 0.5 }, sim.manager_cook_cell())
 	elif not sim.kitchen_queue.is_empty() and sim.manager_free_slots() > 0:
 		_add({ "tipo": "cocinar", "edad": 0.0 }, sim.manager_cook_cell())
+	elif sim.kitchen.manager_can_batch():
+		# Adelantar platos es para los ratos tranquilos.
+		_add({ "tipo": "cocinar", "edad": 0.0, "prioridad": 5.2 }, sim.manager_cook_cell())
+	for b in sim.pantry.boxes:
+		if b["quien"] == null:
+			_add({ "tipo": "guardar", "caja": b, "edad": 0.0 }, sim.pantry.boxes_cell())
 	var posts := layout.bar_posts()
 	if sim.bar_dirty >= RestaurantSim.BAR_CLEAN_AT and sim.bar_cleaner == null and not posts.is_empty():
 		var urgent_bar := sim.bar_dirty >= RestaurantSim.BAR_MAX_DIRT
@@ -149,7 +155,10 @@ func task_free(t: Dictionary) -> bool:
 		"limpiar_bano":
 			return not sim.wc_cleaning.has(t["sala_id"])
 		"cocinar":
-			return sim.manager.ready_count() > 0 or (not sim.kitchen_queue.is_empty() and sim.manager_free_slots() > 0)
+			return sim.manager.ready_count() > 0 or (not sim.kitchen_queue.is_empty() and sim.manager_free_slots() > 0) \
+					or sim.kitchen.manager_can_batch()
+		"guardar":
+			return t["caja"]["quien"] == null and sim.pantry.has_box(t["caja"])
 	return true
 
 
@@ -343,12 +352,12 @@ func update_waiters(dt: float) -> void:
 			progress(w, dt)
 
 
-## Si está limpiando y un cliente necesita algo, lo deja y atiende al cliente (salvo que haya
+## Si está limpiando (o yendo a por una caja) y un cliente necesita algo, lo deja y atiende al cliente (salvo que haya
 ## un compañero libre que pueda ir).
 func preempt_cleaning(w) -> void:
-	if w.task.is_empty() or not CLEANING_TASKS.has(w.task["tipo"]) or w.task.get("prioridad", 9.0) < 2.0:
+	if w.task.is_empty() or not (CLEANING_TASKS.has(w.task["tipo"]) or w.task["tipo"] == "guardar") or w.task.get("prioridad", 9.0) < 2.0:
 		return
-	if w.task["fase"] == "atender":
+	if w.task["fase"] in ["atender", "llevar_caja"]:
 		return
 	var urgent_kinds := ["servir", "cobrar", "acomodar", "pedido"]
 	var mine := allowed_for(w)
@@ -370,7 +379,7 @@ func preempt_cleaning(w) -> void:
 ## Con un plato listo esperando en el fuego, deja lo que esté yendo a hacer (menos servir
 ## o cobrar, que ya lleva en la mano) y va a recogerlo.
 func preempt_for_dishes(w) -> void:
-	if w.task.is_empty() or w.task["tipo"] in ["cocinar", "servir", "cobrar"] or w.task["fase"] == "atender":
+	if w.task.is_empty() or w.task["tipo"] in ["cocinar", "servir", "cobrar"] or w.task["fase"] in ["atender", "llevar_caja"]:
 		return
 	if w.longest_wait() < 1.0:
 		return
@@ -404,6 +413,10 @@ func start_task(w, task: Dictionary) -> void:
 		"cocinar":
 			task["fase"] = "ir_cocina"
 			w.mover.go_to(layout, sim.manager_cook_cell())
+		"guardar":
+			task["caja"]["quien"] = w
+			task["fase"] = "ir_caja"
+			w.mover.go_to(layout, sim.pantry.boxes_cell())
 		"recoger_mesa":
 			task["mesa"].cleaner = w
 			task["fase"] = "ir_mesa"
@@ -442,7 +455,11 @@ func progress(w, dt: float) -> void:
 	if w.task["tipo"] == "limpiar_barra" and sim.layout.bar_posts().is_empty():
 		end_task(w)
 		return
-	if w.task["tipo"] == "cocinar" and sim.kitchen_queue.is_empty() and sim.manager.ready_count() == 0:
+	if w.task["tipo"] == "guardar" and not sim.pantry.has_box(w.task["caja"]):
+		end_task(w)
+		return
+	if w.task["tipo"] == "cocinar" and sim.kitchen_queue.is_empty() and sim.manager.ready_count() == 0 \
+			and not w.task.has("tanda") and not sim.prepared.has_work():
 		end_task(w)
 		return
 	match w.task["fase"]:
@@ -451,6 +468,16 @@ func progress(w, dt: float) -> void:
 				sim.kitchen.manager_collect_ready()
 				if not sim.kitchen.manager_next_prep(w):
 					end_task(w)
+		"ir_caja":
+			if w.mover.arrived():
+				w.task["fase"] = "llevar_caja"
+				w.mover.go_to(sim.layout, sim.pantry.storage_cell(w.task["caja"]["frio"]))
+		"llevar_caja":
+			w.task["tiempo"] += dt
+			if w.mover.arrived() or w.task["tiempo"] > sim.pantry.carry_limit():
+				w.mover.halt()
+				w.task["fase"] = "atender"
+				w.task["tiempo"] = sim.pantry.store_minutes() / w.speed_factor()
 		"ir_pase":
 			if w.mover.arrived():
 				w.task["fase"] = "recoger"
@@ -521,6 +548,8 @@ func finish(w) -> void:
 			w.task["mesa"].dirty = false
 		"fregar":
 			sim.stains.erase(w.task["celda"])
+		"guardar":
+			sim.pantry.put_away(w.task["caja"])
 		"cocinar":
 			sim.kitchen.manager_put_on_fire()
 			if sim.kitchen.manager_next_prep(w):
@@ -557,6 +586,10 @@ func end_task(w) -> void:
 	var cell = w.task.get("celda")
 	if cell != null and sim.stains.has(cell) and sim.stains[cell] == w:
 		sim.stains[cell] = null
+	if w.task.has("caja") and is_same(w.task["caja"]["quien"], w):
+		w.task["caja"]["quien"] = null
+	if w.task.has("tanda"):
+		sim.prepared.abandon(w.task["tanda"])  # La deja a medias: los ingredientes vuelven.
 	w.task = {}
 	if w is StaffMember:
 		# Al terminar, piensa enseguida qué hacer después.

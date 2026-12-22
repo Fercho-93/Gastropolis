@@ -34,7 +34,11 @@ func _ready() -> void:
 	build.setup(Game.sim, camera, world.finishes)
 	hud.setup_build(build)
 	hud.build_button.pressed.connect(_enter_build)
-	hud.build_panel.done.connect(build.exit)
+	# Al terminar la obra, el restaurante vuelve a llenar la pantalla (el panel de construir
+	# obliga a verlo desde lejos).
+	hud.build_panel.done.connect(func():
+		build.exit()
+		camera.fit_layout(Game.sim.layout.size))
 	# Desde el ordenador se puede ir directo a comprar algo (mesas, equipo de cocina...).
 	hud.computer.build_requested.connect(func(tab: String):
 		_enter_build()
@@ -207,6 +211,12 @@ func _on_tap(screen_pos: Vector2) -> void:
 	var ground := camera.screen_to_ground(screen_pos)
 	var cell := Vector2i(roundi(ground.x), roundi(ground.z))
 	if not sim.layout.region.has_point(cell):
+		return
+	# Las cajas del pedido: el gestor las guarda.
+	if world.delivery.at(cell):
+		if not sim.pantry.free_box().is_empty():
+			sim.set_manager_covering("almacen")
+			hud.follow_manager()
 		return
 	# Una mesa sin recoger o una mancha: el gestor va a limpiarla.
 	var table := sim.layout.table_at(cell)

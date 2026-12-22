@@ -71,7 +71,10 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 		"local_comprado": sim.property_local.duplicate(true),
 		"reputacion": sim.reputation,
 		"carta": sim.menu.duplicate(),
-		"existencias": sim.inventory.stock.duplicate(),
+		"existencias": _stock_with_batches(sim),
+		"despensa": sim.pantry.serialize(),
+		"proveedores": sim.suppliers.serialize(),
+		"platos_hechos": sim.prepared.serialize(),
 		"stock_objetivo": sim.stock_targets.duplicate(),
 		"raciones": sim.portions,
 		"pedido_automatico": sim.automatic_orders,
@@ -86,7 +89,7 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 		"siguiente_empleado": sim._next_staff_id,
 		"relaciones_personal": sim.staff_life.relations.serialize(),
 		"candidatos": sim.candidates.duplicate(true),
-		"gestor": { "energia": sim.manager.energy, "cubre": sim.manager.covering, "trato": sim.manager.trato,
+		"gestor": { "energia": sim.manager.energy, "cubre": sim.manager.covering, "cubre_despues": sim.manager.covering_after, "trato": sim.manager.trato,
 				"habilidad": sim.manager.habilidad, "velocidad": sim.manager.velocidad },
 		"vecinos": neighbors,
 		"vinculos": sim.population.ties.serialize() if sim.population != null else [],
@@ -95,10 +98,34 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 	}
 
 
+## Las existencias, contando los ingredientes de las tandas que están a medias (no se guardan).
+static func _stock_with_batches(sim: RestaurantSim) -> Dictionary:
+	var stock := sim.inventory.stock.duplicate()
+	var under_way := sim.prepared.ingredients_under_way()
+	for ingredient_id in under_way:
+		stock[ingredient_id] = float(stock.get(ingredient_id, 0.0)) + under_way[ingredient_id]
+	return stock
+
+
+## El restaurante montado (sin local comprado) tiene un plano fijo, con sus puestos y su cocina.
+## Si ha cambiado desde que se guardó la partida, se usa el que tenía entonces: sus muebles
+## están colocados para él.
+static func _with_saved_plan(data: Dictionary, size: Vector2i) -> Dictionary:
+	if data.has("local_comprado") or RestaurantLayout.v2i(data["start"]["local"]["tamano"]) == size:
+		return data
+	for plan in data.get("planos_antiguos", []):
+		if RestaurantLayout.v2i(plan["tamano"]) == size:
+			var with_plan := data.duplicate()
+			with_plan["start"] = data["start"].duplicate()
+			with_plan["start"]["local"] = plan
+			return with_plan
+	return data
+
+
 ## Rehace la simulación guardada. data: lo que da GameData.sim_data(barrio, local) para esa
 ## partida (catálogos, recetas, barrio...); state: lo que devolvió serialize().
 static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
-	var sim := RestaurantSim.new(data, float(state["minutos"]))
+	var sim := RestaurantSim.new(_with_saved_plan(data, state["plano"]["tamano"]), float(state["minutos"]))
 	sim.rng.state = int(state["azar"])
 
 	# El local: si se amplió, el plano base es más grande; luego, todo lo construido.
@@ -158,6 +185,10 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	sim.reputation = float(state["reputacion"])
 	sim.menu = state["carta"].duplicate()
 	sim.inventory.stock = state["existencias"].duplicate()
+	# En las partidas de antes de los proveedores no hay nada de esto: se empieza de cero.
+	sim.pantry.restore(state.get("despensa", {}))
+	sim.suppliers.restore(state.get("proveedores", {}))
+	sim.prepared.restore(state.get("platos_hechos", {}))
 	sim.stock_targets = state["stock_objetivo"].duplicate()
 	sim.portions = int(state["raciones"])
 	sim.automatic_orders = bool(state["pedido_automatico"])
@@ -195,6 +226,7 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	sim.manager = Manager.new(layout.manager_home)
 	sim.manager.energy = float(boss["energia"])
 	sim.manager.covering = String(boss["cubre"])
+	sim.manager.covering_after = String(boss.get("cubre_despues", ""))
 	sim.manager.trato = float(boss["trato"])
 	sim.manager.habilidad = float(boss["habilidad"])
 	sim.manager.velocidad = float(boss["velocidad"])
@@ -226,7 +258,8 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 		else:
 			sim.population.regenerate_ties()
 
-	sim.day_stats = state["hoy"].duplicate(true)
+	sim._reset_day_stats()  # Por si la partida es de antes de que se apuntase algún dato.
+	sim.day_stats.merge(state["hoy"].duplicate(true), true)
 	sim._next_group_id = int(state["siguiente_grupo"])
 	if sim.competition != null:
 		sim._update_market(true)

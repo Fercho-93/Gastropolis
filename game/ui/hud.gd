@@ -34,6 +34,7 @@ const NAV := [
 	["construir", "Construir", "hammer", ""],
 	["personal", "Personal", "people", "personal"],
 	["carta", "Carta", "cloche", "carta"],
+	["cocina", "Cocina", "chef", "cocina"],
 	["oficina", "Oficina", "chart", "resumen"],
 	["barrio", "Barrio", "pin", "barrio"],
 ]
@@ -306,7 +307,7 @@ func _build_nav() -> void:
 
 ## Tamaño de los iconos del dock y ancho del dock.
 const TILE := 64.0
-const DOCK_WIDTH := 720.0
+const DOCK_WIDTH := 850.0
 var _nav_tiles := {}
 
 

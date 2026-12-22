@@ -10,6 +10,13 @@ const BACK_WIDTH := 4
 const MIN_HEIGHT := 8
 ## Sitios en la cola de fuera.
 const QUEUE := 6
+## Casillas de comedor que ocupa una mesa de 4 con sus sillas y su parte de pasillo.
+const CELLS_PER_TABLE := 10.0
+
+
+## Mesas de 4 que caben, a ojo, tras reservar la franja de la cocina, la despensa y el despacho.
+static func table_estimate(comedor_w: int, alto: int) -> int:
+	return int(comedor_w * maxi(alto, MIN_HEIGHT) / CELLS_PER_TABLE)
 
 
 ## `door_row`: fila de la puerta de la calle (la de la recepción); -1 = la de siempre, abajo.

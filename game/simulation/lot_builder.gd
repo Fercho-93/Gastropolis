@@ -39,18 +39,20 @@ static func raise_building(sim: RestaurantSim) -> String:
 	return ""
 
 
-## Plan de la herramienta de habitación en este rectángulo: {bordes, puerta, suelo, coste,
-## problema}. Las paredes que ya están no se repiten; la puerta, si no tiene ninguna.
-static func room_plan(sim: RestaurantSim, rect: Rect2i) -> Dictionary:
+## Plan de la herramienta de habitación en este rectángulo: {bordes, puerta, puertas (dónde
+## puede ir), suelo, coste, problema}. Las paredes que ya están no se repiten; la puerta va en
+## `wish` si vale y, si no, donde mejor quede (o ninguna, si ya tiene).
+static func room_plan(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = RestaurantLayout.NONE) -> Dictionary:
 	var layout := sim.layout
-	var border := WallPlan.room_border(layout, rect)
+	var border := WallPlan.room_border(layout, rect, wish)
 	var floor_cells: Array[Vector2i] = []
 	for x in range(rect.position.x, rect.end.x):
 		for y in range(rect.position.y, rect.end.y):
 			var c := Vector2i(x, y)
 			if layout.floors.get(c, "") == LotPlan.GRASS:
 				floor_cells.append(c)
-	var plan := { "bordes": border["bordes"], "puerta": border["puerta"], "suelo": floor_cells, "coste": 0.0, "problema": "" }
+	var plan := { "bordes": border["bordes"], "puerta": border["puerta"], "puertas": RoomDoor.options(layout, rect),
+			"suelo": floor_cells, "coste": 0.0, "problema": "" }
 	if rect.size.x < 1 or rect.size.y < 1 or rect.position.x < 0 or rect.position.y < 0 \
 			or rect.end.x > layout.size.x or rect.end.y > layout.size.y:
 		plan["problema"] = "Dibújala dentro del solar"
@@ -58,11 +60,10 @@ static func room_plan(sim: RestaurantSim, rect: Rect2i) -> Dictionary:
 	if (plan["bordes"] as Array).is_empty() and floor_cells.is_empty():
 		plan["problema"] = "Ahí ya está todo hecho"
 		return plan
-	var door: Vector2i = plan["puerta"]
-	plan["coste"] = _cost(sim, plan["bordes"], floor_cells) + (RestaurantSim.DOOR_PRICE - RestaurantSim.WALL_PRICE if door != RestaurantLayout.NONE and not sim.free_build else 0.0)
+	plan["coste"] = _cost(sim, [], floor_cells) + (0.0 if sim.free_build else WallPlan.border_cost(border))
 	# Se prueba de verdad: todo tiene que seguir accesible.
 	var saved := layout.walls.duplicate(true)
-	_put_walls(layout, plan)
+	WallPlan.build_border(layout, plan)
 	var blocked := layout.accessibility_problem() != ""
 	layout.walls = saved
 	layout._rebuild()
@@ -74,11 +75,11 @@ static func room_plan(sim: RestaurantSim, rect: Rect2i) -> Dictionary:
 
 
 ## Hace la habitación (paredes, puerta y solera). "" si se hizo, o el motivo.
-static func build_room(sim: RestaurantSim, rect: Rect2i) -> String:
-	var plan := room_plan(sim, rect)
+static func build_room(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = RestaurantLayout.NONE) -> String:
+	var plan := room_plan(sim, rect, wish)
 	if plan["problema"] != "":
 		return plan["problema"]
-	_put_walls(sim.layout, plan)
+	WallPlan.build_border(sim.layout, plan)
 	LotPlan.slab_rect(sim.layout, rect)
 	mark_room(sim.layout, rect)
 	_pay(sim, plan["coste"])
@@ -99,13 +100,6 @@ static func mark_room(layout: RestaurantLayout, rect: Rect2i) -> int:
 			if not layout.buildable.has(Vector2i(x, y)):
 				return -1
 	return layout.add_room(RoomUsage.DEFAULT, rect, true)
-
-
-static func _put_walls(layout: RestaurantLayout, plan: Dictionary) -> void:
-	if not (plan["bordes"] as Array).is_empty():
-		WallPlan.build(layout, plan["bordes"], "pared")
-	if plan["puerta"] != RestaurantLayout.NONE:
-		WallPlan.build(layout, [plan["puerta"]], "puerta")
 
 
 static func _cost(sim: RestaurantSim, walls: Array, cells: Array) -> float:

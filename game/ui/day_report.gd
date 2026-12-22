@@ -76,6 +76,13 @@ func show_report(r: Dictionary) -> void:
 		problems.append(["Grupos perdidos (%s)" % ", ".join(reasons), UiStyle.RED])
 	if r["platos_tirados"] > 0:
 		problems.append(["Platos tirados: %d" % r["platos_tirados"], UiStyle.RED])
+	if r.get("merma", 0.0) >= 0.5:
+		var thrown: Array[String] = []
+		for id in r.get("merma_detalle", {}):
+			thrown.append(String(Game.sim.ingredients[id]["nombre"]).to_lower())
+		if r.get("platos_caducados", 0) > 0:
+			thrown.append("%d plato(s) hechos" % r["platos_caducados"])
+		problems.append(["Género a la basura: %s € (%s)" % [_money(r["merma"]), ", ".join(thrown)], UiStyle.ORANGE])
 	for text in r.get("incidencias", []):
 		problems.append([text, UiStyle.ORANGE])
 	if r.get("sin_banos", 0) > 0:

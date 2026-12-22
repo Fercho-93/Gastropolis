@@ -32,10 +32,12 @@ var _highlight: MeshInstance3D
 var _side_full := {}
 var _side_stub := {}
 var _hidden_sides := {}
+var _leaves: DoorLeaves
 
 
 func setup(restaurant_sim: RestaurantSim) -> void:
 	sim = restaurant_sim
+	_leaves = DoorLeaves.new(sim)
 	_floor_root = Node3D.new()
 	add_child(_floor_root)
 	_wall_root = Node3D.new()
@@ -78,6 +80,7 @@ func rebuild() -> void:
 		_side_stub[side].visible = false
 		_wall_root.add_child(_side_stub[side])
 	_hidden_sides.clear()
+	_leaves.clear()
 	_build_floors()
 	_build_walls()
 	_build_rooms()
@@ -300,8 +303,8 @@ func _segment(e: Vector2i, seg: Dictionary) -> void:
 
 
 ## Puerta (interior, trasera o la entrada): pared encima del dintel, las jambas y la hoja del
-## modelo elegido (DoorStyles). Las hojas se ven abiertas hacia dentro, salvo las traseras, que
-## no usa nadie y se ven cerradas.
+## modelo elegido (DoorStyles). Las de dentro están cerradas y se abren cuando pasa alguien
+## (DoorLeaves); las traseras no las usa nadie y no se abren nunca.
 func _door(e: Vector2i, seg: Dictionary) -> void:
 	var def := DoorStyles.def_of(sim.layout, e)
 	var opened := 0.0 if _group(e) != "I" else 82.0
@@ -314,11 +317,12 @@ func _street_door(row: int) -> void:
 	var e := WallPlan.front_edge(row)
 	var layout := sim.layout
 	var beside := WallPlan.front_edge(row - 1) if layout.walls.has(WallPlan.front_edge(row - 1)) else WallPlan.front_edge(row + 1)
-	_door_model(e, DoorStyles.def_of(layout, e), _style_mat(_style_of(beside)), 68.0)
+	_door_model(e, DoorStyles.def_of(layout, e), _style_mat(_style_of(beside)), 68.0, false)
 	_wbox(e, 0.0, 0.012, -_thick(e) / 2.0 - 0.3, 0.7, 0.02, 0.4, _trim_mat("felpudo", Color("8d6e4f")))
 
 
-func _door_model(e: Vector2i, def: Dictionary, mat: Material, opened: float) -> void:
+## `opened`: grados que abre la puerta. Con `moves` a falso se queda siempre así de abierta.
+func _door_model(e: Vector2i, def: Dictionary, mat: Material, opened: float, moves := true) -> void:
 	var t := _thick(e)
 	var form: String = def.get("forma", "paso")
 	var c1 := Color(def.get("color", "8a5a35"))
@@ -339,9 +343,9 @@ func _door_model(e: Vector2i, def: Dictionary, mat: Material, opened: float) -> 
 		for sign in [-1.0, 1.0]:
 			_wbox(e, sign * 0.39, DOOR_TOP / 2.0, 0.0, 0.05, DOOR_TOP, t + 0.04, frame)
 		_wbox(e, 0.0, DOOR_TOP, 0.0, 0.86, 0.06, t + 0.04, frame)
-	# Bajada: solo las jambas, para ver que ahí hay una puerta.
+	# Bajada: las jambas a media altura, y la hoja cortada igual (si es un paso, nada en medio).
 	for sign in [-1.0, 1.0]:
-		_wbox(e, sign * 0.42, STUB / 2.0, 0.0, 0.16, STUB, t + 0.04, main if form != "cristal" else second, true)
+		_wbox(e, sign * 0.43, DoorLeaves.LOW / 2.0, 0.0, 0.14, DoorLeaves.LOW, t + 0.04, main if form != "cristal" else second, true)
 	var hi := DOOR_TOP - 0.03
 	match form:
 		"hoja":
@@ -349,44 +353,44 @@ func _door_model(e: Vector2i, def: Dictionary, mat: Material, opened: float) -> 
 				[0.36, hi / 2.0, 0.72, hi, 0.05, main],
 				[0.36, hi * 0.72, 0.5, hi * 0.34, 0.065, second],
 				[0.36, hi * 0.27, 0.5, hi * 0.34, 0.065, second],
-				[0.62, 0.6, 0.06, 0.06, 0.12, gold]])
+				[0.62, 0.55, 0.06, 0.06, 0.12, gold]], moves)
 		"cristal":
-			_leaf(e, -0.36, 1.0, opened, _glass_leaf(0.72, hi, main))
+			_leaf(e, -0.36, 1.0, opened, _glass_leaf(0.72, hi, main), moves)
 		"doble":
-			_leaf(e, -0.36, 1.0, opened, _glass_leaf(0.36, hi, main))
-			_leaf(e, 0.36, -1.0, opened, _glass_leaf(0.36, hi, main))
+			_leaf(e, -0.36, 1.0, opened, _glass_leaf(0.36, hi, main), moves)
+			_leaf(e, 0.36, -1.0, opened, _glass_leaf(0.36, hi, main), moves)
 		"vaiven":
 			for side in [[-0.36, 1.0], [0.36, -1.0]]:
 				var parts := [[0.18, 0.75, 0.35, 0.62, 0.04, main]]
 				for k in 4:
 					parts.append([0.18, 0.5 + k * 0.16, 0.33, 0.05, 0.055, second])
-				_leaf(e, side[0], side[1], minf(opened, 18.0), parts)
+				_leaf(e, side[0], side[1], opened, parts, moves)
 		"rustica":
 			var planks := []
 			for k in 4:
 				planks.append([0.09 + k * 0.18, (hi - 0.08) / 2.0, 0.17, hi - 0.08, 0.06, main])
 			for v in [0.3, hi - 0.4]:
 				planks.append([0.36, v, 0.72, 0.05, 0.075, second])
-			planks.append([0.62, 0.62, 0.05, 0.12, 0.12, second])
-			_leaf(e, -0.36, 1.0, opened, planks)
+			planks.append([0.62, 0.55, 0.05, 0.12, 0.12, second])
+			_leaf(e, -0.36, 1.0, opened, planks, moves)
 		"metal":
 			_leaf(e, -0.36, 1.0, opened, [
 				[0.36, hi / 2.0, 0.72, hi, 0.05, main],
 				[0.36, hi * 0.72, 0.26, 0.26, 0.06, second],
 				[0.36, hi * 0.72, 0.18, 0.18, 0.07, _glass_mat],
 				[0.36, 0.12, 0.72, 0.2, 0.06, second],
-				[0.64, 0.62, 0.04, 0.3, 0.1, second]])
+				[0.64, 0.62, 0.04, 0.3, 0.1, second]], moves)
 		"corredera":
-			# La hoja, corrida sobre la pared de al lado por la cara de dentro, y su guía.
+			# La hoja corre sobre la pared de al lado por la cara de dentro, con su guía.
 			_wbox(e, 0.3, DOOR_TOP + 0.04, t / 2.0 + 0.04, 1.6, 0.05, 0.05, main)
-			var slide := 0.72 if opened > 0.0 else 0.0
-			for part in _glass_leaf(0.76, hi, main):
-				_wbox(e, -0.38 + slide + float(part[0]), part[1], t / 2.0 + 0.06, part[2], part[3], part[4], part[5])
+			_leaves.add(e, _leaf_nodes(e, _glass_leaf(0.76, hi, main)), _wpos(e, -0.38, 0.0, t / 2.0 + 0.06), _along(e), _inward(e),
+					0.72 if opened > 0.0 else 0.0, true, moves)
 		"cortina":
 			_wbox(e, 0.0, DOOR_TOP - 0.02, 0.0, 0.8, 0.04, t + 0.02, second)
 			for k in 9:
 				var strip := _wbox(e, -0.36 + k * 0.09, DOOR_TOP / 2.0, 0.0, 0.07, DOOR_TOP - 0.08, 0.015, main if k % 2 == 0 else second)
 				strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				_wbox(e, -0.36 + k * 0.09, DoorLeaves.LOW / 2.0, 0.0, 0.07, DoorLeaves.LOW - 0.04, 0.015, main if k % 2 == 0 else second, true)
 
 
 ## Las piezas de una hoja de cristal con perfil (en coordenadas de la hoja: desde la bisagra).
@@ -401,19 +405,29 @@ func _glass_leaf(width: float, height: float, profile: Material) -> Array:
 	]
 
 
-## Una hoja de puerta girada `degrees` hacia dentro sobre su bisagra (en `hinge_u`, y la hoja
-## sale hacia `side` = +1 o −1 a lo largo de la pared). `parts`: [desde la bisagra, altura,
-## ancho, alto, grosor, material].
-func _leaf(e: Vector2i, hinge_u: float, side: float, degrees: float, parts: Array) -> void:
-	var hinge := _wpos(e, hinge_u, 0.0, _thick(e) / 2.0 - 0.03)
-	var a := deg_to_rad(degrees)
-	var dir := _along(e) * side * cos(a) + _inward(e) * sin(a)
-	var yaw := atan2(-dir.z, dir.x)
+## Una hoja de puerta con la bisagra en `hinge_u`, que sale hacia `side` = +1 o −1 a lo largo de
+## la pared y abre `degrees` hacia dentro. `parts`: [desde la bisagra, altura, ancho, alto,
+## grosor, material].
+func _leaf(e: Vector2i, hinge_u: float, side: float, degrees: float, parts: Array, moves: bool) -> void:
+	_leaves.add(e, _leaf_nodes(e, parts), _wpos(e, hinge_u, 0.0, _thick(e) / 2.0 - 0.03), _along(e) * side, _inward(e), degrees, false, moves)
+
+
+## Las piezas de una hoja, entera y cortada a media altura (para las paredes bajadas).
+func _leaf_nodes(e: Vector2i, parts: Array) -> Array[Node3D]:
+	var whole := Node3D.new()
+	_full_node(e).add_child(whole)
+	var low := Node3D.new()
+	_side_stub[_group(e)].add_child(low)
 	for part in parts:
-		var piece := _box(Vector3(part[2], part[3], part[4]), hinge + dir * float(part[0]) + Vector3(0, part[1], 0), part[5], _full_node(e))
-		piece.rotation.y = yaw
+		var bottom: float = part[1] - part[3] / 2.0
+		var pieces := [_box(Vector3(part[2], part[3], part[4]), Vector3(part[0], part[1], 0.0), part[5], whole)]
+		if bottom < DoorLeaves.LOW - 0.02:
+			var top := minf(part[1] + part[3] / 2.0, DoorLeaves.LOW)
+			pieces.append(_box(Vector3(part[2], top - bottom, part[4]), Vector3(part[0], (top + bottom) / 2.0, 0.0), part[5], low))
 		if part[5] == _glass_mat:
-			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for piece: MeshInstance3D in pieces:
+				piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return [whole, low]
 
 
 ## Remate en arco: rellena de pared las esquinas de arriba del hueco, en escalones finos.
@@ -786,7 +800,8 @@ static func next_wall_mode() -> String:
 
 ## Según la cámara y el modo, cada grupo de paredes se ve entero o bajado: como en los Sims,
 ## con las paredes cortadas se baja la del local que queda delante y las de dentro.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_leaves.update(delta)
 	var camera := get_viewport().get_camera_3d()
 	if camera == null or _side_full.is_empty():
 		return
@@ -927,7 +942,17 @@ func _build_rooms() -> void:
 		label.outline_size = 0
 		label.shaded = false
 		label.rotation = Vector3(-PI / 2.0, PI / 4.0, 0)
-		label.position = Vector3(rect.position.x - 0.35 + minf(1.1, rect.size.x / 2.0), 0.03, rect.end.y - 0.7)
+		# En el centro y encogido lo que haga falta: girado 45°, el texto ocupa en cada eje la
+		# suma de su ancho y su alto entre √2, y no debe salirse de las paredes.
+		var room_for := minf(rect.size.x, rect.size.y) - 0.3
+		var lines := text.split("\n")
+		var wide := 0.0
+		for line in lines:
+			wide = maxf(wide, UiStyle.font(800).get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x)
+		var takes := (wide + lines.size() * 48.0) * label.pixel_size / sqrt(2.0)
+		label.font = UiStyle.font(800)
+		label.pixel_size *= minf(1.0, room_for / takes)
+		label.position = center + Vector3(0, 0.03, 0)
 		_room_root.add_child(label)
 
 

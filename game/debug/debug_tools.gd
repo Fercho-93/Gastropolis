@@ -170,6 +170,11 @@ func _build_panel() -> void:
 	_add(row, "Gestor descansado", func(): DebugActions.rest_manager(Game.sim), "Energía del gestor al 100 %")
 	_add(row, "Llenar despensa", func(): DebugActions.fill_pantry(Game.sim), "Despensa llena para la carta")
 
+	row = _section(body, "Cocina y despensa")
+	_add(row, "Llega el pedido", func(): _say(DebugActions.delivery(Game.sim)), "")
+	_add(row, "Nevera con platos hechos", func(): _say(DebugActions.ready_dishes(Game.sim)), "")
+	_add(row, "Género a punto de caducar", func(): _say(DebugActions.expiring_goods(Game.sim)), "")
+
 	row = _section(body, "Clientes y sucesos")
 	_add(row, "Grupo de 2", func(): DebugActions.spawn_group(Game.sim, 2), "Llega un grupo de 2")
 	_add(row, "Grupo de 4", func(): DebugActions.spawn_group(Game.sim, 4), "Llega un grupo de 4")
@@ -204,6 +209,9 @@ func _build_panel() -> void:
 	row = _section(body, "Situaciones preparadas (empiezan partida nueva)")
 	_add(row, "Restaurante montado", func(): _scenario("montado"), "", false)
 	_add(row, "Local vacío", func(): _scenario("vacio"), "", false)
+	_add(row, "Cocina recién montada", func(): _scenario("cocina_nueva"), "", false)
+	_add(row, "Todas las habitaciones", func(): _scenario("habitaciones"), "", false)
+	_add(row, "Gran salón vacío", func(): _scenario("vacio_grande"), "", false)
 	_add(row, "Hora punta: comida", func(): _scenario("comida"), "", false)
 	_add(row, "Hora punta: cena", func(): _scenario("cena"), "", false)
 	_add(row, "Al borde de la quiebra", func(): _scenario("quiebra"), "", false)

@@ -12,11 +12,16 @@ const PITCH_DEG := -35.264
 const YAW_DEG := 45.0
 const DISTANCE := 40.0
 ## Alto de la vista en casillas: cuanto menos, más cerca y más grande se ve todo.
-## Se empieza cerca, con el restaurante llenando la pantalla, y alejarse tiene tope para
-## que no quede hueco vacío alrededor de la parcela.
+## Se empieza con el local llenando la pantalla, sea del tamaño que sea (ver fit_layout).
 const START_SIZE := 8.0
 const MIN_SIZE := 3.5
 const MAX_SIZE := 14.0
+## Alto de la vista al empezar, en proporción a lo que ocupa el suelo del local en vertical:
+## algo menos de 1, para que el restaurante desborde un poco la pantalla.
+const FILL_START := 0.89
+## Lo mismo para el tope al alejarse: cabe el local entero con sus paredes entre las barras
+## del HUD, y poco más, para que el entorno nunca le quite sitio.
+const FILL_FAR := 1.25
 ## Alto aproximado (en píxeles) de la barra de arriba del HUD y de la de abajo, para centrar
 ## el local en el hueco que queda libre entre ellas.
 const HUD_TOP := 100.0
@@ -29,6 +34,8 @@ const BOUNDS := Rect2(-3, -1, 16, 12)
 var target := Vector3.ZERO
 ## Zona por la que se puede mover el centro de la cámara (se ajusta al tamaño del local).
 var bounds := BOUNDS
+## Tope al alejarse (se ajusta al tamaño del local; construir puede ampliarlo).
+var max_size := MAX_SIZE
 ## Dedos en pantalla: índice -> posición.
 var _touches := {}
 ## Dónde se apoyó el dedo (para no mover la cámara con el temblor de un toque).
@@ -60,10 +67,13 @@ func tap_slop() -> float:
 	return get_viewport().get_visible_rect().size.y * TAP_SLOP
 
 
-## Encuadra un local de `layout_size` casillas: más lejos y con más margen si es grande.
+## Encuadra un local de `layout_size` casillas: siempre llena la pantalla, y el tope al
+## alejarse va con su tamaño.
 func fit_layout(layout_size: Vector2i) -> void:
 	bounds = Rect2(-3, -1, layout_size.x + 4, layout_size.y + 2)
-	size = clampf(START_SIZE * maxf(1.0, maxf(layout_size.y / 10.0, layout_size.x / 14.0)), START_SIZE, MAX_SIZE)
+	var height := view_height(layout_size)
+	size = maxf(height * FILL_START, MIN_SIZE)
+	max_size = height * FILL_FAR
 	focus(layout_center(layout_size))
 	# El centro del local va al centro del hueco libre entre la barra de arriba y la de abajo,
 	# no al centro bruto de la pantalla (las dos barras no miden lo mismo).
@@ -72,6 +82,11 @@ func fit_layout(layout_size: Vector2i) -> void:
 	target += layout_center(layout_size) - screen_to_ground(free_center)
 	target.y = 0.0
 	_apply()
+
+
+## Alto que ocupa en la vista (en casillas) el suelo de un local visto en diagonal.
+static func view_height(layout_size: Vector2i) -> float:
+	return (layout_size.x + layout_size.y) * sqrt(0.5) * sin(deg_to_rad(-PITCH_DEG))
 
 
 ## Centro del suelo de un local: las casillas van centradas en números enteros, de 0 a
@@ -91,11 +106,13 @@ func frame_area(ground: Rect2, screen_area: Rect2) -> void:
 		for corner in [Vector2(ground.end.x, ground.position.y), ground.end, Vector2(ground.position.x, ground.end.y)]:
 			box = box.expand(unproject_position(Vector3(corner.x, 0, corner.y)))
 		var scale := maxf(box.size.x / screen_area.size.x, box.size.y / screen_area.size.y)
-		size = clampf(size * scale, MIN_SIZE, MAX_SIZE)
+		size = clampf(size * scale, MIN_SIZE, maxf(MAX_SIZE, max_size))
 		_apply()
 	var box2 := Rect2(unproject_position(Vector3(ground.position.x, 0, ground.position.y)), Vector2.ZERO)
 	for corner in [Vector2(ground.end.x, ground.position.y), ground.end, Vector2(ground.position.x, ground.end.y)]:
 		box2 = box2.expand(unproject_position(Vector3(corner.x, 0, corner.y)))
+	# Con el panel de construir queda poco hueco: ahí se puede ver desde más lejos.
+	max_size = maxf(max_size, size)
 	target += screen_to_ground(box2.get_center()) - screen_to_ground(screen_area.get_center())
 	target.y = 0.0
 	_apply()
@@ -326,7 +343,7 @@ func _two_fingers() -> void:
 	var new_size: float = _two["size"]
 	if _two["zoom"]:
 		new_size = _two["size"] * _two["len"] / maxf(_ground_len(gap1), 1.0)
-	size = clampf(new_size, MIN_SIZE, MAX_SIZE)
+	size = clampf(new_size, MIN_SIZE, max_size)
 	var new_yaw: float = _two["yaw"]
 	if _two["turn"]:
 		# Lo girado = lo que han girado los dedos desde el principio menos lo que aún se debe
@@ -488,7 +505,7 @@ func _process_turn(delta: float) -> void:
 ## `from_screen` quede ahora bajo `to_screen`.
 func _move_keeping(from_screen: Vector2, to_screen: Vector2, new_size: float) -> void:
 	var anchor := screen_to_ground(from_screen)
-	size = clampf(new_size, MIN_SIZE, MAX_SIZE)
+	size = clampf(new_size, MIN_SIZE, max_size)
 	_apply()
 	target += anchor - screen_to_ground(to_screen)
 	target.y = 0.0

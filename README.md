@@ -46,11 +46,19 @@ sigue donde se dejó, con la sala vacía. En una partida nueva se elige el barri
 uno tiene su gente, sus precios, su alquiler y sus horas fuertes.
 
 Botón **Construir** (arriba): con el tiempo parado se compran, colocan, giran, mueven y
-venden mesas y decoración (verde = se puede, rojo = no, con el motivo).
+venden mesas y decoración (verde = se puede, rojo = no, con el motivo). En **Habitaciones**
+se ponen ya hechas: toca el suelo para situarla, un lado para elegir dónde va la puerta y el
+tic para construirla. Con «Mover puerta» se cambia después, y «Revisar habitaciones» busca y
+arregla lo que haya quedado mal puesto.
+
+Para dar de comer: elige los platos en **Carta**, mira qué falta y a qué proveedor se lo
+compras en **Oficina → Despensa**, guarda las cajas cuando lleguen y, si quieres, adelanta
+platos en **Cocina**: ahí se ve cuántos hay hechos y cuántos faltan.
 
 Controles: tocar el suelo para mover al gestor; tocar a una persona para ir a hablar
 con ella (el botón "Ficha" muestra sus necesidades, rasgos, gustos y recuerdos); tocarte a ti mismo para ponerte a atender mesas, limpiar o tomar un café;
-tocar una mesa sucia o una mancha para limpiarla; el ordenador del despacho para
+tocar una mesa sucia o una mancha para limpiarla; tocar las cajas del pedido (en la entrada)
+para guardarlas en el almacén y la nevera; el ordenador del despacho para
 gestionar y la cafetera de la barra para recuperar energía. Cámara, como en un mapa: un dedo
 la arrastra (y al soltar sigue deslizando un poco); con dos dedos se mueve, se hace zoom
 (pellizcar) y se gira (girar los dos dedos, o uno quieto y el otro alrededor), todo a la vez si

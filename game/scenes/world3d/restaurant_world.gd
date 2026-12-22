@@ -19,8 +19,9 @@ const NEED_THOUGHTS := { "hambre": "cubiertos", "sed": "copa", "vejiga": "WC", "
 const MAX_AI_THOUGHTS := 6
 const WOOD := Color("a0673a")
 ## Ancho de la calle de delante del local.
-const ROAD_WIDTH := 4.0
-## Césped que se deja a la derecha y delante del local (sitio para ampliar) y acera de atrás.
+const ROAD_WIDTH := 2.4
+## Casillas alrededor del local que se dibujan al detalle; más allá, el prado se pierde en la
+## bruma (Meadow.REACH).
 const PLOT_MARGIN := 3.0
 const PLOT_MARGIN_BACK := 2.8
 ## Hacia dónde se mira para "mirar a la cámara".
@@ -43,6 +44,8 @@ var _dirty_marks := {}
 var _stain_marks := {}
 ## Muebles colocados (mesas y decoración): se rehacen al reformar el local.
 var _furniture_root: Node3D
+## Las cajas del pedido que esperan en la entrada.
+var delivery: DeliveryBoxes
 ## Suelos, paredes, ventanas, cuadros y luces del local.
 var finishes: RoomFinishes
 
@@ -78,6 +81,9 @@ func setup(restaurant_sim: RestaurantSim) -> void:
 	fx = FxStage.new()
 	add_child(fx)
 	fx.setup(sim)
+	delivery = DeliveryBoxes.new()
+	add_child(delivery)
+	delivery.setup(sim)
 
 
 static func to_world(p: Vector2, y: float = 0.0) -> Vector3:
@@ -262,6 +268,7 @@ func _sync_staff(bot: Bot, s: StaffMember) -> void:
 	bot.entity = s
 	bot.position = to_world(s.mover.pos)
 	bot.carrying = s.is_carrying_food()
+	_carry_box(bot, s.task)
 	bot.eyes = Bot.Eyes.FELIZ if s.moral >= 40.0 else Bot.Eyes.NORMAL
 	# Vida propia (StaffLife): el gesto de lo que hace por su cuenta y, como mucho unos pocos
 	# a la vez, su bocadillo («Zzz», «café», «!», un corazón...).
@@ -312,6 +319,12 @@ func _carried_step(mover: Mover, step: Dictionary) -> Dictionary:
 	elif int(step["paso"]) == 1:
 		what = "llevar_genero"
 	return { "actividad": what, "receta": step["receta"] }
+
+
+## Con una caja del pedido en brazos, camino del almacén o de la nevera.
+func _carry_box(bot: Bot, task: Dictionary) -> void:
+	var with_box: bool = task.get("fase", "") == "llevar_caja"
+	bot.carrying_box = ("fria" if task["caja"]["frio"] else "seca") if with_box else ""
 
 
 ## Postura y orientación de quien hace tareas de sala (camareros y el gestor).
@@ -491,6 +504,7 @@ func _update_gestor(delta: float) -> void:
 			or (m.state == Manager.State.USANDO and m.using == "cafetera")
 	if _gestor.carrying and m.task.has("grupo") and not m.task["grupo"].dishes.is_empty():
 		_gestor.set_dish(m.task["grupo"].dishes[0])
+	_carry_box(_gestor, m.task)
 	# El cansancio se le nota en la cara.
 	if m.energy < 20.0:
 		_gestor.eyes = Bot.Eyes.CERRADOS
@@ -625,11 +639,10 @@ func _build_surroundings() -> void:
 	# Lo de la fachada lo pone el jugador: lo dibuja FacadeView (ver Facade).
 
 
-## Parcela que se dibuja alrededor del local (en casillas): el local, la calle de delante,
-## la acera de atrás y un margen de césped para ampliar.
+## Alrededores del local que se dibujan al detalle (en casillas): hasta donde llega la luz de
+## las farolas.
 func plot_rect() -> Rect2:
-	var street_x := float(sim.layout.region.position.x)
-	var x0 := street_x - 0.5 - ROAD_WIDTH - 0.8
+	var x0 := float(sim.layout.region.position.x) - 0.5 - PLOT_MARGIN
 	var z0 := -PLOT_MARGIN_BACK
 	return Rect2(x0, z0, float(sim.layout.size.x) + PLOT_MARGIN - x0, float(sim.layout.size.y) + PLOT_MARGIN - z0)
 

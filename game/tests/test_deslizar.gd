@@ -87,6 +87,9 @@ static func _computer(t) -> void:
 		var area: Rect2 = screen._scroll.get_global_rect()
 		for x in [0.1, 0.35, 0.6, 0.93]:
 			screen._scroll.scroll_vertical = 0
+			# El dedo de la prueba no pasa por Input, que es lo que frena el refresco de cada segundo
+			# mientras se toca: se aparta para que no caiga a mitad del gesto.
+			screen._refresh_left = 1000.0
 			await _swipe(t, area.position + area.size * Vector2(x, 0.8), Vector2(0, -120))
 			t.check(screen._scroll.scroll_vertical >= 40, "ordenador, %s: se desliza desde el %d %% del ancho (%d)" % [id, x * 100, screen._scroll.scroll_vertical])
 			moved += 1

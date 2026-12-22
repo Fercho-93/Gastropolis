@@ -1,0 +1,38 @@
+{
+	"_comentario": "Proveedores (Suppliers). precio: multiplica el precio_base del ingrediente. calidad: puntos que suma o resta a los platos. fiabilidad: probabilidad de que el pedido llegue completo; si falla, un producto llega a medias (y se cobra a medias). pedido_minimo: por debajo se cobran los portes. El primero de cada reparto es el de siempre.",
+	"portes": 12,
+	"llega_a_medias": 0.5,
+	"repartos": [
+		{
+			"id": "huerta", "nombre": "Frutas y verduras", "icono": "leaf",
+			"proveedores": [
+				{ "id": "huerta_manolo", "nombre": "Huerta de Manolo", "precio": 1.0, "calidad": 0, "fiabilidad": 1.0, "pedido_minimo": 0, "descripcion": "El de siempre: cumple y no falla." },
+				{ "id": "agromayor", "nombre": "Agromayor", "precio": 0.82, "calidad": -5, "fiabilidad": 0.85, "pedido_minimo": 0, "descripcion": "Barato, pero a veces falta género." },
+				{ "id": "ecohuerta", "nombre": "Ecohuerta La Vega", "precio": 1.35, "calidad": 6, "fiabilidad": 0.97, "pedido_minimo": 20, "descripcion": "Ecológico y recién cogido: los platos salen mejor." }
+			]
+		},
+		{
+			"id": "fresco", "nombre": "Carne y pescado", "icono": "soup",
+			"proveedores": [
+				{ "id": "mercado_central", "nombre": "Mercado Central", "precio": 1.0, "calidad": 0, "fiabilidad": 1.0, "pedido_minimo": 0, "descripcion": "El de siempre: cumple y no falla." },
+				{ "id": "congelados_norte", "nombre": "Congelados Norte", "precio": 0.8, "calidad": -7, "fiabilidad": 0.9, "pedido_minimo": 0, "descripcion": "Congelado y barato: se nota en el plato." },
+				{ "id": "lonja_y_dehesa", "nombre": "Lonja y Dehesa", "precio": 1.3, "calidad": 8, "fiabilidad": 0.95, "pedido_minimo": 60, "descripcion": "Producto de primera, para cartas con nivel." }
+			]
+		},
+		{
+			"id": "despensa", "nombre": "Huevos, lácteos y despensa", "icono": "box",
+			"proveedores": [
+				{ "id": "ultramarinos_paqui", "nombre": "Ultramarinos Paqui", "precio": 1.0, "calidad": 0, "fiabilidad": 1.0, "pedido_minimo": 0, "descripcion": "El de siempre: cumple y no falla." },
+				{ "id": "cash_mayorista", "nombre": "Cash Mayorista", "precio": 0.84, "calidad": -4, "fiabilidad": 0.92, "pedido_minimo": 40, "descripcion": "Precio de mayorista si pides en cantidad." },
+				{ "id": "despensa_gourmet", "nombre": "Despensa Gourmet", "precio": 1.3, "calidad": 6, "fiabilidad": 0.97, "pedido_minimo": 40, "descripcion": "Aceite virgen, huevos de corral y buen queso." }
+			]
+		},
+		{
+			"id": "bebidas", "nombre": "Bebidas y café", "icono": "cart",
+			"proveedores": [
+				{ "id": "bebidas_ruiz", "nombre": "Bebidas Ruiz", "precio": 1.0, "calidad": 0, "fiabilidad": 1.0, "pedido_minimo": 0, "descripcion": "El de siempre: cumple y no falla." },
+				{ "id": "distribuidora_sur", "nombre": "Distribuidora Sur", "precio": 0.85, "calidad": 0, "fiabilidad": 0.95, "pedido_minimo": 90, "descripcion": "Más barato en pedidos grandes." }
+			]
+		}
+	]
+}

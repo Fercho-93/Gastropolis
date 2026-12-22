@@ -230,9 +230,12 @@ func fast_forward_to(hour: float) -> void:
 
 ## Menú de pruebas: empieza una partida preparada para probar algo concreto.
 ## "montado": restaurante ya montado, con personal y carta (el de siempre, sin comprar local);
-## "vacio": local recién comprado, para construir; "comida" y "cena": el montado, ya en hora
-## punta; "quiebra": el montado, casi sin dinero; "cocinas_tu": sin cocineros y con toda la carta;
-## "cocina_completa": local nuevo con la cocina prediseñada grande y el gestor solo; "oficinistas": distrito de oficinas un
+## "vacio": local recién comprado, para construir; "cocina_nueva": ese local ya montado, sin
+## carta ni género (el camino de la comida desde el principio); "cocina_completa": local nuevo con
+## la cocina hecha más grande y el gestor solo; "cocinas_tu": el montado, sin cocineros y con toda
+## la carta; "habitaciones": un salón con todas las habitaciones hechas y el despacho estropeado;
+## "comida" y "cena": el montado, ya en hora
+## punta; "quiebra": el montado, casi sin dinero; "oficinistas": distrito de oficinas un
 ## martes a la hora de comer; "familias": barrio acomodado un domingo a mediodía.
 func start_scenario(scenario: String) -> void:
 	var barrio_id: String = _sim.barrio.get("id", DEFAULT_BARRIO) if _sim != null else DEFAULT_BARRIO
@@ -244,6 +247,19 @@ func start_scenario(scenario: String) -> void:
 		resume_build = {}
 		DebugActions.open_new_kitchen(_sim)
 		fast_forward_to(13.0)
+		return
+	if scenario == "cocina_nueva":
+		start(barrio_id, GameData.locales.keys()[0])
+		DebugActions.new_kitchen(_sim)
+		resume_build = {}
+		return
+	if scenario == "habitaciones":
+		start(barrio_id, GameData.locales.keys()[-1])
+		DebugActions.all_rooms(_sim)
+		resume_build = {}
+		return
+	if scenario == "vacio_grande":
+		start(barrio_id, GameData.locales.keys()[-1])
 		return
 	if scenario == "oficinistas":
 		start("oficinas", "", 2)

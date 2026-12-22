@@ -1,269 +1,312 @@
 extends RefCounted
-## Cocinar paso a paso: cada receta con sus pasos, el gestor cocinando él solo todos los
-## platos, hacia dónde se mira en cada mueble y los gestos y utensilios del personaje.
+## Pruebas del camino de la comida (GDD 5.5): proveedores (Suppliers), despensa con lotes,
+## capacidad y cajas (Pantry) y platos hechos por adelantado (PreparedDishes).
+## `t` es el ejecutor (run_tests.gd): t.check(...), t.load_data(...), t.stock_pantry(...).
+
+const DAY := RestaurantSim.MINUTES_PER_DAY
 
 
 static func run(t) -> void:
-	_steps(t)
-	_places(t)
-	_manager_cooks_everything(t)
-	_interrupted(t)
-	_gestures(t)
-	_dishes(t)
-	_alone_in_kitchen(t)
-	_heat(t)
-	_full_kitchen(t)
-	_live_view(t)
-	_carrying(t)
+	_data(t)
+	_suppliers(t)
+	_unreliable_supplier(t)
+	_lots_and_expiry(t)
+	_capacity(t)
+	_boxes(t)
+	_staff_stores_boxes(t)
+	_batches(t)
+	_cooks_prepare(t)
+	_manager_prepares(t)
+	_serve_ready_dishes(t)
+	_leaving_group(t)
+	_saved(t)
+	_debug_shortcuts(t)
 
 
-static func _sim(t, recipe_seed: int) -> RestaurantSim:
+## El restaurante de siempre, con su cocina montada y su personal.
+static func _classic(t, hour := 9.0, seed_value := 5) -> RestaurantSim:
+	return RestaurantSim.new(t.load_data("universitario"), hour * 60.0, seed_value)
+
+
+static func _advance(sim: RestaurantSim, minutes: float) -> void:
+	var end := sim.minutes + minutes
+	while sim.minutes < end:
+		sim.update(0.25)
+
+
+static func _data(t) -> void:
+	var sim := _classic(t)
+	for id in sim.ingredients:
+		t.check(not sim.suppliers.supplier(sim.suppliers.category_of(id)).is_empty(), "alguien vende «%s»" % id)
+		t.check(sim.pantry.volume_of(id) > 0.0, "«%s» ocupa sitio" % id)
+		t.check(is_equal_approx(sim.suppliers.price_of(id), float(sim.ingredients[id]["precio_base"])), "con el proveedor de siempre, «%s» cuesta lo de siempre" % id)
+	for c in sim.suppliers.categories():
+		t.check(c["proveedores"].size() >= 2, "en «%s» se puede elegir" % c["nombre"])
+	t.check(sim.prepared.can_prepare("tortilla_patatas") and not sim.prepared.can_prepare("entrecot"), "la tortilla se adelanta; el entrecot, no")
+
+
+static func _suppliers(t) -> void:
+	var sim := _classic(t)
+	var order := { "tomate": 10.0, "pollo": 5.0 }
+	var before: float = sim.suppliers.quote(order)["total"]
+	t.check(sim.suppliers.set_supplier("huerta", "no_existe") != "" and sim.suppliers.set_supplier("fresco", "congelados_norte") == "", "se elige proveedor de los que hay")
+	var cheap := sim.suppliers.quote(order)
+	t.check(cheap["total"] < before and is_zero_approx(cheap["portes"]), "uno barato abarata el pedido (%.1f -> %.1f €)" % [before, cheap["total"]])
+	t.check(sim.suppliers.quality_of("pollo") < 0.0 and is_zero_approx(sim.suppliers.quality_of("tomate")), "a cambio de peor género, y solo en su reparto")
+	sim.suppliers.set_supplier("fresco", "lonja_y_dehesa")
+	var small := sim.suppliers.quote({ "pollo": 1.0 })
+	var big := sim.suppliers.quote({ "pollo": 60.0 })
+	t.check(small["portes"] > 0.0 and is_zero_approx(big["portes"]), "por debajo del pedido mínimo se pagan portes")
+	# El género bueno se nota en el plato.
+	sim.inventory.stock["pollo"] = 0.0
+	sim.pantry.add_lot("pollo", 5.0, sim.suppliers.quality_of("pollo"))
+	t.check(sim.pantry.quality(sim.recipes["pollo_asado"]) > 0.0, "el buen género mejora el plato")
+
+
+static func _unreliable_supplier(t) -> void:
+	var short := 0
+	for i in 40:
+		var sim := _classic(t, 9.0, 100 + i)
+		sim.suppliers.set_supplier("huerta", "agromayor")
+		sim.inventory.stock["tomate"] = 0.0
+		sim.inventory.stock["lechuga"] = 0.0
+		var money := sim.finances.money
+		var cost := sim.order_cost()
+		sim.suppliers.deliver(true)
+		if sim.inventory.amount("tomate") < float(sim.stock_targets["tomate"]) - 0.01 or sim.inventory.amount("lechuga") < float(sim.stock_targets["lechuga"]) - 0.01:
+			short += 1
+			t.check(money - sim.finances.money < cost - 0.01, "lo que no traen no se cobra")
+	t.check(short >= 1 and short <= 15, "Agromayor falla de vez en cuando (%d de 40)" % short)
+
+
+static func _lots_and_expiry(t) -> void:
+	var sim := _classic(t)
+	var reports: Array[Dictionary] = []
+	sim.day_closed.connect(func(r: Dictionary): reports.append(r))
+	sim.stock_targets.clear()  # Que nadie compre: solo cuenta lo que ponemos aquí.
+	sim.menu.clear()
+	sim.inventory.stock.clear()
+	sim.pantry.lots.clear()
+	sim.pantry.add_lot("lechuga", 2.0, 0.0)
+	var life := sim.pantry.shelf_days("lechuga")
+	t.check(sim.pantry.days_left("lechuga") == life and life >= 2, "recién llegada, dura %d días" % life)
+	_advance(sim, DAY)
+	sim.pantry.add_lot("lechuga", 1.0, 0.0)
+	t.check(sim.pantry.days_left("lechuga") == life - 1, "manda lo más antiguo")
+	sim.inventory.stock["lechuga"] = 2.5
+	sim.pantry.sync()
+	t.check(is_equal_approx(sim.pantry.lots["lechuga"][0]["cantidad"], 1.5), "se gasta primero lo más antiguo")
+	while sim.pantry.days_left("lechuga") > 1:
+		_advance(sim, 60.0)
+	t.check(is_equal_approx(sim.pantry.expiring_tonight().get("lechuga", 0.0), 1.5), "se avisa de lo que caduca esta noche")
+	_advance(sim, DAY)
+	t.check(is_equal_approx(sim.inventory.amount("lechuga"), 1.0) or is_zero_approx(sim.inventory.amount("lechuga")), "lo caducado se tira (quedan %.1f)" % sim.inventory.amount("lechuga"))
+	var wasted := 0.0
+	for r in reports:
+		wasted += float(r["merma"])
+	t.check(wasted > 0.0, "y se apunta como merma (%.2f €)" % wasted)
+
+
+static func _capacity(t) -> void:
+	var sim := _classic(t)
+	var cold := sim.pantry.capacity("frio")
+	var dry := sim.pantry.capacity("seco")
+	var dishes := sim.prepared.capacity()
+	sim.free_build = true
+	var placed := false
+	for y in sim.layout.size.y:
+		for x in sim.layout.size.x:
+			if not placed and sim.buy_furniture("nevera", Vector2i(x, y), 0) == "":
+				placed = true
+	t.check(placed and sim.pantry.capacity("frio") > cold and sim.prepared.capacity() > dishes, "una nevera da sitio para género y platos hechos")
+	t.check(is_equal_approx(sim.pantry.capacity("seco"), dry), "y no para lo seco")
+	# Lo que no cabe se estropea esa noche.
+	var other := _classic(t)
+	other.stock_targets.clear()
+	other.menu.clear()
+	other.inventory.stock = { "patata": other.pantry.capacity("seco") * 2.0 / other.pantry.volume_of("patata") }
+	other.pantry.sync()
+	t.check(other.pantry.overflowing(), "el doble de patatas no cabe")
+	_advance(other, DAY)
+	t.check(other.pantry.used("seco") <= other.pantry.capacity("seco") + 0.1 and other.inventory.amount("patata") > 0.0, "por la mañana solo queda lo que cabía")
+
+
+static func _boxes(t) -> void:
+	var sim := _classic(t)
+	for id in ["lechuga", "tomate", "patata", "arroz"]:
+		sim.inventory.stock[id] = 0.0
+	sim.suppliers.deliver(true)
+	var count := sim.pantry.boxes.size()
+	t.check(count >= 2 and count <= 6, "el pedido llega en cajas (%d)" % count)
+	t.check(sim.pantry.boxes[0]["frio"], "primero, las de frío")
+	t.check(sim.inventory.amount("tomate") > 0.0, "y el género ya se puede usar")
+	t.check(sim.layout.can_stand(sim.pantry.boxes_cell()), "se dejan donde se puede llegar")
+	var fresh := ""
+	for id in sim.pantry.boxes[0]["productos"]:
+		fresh = id
+	var left := sim.pantry.days_left(fresh)
+	sim.staff.clear()
+	_advance(sim, 200.0)
+	t.check(sim.pantry.boxes.size() == count and sim.pantry.days_left(fresh) == left - 1, "si nadie las guarda, lo fresco dura un día menos")
+	# El gestor las guarda y termina solo.
+	sim.set_manager_covering("almacen")
+	_advance(sim, 60.0)
+	t.check(sim.pantry.boxes.is_empty() and sim.manager.covering == "", "el gestor guarda el pedido y queda libre (%d cajas)" % sim.pantry.boxes.size())
+
+
+static func _staff_stores_boxes(t) -> void:
+	var sim := _classic(t, 9.0, 12)
+	_advance(sim, 3.0 * 60.0 + 90.0)
+	t.check(sim.pantry.boxes.is_empty(), "el personal guarda solo el pedido de las 11:00")
+
+
+static func _batches(t) -> void:
+	var sim := _classic(t)
+	var p := sim.prepared
+	var reports: Array[Dictionary] = []
+	sim.day_closed.connect(func(r: Dictionary): reports.append(r))
+	t.check(p.next_batch().is_empty(), "sin objetivos no se adelanta nada")
+	t.check(p.request_batch("entrecot") != "", "el entrecot no se puede adelantar")
+	t.check(p.request_batch("tortilla_patatas") == "" and p.pending("tortilla_patatas") == 6, "se encarga una tanda de tortilla")
+	var eggs := sim.inventory.amount("huevo")
+	var ticket := p.start_next()
+	t.check(ticket["receta"] == "tortilla_patatas" and ticket["tanda"] == 6 and p.requests.is_empty(), "la tanda sale con sus seis raciones")
+	t.check(is_equal_approx(sim.inventory.amount("huevo"), eggs - 18.0), "y gasta sus ingredientes al empezar")
+	var one := float(sim.recipes["tortilla_patatas"]["tiempo_prep_min"])
+	t.check(p.base_minutes(ticket) > one and p.base_minutes(ticket) < one * 3.0, "seis a la vez cunden más que una a una")
+	p.abandon(ticket)
+	t.check(is_equal_approx(sim.inventory.amount("huevo"), eggs), "si se deja a medias, los ingredientes vuelven")
+	# Objetivos: se repone cuando falta media tanda, no por una ración suelta.
+	p.set_target("tortilla_patatas", 6)
+	p.add("tortilla_patatas", 5, 60.0)
+	t.check(p.pending("tortilla_patatas") == 1 and p.next_batch().is_empty(), "por una ración no se enciende el fuego")
+	for i in 3:
+		p.take("tortilla_patatas")
+	t.check(p.next_batch().get("raciones", 0) == 4, "si faltan cuatro, sí")
+	p.set_target("tortilla_patatas", 0)
+	t.check(p.next_batch().is_empty(), "y sin objetivo se deja de hacer")
+	# Lo hecho caduca; lo recién hecho no.
+	p.add("ensalada_mixta", 3, 60.0)
+	t.check(p.days_left("ensalada_mixta") == 1 and p.days_left("tortilla_patatas") == 2, "cada plato dura lo suyo")
+	p.apply_suggestions()
+	t.check(p.targets.has("flan") and not p.targets.has("entrecot") and PreparedDishes._sum(p.targets) <= p.capacity(), "las sugerencias caben en la nevera")
+	sim.remove_dish("flan")
+	t.check(not p.targets.has("flan"), "al quitar un plato de la carta se deja de preparar")
+	p.targets.clear()
+	p.add("ensalada_mixta", 80, 60.0)
+	_advance(sim, DAY)
+	t.check(p.count("ensalada_mixta") == 0 and int(reports[0]["platos_caducados"]) >= 1, "la ensalada de ayer se tira")
+	t.check(p.sold.has("tortilla_patatas"), "y se apunta lo vendido para sugerir")
+	# Sin sitio no se cocina más.
+	p.ready.clear()
+	p.add("macarrones_queso", p.capacity(), 50.0)
+	t.check(p.request_batch("tortilla_patatas") != "" and p.free_room() == 0, "con la nevera llena no caben más platos")
+
+
+static func _cooks_prepare(t) -> void:
+	var sim := _classic(t, 9.0, 7)
+	sim.prepared.set_target("tortilla_patatas", 6)
+	sim.prepared.set_target("flan", 4)
+	_advance(sim, 150.0)
+	t.check(sim.prepared.count("tortilla_patatas") >= 1 and sim.prepared.count("flan") >= 1, "por la mañana los cocineros adelantan los platos (%d y %d)" % [sim.prepared.count("tortilla_patatas"), sim.prepared.count("flan")])
+	t.check(sim.day_stats["platos_preparados"] >= 6, "y cuentan en el día")
+
+
+## Sin cocineros, el gestor los adelanta con sus tres pasos (preparar, al fuego, recoger).
+static func _manager_prepares(t) -> void:
+	var sim := _classic(t, 9.0, 7)
+	for s in sim.staff.duplicate():
+		if s.rol == "cocina":
+			sim.staff.erase(s)
+	t.check(sim.prepared.request_batch("macarrones_queso") == "", "el gestor se encarga una tanda")
+	sim.set_manager_covering("cocina")
+	_advance(sim, 100.0)
+	t.check(sim.prepared.count("macarrones_queso") + int(sim.day_stats["platos_tirados"]) >= 6, "y la cocina él (%d hechos, %s)" % [sim.prepared.count("macarrones_queso"), sim.manager.covering])
+
+
+## Con los platos ya hechos las mesas esperan menos y salen de la nevera, no de la despensa.
+static func _serve_ready_dishes(t) -> void:
+	var sim := _classic(t, 12.0, 3)
+	for id in sim.menu:
+		if sim.prepared.can_prepare(id):
+			sim.prepared.add(id, 30, 70.0)
+	var line: Dictionary = sim.customers.orders._take("principal", null, false, 0)
+	while not line.get("hecho", false):
+		line = sim.customers.orders._take("principal", null, false, 0)
+	t.check(line["calidad"] == 70.0 and line["quien"] == 0, "se sirve lo que ya estaba hecho")
+	t.check(sim.prepared.base_minutes(line) < float(sim.recipes[line["receta"]]["tiempo_prep_min"]), "y solo hay que acabarlo")
+	var before := sim.prepared.total()
+	_advance(sim, 180.0)
+	t.check(int(sim.day_stats["grupos_servidos"]) > 0 and sim.prepared.total() < before - 3, "las mesas los van gastando (%d -> %d)" % [before, sim.prepared.total()])
+	# Un plato sin ingredientes pero hecho se puede servir.
+	for id in sim.recipes["flan"]["ingredientes"]:
+		sim.inventory.stock[id] = 0.0
+	t.check(not sim.dishes_without_stock().has("flan") and sim.customers.orders.available("flan"), "el flan hecho se vende aunque no queden huevos")
+
+
+static func _leaving_group(t) -> void:
+	var sim := _classic(t, 12.0, 3)
+	while sim.groups.is_empty():
+		sim.update(0.25)
+	var g: CustomerGroup = sim.groups[0]
+	sim.kitchen_queue.append({ "grupo": g, "receta": "flan", "hecho": true, "calidad": 64.0, "dia": sim.day() })
+	var had := sim.prepared.count("flan")
+	sim.customers.leave(g)
+	t.check(sim.prepared.count("flan") == had + 1, "si la mesa se va, el flan que nadie ha tocado vuelve a la nevera")
+
+
+static func _saved(t) -> void:
+	var sim := _classic(t, 9.0, 7)
+	sim.suppliers.set_supplier("huerta", "ecohuerta")
+	sim.prepared.set_target("flan", 5)
+	sim.prepared.request_batch("tortilla_patatas")
+	sim.prepared.add("paella_marisco", 3, 66.0)
+	sim.inventory.stock["tomate"] = 0.0
+	sim.suppliers.deliver(true)
+	var eggs := sim.inventory.amount("huevo")
+	_advance(sim, 1.0)
+	t.check(sim.prepared.cooking() > 0, "hay una tanda en marcha")
+	var state := SaveGame.serialize(sim, sim.minutes)
+	var again := SaveGame.restore(t.load_data("universitario"), SaveGame.from_bytes(SaveGame.to_bytes(state)))
+	t.check(again.suppliers.chosen["huerta"] == "ecohuerta", "se guarda el proveedor")
+	t.check(again.prepared.targets.get("flan", 0) == 5 and again.prepared.count("paella_marisco") == 3, "los objetivos y los platos hechos")
+	t.check(again.pantry.boxes.size() == sim.pantry.boxes.size() and again.pantry.free_box().size() > 0, "las cajas por guardar")
+	t.check(is_equal_approx(again.inventory.amount("huevo"), eggs), "y los ingredientes de lo que estaba al fuego (%.1f de %.1f huevos)" % [again.inventory.amount("huevo"), eggs])
+	# Una partida de antes, sin nada de esto, se carga igual.
+	for key in ["despensa", "proveedores", "platos_hechos"]:
+		state.erase(key)
+	var old := SaveGame.restore(t.load_data("universitario"), SaveGame.from_bytes(SaveGame.to_bytes(state)))
+	t.check(old.prepared.total() == 0 and old.pantry.days_left("huevo") > 1, "una partida antigua sigue con su despensa")
+
+
+static func _debug_shortcuts(t) -> void:
+	# Los atajos del menú de pruebas para ver todo esto sin esperar.
+	var sim := _classic(t)
+	DebugActions.delivery(sim)
+	t.check(not sim.pantry.free_box().is_empty(), "atajo: llega un pedido con cajas")
+	DebugActions.ready_dishes(sim)
+	t.check(sim.prepared.total() > 0 and sim.prepared.total() <= sim.prepared.capacity(), "atajo: nevera con platos hechos")
+	DebugActions.expiring_goods(sim)
+	var expiring := sim.pantry.expiring_tonight()
+	t.check(expiring.has("tomate") and not expiring.has("arroz"), "atajo: solo caduca lo fresco")
+	# El camino entero desde un local recién montado: carta, pedido, cajas, tanda y nevera.
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var sim: RestaurantSim = t.built(RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, recipe_seed))
+	var new_sim := RestaurantSim.new(data.sim_data("universitario", data.locales.keys()[0]), 9.0 * 60.0, 5)
 	data.free()
-	t.stock_pantry(sim)
-	return sim
-
-
-static func _steps(t) -> void:
-	var recipes: Dictionary = t.load_data()["recipes"]
-	var errors := RecipeSteps.validate(recipes)
-	t.check(errors.is_empty(), "todas las recetas tienen sus pasos (%s)" % str(errors))
-	t.check(not RecipeSteps.validate({ "sopa": {} }).is_empty(), "una receta sin pasos se avisa")
-	for id in recipes:
-		var steps := RecipeSteps.of(id)
-		var places := steps.map(func(s): return s["sitio"])
-		for need in recipes[id].get("equipo", []):
-			t.check(places.has(need), "%s: si pide %s, se usa" % [id, need])
-		t.check(steps[-1]["sitio"] == "pase", "%s acaba en el pase" % id)
-		t.check(RecipeSteps.index_at(steps, 0.0) == 0 and RecipeSteps.index_at(steps, 1.0) == steps.size() - 1, "%s: del primer paso al último" % id)
-	var used := {}
-	for id in recipes:
-		for s in RecipeSteps.of(id):
-			used[s["actividad"]] = true
-	for a in RecipeSteps.ACTIVITIES:
-		t.check(used.has(a), "el gesto «%s» lo usa alguna receta" % a)
-
-
-## En cada paso se pone junto al mueble que toca y mirándolo.
-static func _places(t) -> void:
-	_places_in(t, _sim(t, 21))
-	var sim := RestaurantSim.new(t.load_data(), 11 * 60, 21)
-	_places_in(t, sim)
-	# En la cocina ya montada se llega a todo el equipo, y si otro lo usa, no se hace cola.
-	for c in sim.cooks():
-		for place in ["nevera", "horno", "plancha", "encimera", "pase"]:
-			t.check(sim.kitchen.spot(place, c) != RestaurantLayout.NONE, "%s llega a: %s" % [c.nombre, place])
-	var cook: StaffMember = sim.cooks()[0]
-	sim.cooks()[1].kitchen_step = { "celda": sim.kitchen.spot("nevera", cook) }
-	var waiting := sim.kitchen.step_for({}, "flan", 0.0, cook.id, cook.home, {})
-	t.check(waiting["celda"] == cook.home and waiting["actividad"] == "vigilar", "con la nevera ocupada, espera en su fogón")
-
-
-static func _places_in(t, sim: RestaurantSim) -> void:
-	var home := sim.manager_cook_cell()
-	for id in sim.recipes:
-		var steps := RecipeSteps.of(id)
-		for s in steps:
-			var ticket := { "receta": id }
-			var step := sim.kitchen.step_for(ticket, id, float(s["hasta"]) - 0.01, -1, home, {})
-			var cell: Vector2i = step["celda"]
-			t.check(sim.layout.can_stand(cell), "%s: de pie en un sitio libre" % id)
-			t.check(absi(step["mira"].x) + absi(step["mira"].y) == 1, "%s: mira a un lado" % id)
-			if step["mueble"] != "barra":
-				var there := false
-				for f in sim.layout.furniture:
-					if f["tipo"] == step["mueble"] and sim.layout.footprint(f["tipo"], f["celda"], f["rot"])["solid"].has(cell + step["mira"]):
-						there = true
-				t.check(there or step["mueble"] in ["fogon", ""], "%s: tiene delante su %s" % [id, step["mueble"]])
-			t.check(is_same(sim.kitchen.step_for(ticket, id, float(s["hasta"]) - 0.01, -1, home, step), step), "el mismo paso no se rehace")
-
-
-## Sin ningún cocinero, el gestor hace todos los platos: prepara, vigila el fuego y emplata.
-static func _manager_cooks_everything(t) -> void:
-	var sim := _sim(t, 22)
-	for c in sim.cooks():
-		sim.fire(c)
-	for id in sim.recipes:
-		if not sim.can_cook(id):
-			continue
-		sim.kitchen_queue.clear()
-		sim.manager.tickets.clear()
-		sim.manager.energy = 100.0
-		sim.set_manager_covering("cocina")
-		var g := CustomerGroup.new()
-		g.state = CustomerGroup.State.ESPERANDO_COMIDA
-		g.dishes.assign([id])
-		sim.kitchen_queue.append({ "grupo": g, "receta": id })
-		var done := {}
-		var texts := {}
-		for i in 60 * 10:
-			sim.manager.energy = 100.0
-			sim.kitchen.manager_cooking.update()
-			sim._update_manager(0.1)
-			sim.kitchen.update_manager_dishes(0.1)
-			var step := sim.manager.cooking
-			if not step.is_empty() and sim.manager.mover.arrived() and sim.manager.mover.last_cell == step["celda"]:
-				done[step["actividad"]] = true
-				texts[sim.manager.describe()] = true
-			if g.dishes_ready > 0:
-				break
-		sim._update_manager(0.1)
-		t.check(g.dishes_ready == 1, "el gestor cocina solo: %s" % id)
-		t.check(sim.manager.cooking.is_empty(), "al terminar %s recoge los utensilios" % id)
-		if float(sim.recipes[id]["tiempo_prep_min"]) >= 5.0:
-			t.check(done.size() >= 3, "%s: se le ve hacer varios pasos (%s)" % [id, str(done.keys())])
-
-
-## Si le mandan otra cosa con un plato al fuego, va; y el plato se sigue haciendo.
-static func _interrupted(t) -> void:
-	var sim := _sim(t, 23)
-	var m := sim.manager
-	m.covering = "cocina"
-	m.tickets = [{ "grupo": null, "receta": "paella_marisco", "tiempo": 8.0, "total": 10.0, "listo": false, "espera": 0.0 }]
-	sim.kitchen.manager_cooking.update()
-	t.check(m.cooking.get("receta", "") == "paella_marisco", "con un plato al fuego, está pendiente de él")
-	m.task = { "tipo": "fregar", "fase": "ir" }
-	sim.kitchen.manager_cooking.update()
-	t.check(m.cooking.is_empty(), "si tiene otra tarea, deja los fogones")
-	m.task = {}
-	m.covering = ""
-	sim.kitchen.manager_cooking.update()
-	t.check(m.cooking.is_empty(), "si no se encarga de la cocina, no se pone solo")
-
-
-## Todos los gestos con sus utensilios, en los dos tamaños de personaje.
-static func _gestures(t) -> void:
-	for role in [Bot.Role.GESTOR, Bot.Role.COCINERO]:
-		var bot := Bot.new()
-		bot.setup(role, 0)
-		bot.set_chef(true)
-		for id in RecipeSteps.recipes():
-			for s in RecipeSteps.of(id):
-				bot.set_cooking({ "actividad": s["actividad"], "receta": id, "sitio": s["sitio"], "mueble": s["sitio"] })
-				for i in 12:
-					_move(bot, 0.2)
-				var hands := [bot._hand_l.position, bot._hand_r.position]
-				t.check(hands[0].distance_to(hands[1]) < 1.4 and hands[0].is_finite() and hands[1].is_finite(), "%s/%s: manos en su sitio" % [id, s["actividad"]])
-				t.check(bot._cooking.station.get_child_count() > 0, "%s/%s: tiene utensilios" % [id, s["actividad"]])
-		bot.set_cooking({})
-		for i in 30:
-			_move(bot, 0.1)
-		t.check(not bot._cooking.active() and bot._cooking.parts.is_empty(), "al dejar de cocinar no queda nada en las manos")
-		t.check(absf(bot._rig.position.z) < 0.01, "y vuelve a su sitio")
-		bot.free()
-
-
-static func _move(bot: Bot, delta: float) -> void:
-	bot._idle_t += delta
-	bot._cooking.settle(delta)
-	bot._animate()
-
-
-static func _dishes(t) -> void:
-	for id in RecipeSteps.recipes():
-		var dish := DishModels.served(id)
-		var meshes := dish.find_children("*", "MeshInstance3D", true, false)
-		t.check(not meshes.is_empty() and meshes.size() <= 6, "%s: plato propio y ligero (%d mallas)" % [id, meshes.size()])
-		dish.free()
-
-
-## La situación preparada del menú de pruebas.
-static func _alone_in_kitchen(t) -> void:
-	var sim := _sim(t, 24)
-	DebugActions.cook_yourself(sim)
-	t.check(sim.cooks().is_empty() and sim.manager.covering == "cocina", "«Cocinas tú»: solo cocina el gestor")
-	t.check(sim.menu.size() == sim.recipes.size(), "con todas las recetas en la carta")
-
-
-## Qué se ve haciéndose solo en cada momento de una receta.
-static func _heat(t) -> void:
-	for id in t.load_data()["recipes"]:
-		var steps := RecipeSteps.of(id)
-		var hot := steps.any(func(s): return s["sitio"] in RecipeSteps.HEAT)
-		t.check(RecipeSteps.heat_step(id, 0.0).is_empty(), "%s: al empezar no hay nada al fuego" % id)
-		t.check(RecipeSteps.heat_step(id, 1.0).is_empty(), "%s: al emplatar ya no queda nada al fuego" % id)
-		t.check(RecipeSteps.heat_step(id, 0.0, true).is_empty() != hot, "%s: lo que deja el gestor está al calor (si lo lleva)" % id)
-
-
-## La cocina completa: todo el equipo, a mano y con su acabado; y los aparatos nuevos sirven.
-static func _full_kitchen(t) -> void:
-	var data = load("res://simulation/game_data.gd").new()
-	data.load_all()
-	var sim := RestaurantSim.new(data.sim_data("universitario", "mediano"), 11 * 60, 31)
-	data.free()
-	var missing := DebugActions.open_new_kitchen(sim)
-	t.check(missing == "", "el local con la cocina completa no echa nada en falta (%s)" % missing)
-	var layout := sim.layout
-	var types := layout.furniture.map(func(f): return f["tipo"])
-	for tipo in ["fogon", "pase", "cafetera", "horno", "nevera", "mesa_acero", "plancha", "freidora", "fregadero"]:
-		t.check(types.has(tipo), "la cocina completa trae %s" % tipo)
-	for f in layout.furniture:
-		if layout.catalog[f["tipo"]].get("zona", "") == "Cocina" and layout.catalog[f["tipo"]].has("variantes"):
-			t.check(f.get("variante", "") == "crema", "%s sale en el color de la cocina" % f["tipo"])
-	var home := sim.manager_cook_cell()
-	for place in Kitchen.PIECES:
-		t.check(sim.kitchen.spot_at(place, ManagerCooking.KEY, home) != RestaurantLayout.NONE, "en la cocina completa se llega a: %s" % place)
-	for id in sim.recipes:
-		t.check(sim.can_cook(id), "con la cocina completa se puede hacer: %s" % id)
-	t.check(sim.kitchen.appliance("freidora", ManagerCooking.KEY, home)["sitio"] == "freidora", "lo frito va a la freidora")
-	t.check(layout.fixed_cook_stations.is_empty(), "un fogón comprado no pinta otro de fábrica")
-	# Sin freidora, se fríe en la sartén.
-	var plain := _sim(t, 32)
-	var at := plain.kitchen.appliance("freidora", 1, plain.manager_cook_cell())
-	t.check(at["sitio"] == "fuego" and RecipeSteps.AT_STOVE["freir_cesta"] == "freir", "sin freidora se fríe en el fogón")
-	# Las lámparas de calor alargan lo que un plato aguanta.
-	t.check(is_equal_approx(layout.pass_warmth, 1.0), "un pase normal no calienta")
-	for f in layout.furniture:
-		if f["tipo"] == "pase":
-			f["tipo"] = "pase_caliente"
-	layout._rebuild()
-	t.check(is_equal_approx(layout.pass_warmth, 1.5) and layout.pass_cell != RestaurantLayout.NONE, "el pase caliente alarga un 50 % y sirve de pase")
-
-
-## Se ve lo que se está haciendo de verdad, y los platos del pase aparecen y desaparecen.
-static func _live_view(t) -> void:
-	var sim := _sim(t, 33)
-	for c in sim.cooks():
-		sim.fire(c)
-	var view := KitchenView.new()
-	view.sim = sim
-	view.refresh()
-	t.check(view.shown.is_empty(), "con la cocina parada no hay nada al fuego")
-	var g := CustomerGroup.new()
-	g.state = CustomerGroup.State.ESPERANDO_COMIDA
-	for id in ["macarrones_queso", "pollo_asado"]:
-		sim.manager.tickets.append({ "grupo": g, "receta": id, "tiempo": 5.0, "total": 10.0, "listo": false, "espera": 0.0 })
-	view.refresh()
-	t.check(view.shown.size() == 2, "cada plato en marcha se ve en su aparato (%s)" % [view.shown.keys()])
-	var before: Array = view.shown.values()
-	view.refresh()
-	t.check(view.shown.values() == before, "si nada cambia no se rehace nada")
-	sim.manager.tickets.clear()
-	sim.kitchen.pass_dishes.append({ "grupo": g, "receta": "pollo_asado" })
-	view.refresh()
-	t.check(view.shown.size() == 1 and String(view.shown.keys()[0]).begins_with("pase|"), "el plato terminado espera en el pase")
-	g.state = CustomerGroup.State.COMIENDO
-	view.refresh()
-	t.check(view.shown.is_empty(), "al servirlo desaparece del pase")
-	sim.kitchen.clear_pass(g)
-	t.check(sim.kitchen.pass_dishes.is_empty(), "y la cocina lo olvida")
-	view.free()
-	for id in sim.recipes:
-		for kind in ["olla", "sarten", "horno", "plancha", "freidora"]:
-			var model := DishModels.cooking(id, kind)
-			t.check(model.find_children("*", "MeshInstance3D", true, false).size() in range(1, 13), "%s en %s: pocas piezas" % [id, kind])
-			model.free()
-
-
-## De un sitio a otro se lleva algo en las manos.
-static func _carrying(t) -> void:
-	for what in ["llevar_genero", "llevar_bol", "llevar_plato"]:
-		for id in ["pollo_asado", "cana"]:
-			var bot := Bot.new()
-			bot.set_cooking({ "actividad": what, "receta": id })
-			t.check(bot._cooking.carries() and bot._cooking.parts["util"].get_child_count() > 0, "%s: lleva %s" % [id, what])
-			bot.set_cooking({})
-			t.check(not bot._cooking.carries(), "%s: al llegar lo suelta" % id)
-			bot.free()
+	var built := DebugActions.new_kitchen(new_sim)
+	t.check(built.begins_with("Local montado") and not new_sim.free_build, "atajo: cocina recién montada (%s)" % built)
+	t.check(new_sim.menu.is_empty() and new_sim.pantry.used("frio") == 0.0, "sin carta y con la despensa vacía")
+	t.check(is_equal_approx(new_sim.suppliers.dish_cost(new_sim.recipes["flan"]), RecipeCosting.cost(new_sim.recipes["flan"], new_sim.ingredients)),
+			"con los proveedores de siempre, el plato cuesta lo de siempre")
+	t.check(new_sim.add_dish("flan") == "", "se elige el primer plato")
+	DebugActions.delivery(new_sim)
+	new_sim.set_manager_covering("todo")
+	new_sim.set_manager_covering("almacen")
+	_advance(new_sim, 60.0)
+	t.check(new_sim.pantry.boxes.is_empty(), "el gestor guarda las cajas")
+	t.check(new_sim.manager.covering == "todo", "y vuelve a encargarse de todo")
+	t.check(new_sim.prepared.request_batch("flan") == "", "se encarga una tanda de flanes")
+	new_sim.set_manager_covering("cocina")
+	_advance(new_sim, 90.0)
+	t.check(new_sim.prepared.count("flan") > 0, "y acaban en la nevera (%d)" % new_sim.prepared.count("flan"))

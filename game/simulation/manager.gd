@@ -28,8 +28,11 @@ var blocked_time := 0.0
 var notice := ""
 ## Tarea de sala que está haciendo (igual que la de un camarero) o vacía.
 var task := {}
-## Trabajo continuo que ha decidido hacer: "" (ninguno), "sala" o "limpieza".
+## Trabajo continuo que ha decidido hacer: "" (ninguno), "sala", "limpieza", "cocina",
+## "almacen" (guardar el pedido, hasta acabar) o "todo".
 var covering := ""
+## Lo que estaba haciendo antes de ponerse a guardar el pedido: al acabar, vuelve a ello.
+var covering_after := ""
 ## Trato con los clientes: el jefe suele caer bien.
 var trato := 80.0
 ## Como cocinero: el gestor se defiende, pero no es un profesional.
@@ -205,6 +208,8 @@ func describe() -> String:
 		return "Limpiando (todo limpio)"
 	if covering == "cocina":
 		return "Pendiente de la cocina (sin nada que preparar)"
+	if covering == "almacen":
+		return "Guardando el pedido"
 	if covering == "todo":
 		return "Pendiente de todo (nada urgente)"
 	if not tickets.is_empty():
@@ -235,6 +240,7 @@ func _task_text() -> String:
 		"barra": return "Sirviendo en la barra"
 		"limpiar_barra": return "Limpiando la barra"
 		"limpiar_bano": return "Limpiando los baños"
+		"guardar": return "Guardando el pedido"
 	return "Trabajando"
 
 

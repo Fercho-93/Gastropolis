@@ -296,6 +296,14 @@ Plan por pasos:
      arrastrando se mueve antes de aceptarla con el tic verde. Los tamaños que no llegan al
      mínimo de la habitación o no caben en el local salen apagados
      (`simulation/room_stamp.gd`).
+   - ✅ **La puerta, donde quiera el jugador**: el plano de una habitación marca en amarillo
+     todos los tramos donde puede ir su puerta; se toca un lado (o el botón «Puerta», que pasa
+     al siguiente). Con la habitación hecha, **Mover puerta** la lleva a otro lado por lo que
+     cuesta un tramo de pared. No puede dar a la calle ni a otro cuarto, ni quedar detrás de un
+     mueble.
+   - ✅ **Revisar habitaciones**: busca lo que no tiene sentido (un sitio de uso que cae al
+     otro lado de la pared, un hueco sin tapiar, un cuarto cerrado sin puerta), lo marca en rojo
+     con su precio y lo arregla con el tic verde. Lo abierto a propósito se respeta.
    - ✅ **Habitaciones abiertas y cerradas, como en un restaurante de verdad**: el
      **comedor** (la sala), la **barra de bar** y el **ropero** (un rincón junto a la entrada)
      son espacios abiertos: no se rodean de paredes ni llevan puerta. La **cocina**, la
@@ -365,8 +373,8 @@ hace la sala. El módulo Personal del ordenador muestra la aptitud de cada uno p
 4. **Nuevas necesidades**: aseos para clientes, sala de descanso para el personal.
 5. **Vida visual**: día y noche, luces, fachada y calle según el barrio, sonido.
 6. **Empezar de cero**: elegir un local vacío del barrio (tamaño, forma, precio) y montarlo.
-   - ✅ Primer paso: tras elegir barrio se **compra un local** (5 tamaños, de 9×8 a 16×14
-     casillas) con un presupuesto inicial de 66.000 € igual para todos; el precio del local
+   - ✅ Primer paso: tras elegir barrio se **compra un local** (5 tamaños, de 12×10 a 21×18
+     casillas, ampliables con obras hasta 28×22) con un presupuesto inicial de 66.000 € igual para todos; el precio del local
      se multiplica por lo caro que es el suelo del barrio. El local es un **espacio diáfano
      y en bruto**, como un solar de los Sims: solera de hormigón, paredes de bloque sin
      enlucir y sin ventanas; solo trae el hueco de la puerta a la calle. Suelos, pintura y
@@ -411,12 +419,13 @@ Al comprar un local no hay plantilla. Tú cocinas (tarea «cocinar»: vas al fog
 Cada plato que cocina el gestor pasa por tres pasos. **Preparar** (≈15 % del tiempo del plato, con él delante en el fogón; si repite el mismo plato seguido va un 40 % más rápido). **Al fuego**: se hace solo en el fogón/horno/plancha, y mientras tanto puede atender otra cosa; caben tantos platos a la vez como su habilidad y el equipo permitan. **Recoger**: al terminar el plato espera; si el gestor pasa a menos de 2 casillas lo saca, y con un plato listo deja lo que va a hacer (salvo servir o cobrar) y vuelve. Tras 4 min el plato empieza a pasarse (−3 de calidad por minuto) y a los 14 min se quema: se tira, se gastan de nuevo los ingredientes y hay que repetirlo. Los cocineros contratados no tienen estos pasos: son profesionales y están siempre pendientes. **Lo que se ve** sale de `cocina_pasos.json`: cada receta tiene sus pasos (dónde se pone, qué gesto hace y qué se lee en su ficha), iguales para el gestor y los cocineros, y no cambian lo que tarda el plato. El gestor hace los primeros mientras prepara y, con platos al fuego y sin otra tarea, se queda pendiente del que antes acaba.
 
 ### Ordenador del despacho (interfaz)
-Siete secciones en el orden en que se necesitan, con atajo de teclado (1-7) y Esc para levantarse: **Resumen**, **Carta y precios**, **Despensa y pedidos**, **Horario**, **Personal**, **Barrio** y **Finanzas**.
+Ocho secciones en el orden en que se necesitan, con atajo de teclado (1-8) y Esc para levantarse: **Resumen**, **Carta y precios**, **Despensa**, **Cocina**, **Horario**, **Personal**, **Barrio** y **Finanzas**.
 - **Resumen**: cifras grandes (caja, balance de hoy, reputación, clientes) y una lista **«Qué hacer ahora»** (urgente / aviso / info) con un botón que lleva a resolver cada cosa: hacer la carta, pedir a proveedores (se pide desde ahí mismo), poner mesas o comprar equipo de cocina (abre Construir en la pestaña correcta), revisar el horario o la licencia, descansar, contratar.
 - **Avisos en las pestañas**: un número rojo (urgente) o naranja (aviso) en cada sección con algo pendiente.
 - Todo va en tarjetas con columnas con título, botones − / + grandes y estados de color (Listo, Falta horno, Sin ingredientes). Cada acción deja un mensaje abajo («Pedido hecho: llega mañana a las 11:00»).
 - **Carta**: precio frente al normal del barrio, coste, margen en € y %, estado de cada plato; platos para añadir con lo que necesitan; equipo de cocina con botón para comprarlo.
-- **Despensa**: el pedido arriba con su coste y cuándo llega; «raciones por plato» para recalcular toda la lista de la compra de golpe; barras de existencias por ingrediente y para qué platos sirve.
+- **Despensa** (`ui/pantry_section.gd`): el pedido arriba con su coste y cuándo llega, las cajas por guardar, a qué proveedor se compra cada reparto, lo que ocupan la nevera y el almacén, y el inventario de ingredientes: cuánto hay, cuánto dura, cuánto se quiere tener y para qué platos sirve. «Raciones por plato» recalcula toda la lista de la compra de golpe.
+- **Cocina** (`ui/kitchen_section.gd`): el inventario de platos (hechos, en marcha, por cocinar y cuántos se quieren tener), el botón para encargar una tanda, quién está cocinando qué, y los que se hacen al momento con las raciones para las que hay género.
 - **Horario**: día a día con interruptor y horas, gente esperada, y horarios rápidos (mediodía, comidas y cenas, todo el día).
 - **Finanzas**: entradas y salidas de hoy por categoría, gastos fijos diarios e historial de los últimos días.
 - El tiempo sigue corriendo (lo dice la cabecera) y hay botón de pausa; las secciones que cambian solas se refrescan cada segundo sin perder la posición.
@@ -425,15 +434,50 @@ Siete secciones en el orden en que se necesitan, con atajo de teclado (1-7) y Es
 Módulo «Horario» del ordenador: por cada día de la semana, abierto/cerrado, hora de apertura, hora de cierre (mín. 8 h, máx. 20 h) y última entrada, con una estimación de afluencia por día. Los días cerrados no entra nadie ni hay inspecciones, pero se pagan alquiler y nóminas.
 
 ### 5.5 Proveedores e inventario
-- Varios proveedores por categoría: precio, calidad, fiabilidad, plazo de entrega,
-  pedido mínimo.
-- Inventario por lotes con **fecha de caducidad**; almacenaje seco, refrigerado o
-  congelado con capacidad limitada.
-- **Mermas**: caducidad, errores de cocina, robos (con baja moral).
-- Pedido manual o automático por stock mínimo.
+El camino de la comida, de principio a fin: **carta → pedido → cajas → despensa → tanda →
+nevera → último toque → mesa**. Datos en `proveedores.json` y `despensa.json`; lo que dura y
+ocupa cada ingrediente, en `ingredients.json`.
 
-### 5.5.1 Pedidos manuales
-Sin rol Compras los pedidos son manuales («Despensa y pedidos»): fijas el stock objetivo por ingrediente y pides; llega a las 11:00 del día siguiente. A las 10:00 hay un aviso si falta stock.
+- **Proveedores** (`simulation/suppliers.gd`): cuatro repartos (frutas y verduras; carne y
+  pescado; huevos, lácteos y despensa; bebidas y café) y en cada uno se elige a quién se
+  compra. El primero es **el de siempre** (precio base, no falla). Los baratos (−15 a −20 %)
+  quitan calidad a los platos y a veces traen un producto a medias (y lo cobran a medias);
+  los buenos (+30 a +35 %) la suben (+6 a +8) pero piden un **pedido mínimo**: por debajo se
+  pagan 12 € de portes. El margen de la carta sale de los precios del proveedor elegido.
+- **Lotes** (`simulation/pantry.gd`): cada entrega guarda su día y su calidad; se gasta
+  primero lo más antiguo. Lo que caduca se tira al cerrar (**merma**, sale en el informe).
+- **Sitio**: nevera y almacén aparte, en kg o litros. De base caben 20 en frío y 45 en seco;
+  la nevera industrial suma 40 en frío y alarga lo fresco 2 días, la estantería de despensa
+  60 en seco, y cada casilla de almacén 8. Lo que no quepa al cerrar se tira.
+- Por hacer: congelado, y robos (con baja moral).
+
+### 5.5.1 Pedidos y cajas
+Sin nadie en Compras, los pedidos los haces tú («Despensa»): dices cuánto quieres tener de
+cada ingrediente y pides. Llega a las 11:00 (del mismo día si aún no han dado; si no, del
+siguiente). A las 10:00 hay un aviso si falta género.
+
+El pedido se queda en **cajas** en la entrada: de cartón (al almacén) y blancas con tapa azul
+(a la nevera). Las guardan quienes llevan Compras, la limpieza o la sala (en un rato libre), o tú:
+tocando las cajas o desde el ordenador; al acabar vuelves a lo que estabas haciendo. El género se puede usar aunque siga
+en cajas (nadie se queda sin cocinar por eso), pero lo frío que pase **3 horas** sin guardar
+pierde un día de vida.
+
+### 5.5.2 Platos hechos por adelantado
+`simulation/prepared_dishes.gd`. Muchos platos se pueden dejar hechos («tanda» en
+`recipes.json`): croquetas, tortilla, macarrones, tarta, flan... Otros, como el entrecot, se
+hacen siempre al momento.
+
+- Se dice **cuántas raciones se quieren tener hechas** de cada plato (hay un botón que lo
+  sugiere por lo que se vende) o se encarga **una tanda suelta**.
+- La cocina las prepara cuando no hay comandas, desde las 8:00, y siempre deja un hueco libre
+  por si entra una. Hacer una tanda cunde mucho más que ir de uno en uno (+15 % de tiempo por
+  ración extra).
+- Se guardan en la **nevera**: caben 12 de base y 24 más por nevera industrial. Aguantan de 1
+  a 4 días según el plato; lo pasado se tira al cerrar.
+- Al pedirlo una mesa solo le falta el **último toque** (de medio minuto a 4), con 3 puntos
+  menos de calidad que recién hecho.
+- Sin cantidades ni encargos, todo se cocina al momento, como siempre: adelantar es una
+  ventaja, no una obligación.
 
 ### 5.6 Carta y cocina
 - Tipos de cocina: mediterránea, italiana, japonesa, mexicana, hamburguesería,
@@ -446,7 +490,7 @@ Sin rol Compras los pedidos son manuales («Despensa y pedidos»): fijas el stoc
 - Alérgenos, menú del día, platos de temporada.
 
 ### 5.6.0 La carta la haces tú
-Al empezar no hay carta ni existencias (despensa a cero). En «Carta y precios» añades o quitas platos y ajustas precios (se ve coste, margen y qué falta: equipo o ingredientes). Cada plato que añades mete sus ingredientes en la lista de la compra de «Despensa y pedidos» (≈20 raciones); al quitarlo, salen los que ningún otro plato usa. Las bebidas de la barra se piden siempre. Sin ningún plato en la carta no se puede abrir.
+Al empezar no hay carta ni existencias (despensa a cero). En «Carta y precios» añades o quitas platos y ajustas precios (se ve coste, margen y qué falta: equipo o ingredientes). Cada plato que añades mete sus ingredientes en la lista de la compra de «Despensa» (≈20 raciones); al quitarlo, salen los que ningún otro plato usa. Las bebidas de la barra se piden siempre. Sin ningún plato en la carta no se puede abrir.
 
 ### 5.6.1 Muebles y electrodomésticos de cocina
 La zona Cocina es equipable (pestaña «Cocina» en construcción): fogón, horno, plancha, nevera, mesa de acero, fregadero, lavavajillas y campana. Cada receta exige equipo (tortilla/paella: fuego; pollo: horno; entrecot: plancha; flan: nevera; macarrones: fuego+horno); sin él, el plato no se cocina. Fogones/hornos aumentan la capacidad simultánea, la mesa acelera, fregadero/lavavajillas/campana mejoran la limpieza.
@@ -557,8 +601,8 @@ también rellena el tema global al arrancar.
 - **HUD superior**: fecha y hora, velocidad (pausa, normal, rápido, muy rápido), dinero,
   reputación y energía del gestor. Debajo, el estado del servicio (abierto o cerrado y
   clientes) y la píldora del gestor (qué está haciendo; al tocarla, hablas con él).
-- **Barra inferior**: Construir · Personal · Carta · Oficina · Barrio. Personal, Carta,
-  Oficina y Barrio mandan al gestor al ordenador y abren esa sección; la Oficina muestra
+- **Barra inferior**: Construir · Personal · Carta · Cocina · Oficina · Barrio. Personal,
+  Carta, Cocina, Oficina y Barrio mandan al gestor al ordenador y abren esa sección; la Oficina muestra
   cuántas cosas hay pendientes.
 - **Elegir barrio / local**: tarjetas blancas con ilustración, barras por segmentos
   (locales, afluencia, competencia, ticket medio), chips con los datos del barrio y una
@@ -706,16 +750,23 @@ Hito 1 en curso:
 - ✅ Decorar y Construir más dinámicos (apartado 5.3, paso 4): coger y arrastrar muebles con
   tic verde y aspa roja, planos de habitaciones por aceptar, y ampliar el local comprado
   con licencia de obras arrastrando sus paredes.
+- ✅ Locales más grandes: los cinco que se venden miden bastante más (de 12×10 a 21×18
+  casillas; antes, de 9×8 a 16×14) **por el mismo precio**, y con obras se llega a 28×22. Al
+  comprar se anuncian las mesas de 4 que caben de verdad (de unas 8 a unas 30). Lo que frena
+  un local grande es llenarlo: levantarlo, amueblarlo y el personal. Las partidas ya
+  empezadas conservan el tamaño de su local. El restaurante montado también crece: de 12×10 y 6 mesas a
+  16×13 y 12 mesas, con una camarera más (`planos_antiguos.json` guarda el plano de antes para
+  las partidas empezadas con él).
 - ✅ Gráficos de las salas, primera mejora: sillas tapizadas con patas y respaldo, mesas de
   pie central con florero, plantas y árboles con flores, lámparas de latón, banco corrido,
   paredes con rodapié, zócalo y moldura, barra de madera con encimera de mármol y luz
-  cálida, fogones con ollas y campana, almacén con estanterías, y toldo a rayas. Fuera, como
-  una **maqueta**: el local sobre una parcela de césped con su trozo de calle (calzada,
-  bordillo, farolas y un seto), la acera de atrás, tres árboles y dos arriates de flores; la
-  parcela acaba en un corte de tierra y alrededor solo hay cielo (suave de día, azul noche de
-  noche), para que la vista se centre en el restaurante. La cámara empieza cerca, con
-  el restaurante llenando la pantalla, y alejarse tiene tope (se ve la parcela entera, sin
-  hueco vacío alrededor).
+  cálida, fogones con ollas y campana, almacén con estanterías, y toldo a rayas. Fuera, lo
+  mínimo para situar el restaurante: césped liso, una calle estrecha con su acera, bordillo y
+  farolas, tres árboles y dos arriates de flores. El césped y la calle siguen más allá de lo
+  que alcanza la cámara, así que nunca se ve hueco vacío alrededor (antes era una maqueta
+  recortada sobre el cielo). La cámara empieza con el local **llenando la pantalla, sea del
+  tamaño que sea**, y vuelve a ese encuadre al salir de Construir; alejarse tiene tope según
+  el tamaño del local: cabe entero, y poco más.
 - ✅ Cámara giratoria: girando los dos dedos (o con uno quieto y el otro alrededor; Q / E o el
   botón derecho en el ordenador) se gira la vista. Con dos dedos se mueve, se acerca y se gira
   a la vez, como en un mapa (`scenes/world3d/iso_camera.gd`): cada cosa se activa al pasar
@@ -766,8 +817,10 @@ Hito 1 en curso:
     `data/paredes.json` → `puertas`): paso con marco, arco, madera, blanca lacada, cristal,
     doble de cristal, vaivén, rústica, metálica con ojo de buey, corredera de cristal y cortina
     de tiras. Se elige el modelo y se toca una puerta: interior, trasera o **la de la calle**
-    (en un solar). Las que dan al comedor (y la entrada) suman su ambiente. De serie: paso con
-    marco dentro, madera en las traseras y cristal en la entrada.
+    (en un solar). Las que dan al comedor (y la entrada) suman su ambiente. De serie: madera
+    dentro y en las traseras, y cristal en la entrada.
+  - **Las puertas de dentro se abren solas** cuando alguien va a cruzarlas y se cierran detrás
+    (`scenes/world3d/door_leaves.gd`). Con las paredes bajadas se ven cortadas a media altura.
   - **Requisitos para abrir** (en la barra de arriba, «Para abrir: …», y en el ordenador):
     edificio cerrado (paredes en los cuatro lados), sin césped dentro, cocina con fogón y pase
     y despensa con estantería. Las paredes de la derecha y de abajo se bajan cuando tapan la
@@ -785,21 +838,29 @@ Hito 1 en curso:
     equipo vuelve a ser una sala. No se mezclan usos: ni un fogón en unos baños ni una mesa
     en la cocina (hay que vaciarla antes).
   - **Habitaciones hechas** (Construir → Habitaciones, al final): baño individual 2×2, baños
-    de mujeres y de hombres 4×3, cocina básica 3×3, cocina amplia 5×3, cocina completa 5×4, despensa 3×2, despacho 2×2, ropero 2×1 y
-    barra 5×3. Se toca el suelo, se arrastran para moverlas, «Girar» las gira y el tic las
-    pone de una vez con paredes y puerta (si su uso las lleva), suelo y equipo básico. El
-    precio del plano es el de verdad: se monta de prueba. Quedan como habitaciones libres.
-  - **Equipo bien colocado** (diciembre 2026): la casilla de uso de cada mueble (la silla
-    del despacho, el sitio de colgar el abrigo...) queda siempre dentro de la habitación; antes
-    la silla del despacho podía salir al otro lado de la pared. El ordenador va de espaldas a
-    una pared, mejor la del fondo. La barra pone los taburetes **pegados al mostrador** y el
-    camarero trabaja detrás, entrando por el hueco del final; si es más alta que ancha, el
-    mostrador va en columna. Los baños y la despensa alargados usan la pared larga (los baños
-    girados también tienen todas sus cabinas). Cada habitación hecha puede llevar **adornos**
-    (`extras` en el JSON: `sobre:<mueble>` para lo que cuelga, `rincon` para lo de suelo):
-    lámpara y planta en el despacho, lámparas de bombilla y planta en la barra, planta y
-    papelera en los baños... Se ponen al final y solo si caben sin estorbar y se pueden
-    pagar; si no, la habitación sale sin ellos.
+    de mujeres y de hombres 4×3, cocina básica 3×3, cocina amplia 5×3, cocina completa 5×4,
+    despensa 3×2, despacho 2×2, ropero 2×2 y barra 5×3. Se toca el suelo, se arrastran para
+    moverlas, «Girar» las gira y el tic las pone de una vez con paredes y puerta (si su uso
+    las lleva), suelo y equipo básico. El precio del plano es el de verdad: se monta de prueba.
+    Quedan como habitaciones libres.
+  - Cada una está **pensada a mano** en el JSON (dónde va cada mueble y la puerta) y se gira
+    entera, en cuatro cuartos de vuelta: nada queda fuera ni se usa desde el otro lado de la
+    pared. Junto a una pared del local se da la vuelta sola para que la puerta mire a la sala.
+    Las pruebas las montan todas, en sus cuatro giros y en ocho sitios del local.
+  - Cada habitación hecha puede llevar **adornos** (`extras` en el JSON: `sobre:<mueble>` para
+    lo que cuelga, `rincon` para lo de suelo): lámpara y planta en el despacho, lámparas de
+    bombilla y planta en la barra, planta y papelera en los baños... Se ponen al final y solo
+    si caben sin estorbar y se pueden pagar; si no, la habitación sale sin ellos.
+  - **Equipo bien colocado** en las habitaciones dibujadas a mano: la casilla de uso de cada
+    mueble (la silla del despacho, el sitio de colgar el abrigo...) queda siempre dentro de la
+    habitación y ningún otro mueble la tapa. El ordenador va de espaldas a una pared, mejor la
+    del fondo; la barra pone los taburetes **pegados al mostrador** y el camarero trabaja
+    detrás, entrando por el hueco del final.
+  - **Elegir y mover la puerta** (`simulation/room_door.gd`) y **Revisar habitaciones**
+    (`simulation/room_review.gd`), también para las partidas donde el despacho salió con la
+    silla fuera. Si hay algo mal, se avisa al entrar en Construir y la tarjeta sale la primera.
+  - Menú de pruebas → situación **Todas las habitaciones**: una de cada en un salón grande, con
+    el despacho estropeado a propósito para probar la revisión.
   - **Pestaña Habitaciones, como el catálogo de los Sims:** primero «Habitación» (vacía; se
     dibuja a mano o por tamaños 2×2…6×6 y su uso lo deciden los muebles), luego las hechas
     (con su tamaño en una etiqueta) y «Derribar». Ya no se eligen tipos de habitación: una
@@ -998,6 +1059,16 @@ Hito 1 en curso:
     **destellos** (recetas nuevas en `efectos.json`).
   - Menú de pruebas → **Acabados**: madera y ladrillo, gres y azulejo, tarima y friso,
     microcemento y bloque, puestos gratis de golpe para ver el relieve y el brillo.
+- ✅ **Cocina de principio a fin** (apartados 5.5 a 5.5.2): proveedores a elegir, despensa con
+  lotes, caducidad y sitio limitado, cajas del pedido que alguien guarda (se ven en la entrada
+  y en brazos de quien las lleva), platos hechos por adelantado en la nevera, secciones
+  Despensa y Cocina en el ordenador, botón Cocina abajo y merma en el informe del día.
+  - Con los proveedores de siempre y sin adelantar platos, los costes y los tiempos son los de
+    antes.
+  - Los platos hechos se ven en el ordenador, no dentro de la nevera en 3D.
+  - Menú de pruebas → **Cocina y despensa** (llega el pedido, nevera con platos hechos, género a
+    punto de caducar) y la situación **Cocina recién montada** (local listo, sin carta, género
+    ni personal).
 - ✅ **Muebles más bonitos y más baratos de dibujar** (ver [MOBILIARIO.md](MOBILIARIO.md) §7):
   tableros, cojines, frentes y encimeras con los cantos biselados; sillas con patas redondas,
   travesaños y asientos mullidos (cada modelo de silla con su detalle: botones del

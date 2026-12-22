@@ -4,7 +4,7 @@ extends PanelContainer
 ## módulos de gestión. El tiempo sigue corriendo mientras está abierto (se puede pausar).
 ##
 ## El Resumen dice qué queda por hacer y lleva a cada sitio con un botón; las pestañas
-## avisan con un número cuando algo necesita atención. Teclas: 1-7 cambian de sección,
+## avisan con un número cuando algo necesita atención. Teclas: 1-8 cambian de sección,
 ## Esc cierra.
 
 signal closed
@@ -15,14 +15,15 @@ signal build_requested(tab: String)
 const MODULES := {
 	"resumen": ["Resumen", "Cómo va el día y qué te queda por hacer."],
 	"carta": ["Carta y precios", "Qué platos ofreces y a qué precio."],
-	"pedidos": ["Despensa", "Lo que tienes en la despensa y el pedido a los proveedores."],
+	"pedidos": ["Despensa", "A quién compras, qué tienes guardado y cuánto te dura."],
+	"cocina": ["Cocina", "Qué platos hay hechos, cuáles faltan y quién los prepara."],
 	"planificador": ["Planificador", "Qué días abres y a qué horas."],
 	"personal": ["Personal", "Tu equipo y la gente que busca trabajo."],
 	"barrio": ["Barrio", "Licencia, competencia y clientela de la zona."],
 	"finanzas": ["Finanzas", "Ingresos, gastos y cómo van los últimos días."],
 }
 ## Secciones que cambian solas con el tiempo y se refrescan mientras se miran.
-const LIVE_MODULES := ["resumen", "pedidos", "finanzas"]
+const LIVE_MODULES := ["resumen", "pedidos", "cocina", "finanzas"]
 
 const DESK := UiStyle.DESK
 const CARD := UiStyle.DESK_CARD
@@ -38,7 +39,7 @@ const ACCENT := UiStyle.BLUE_DARK
 const BLUE := UiStyle.BLUE
 ## Icono de cada sección.
 const MODULE_ICONS := {
-	"resumen": "home", "carta": "fork_knife", "pedidos": "box", "planificador": "calendar",
+	"resumen": "home", "carta": "fork_knife", "pedidos": "box", "cocina": "chef", "planificador": "calendar",
 	"personal": "people", "barrio": "pin", "finanzas": "coins",
 }
 
@@ -58,6 +59,9 @@ var _current := "resumen"
 var _refresh_left := 0.0
 ## La lista se está deslizando (con el dedo o por la inercia).
 var _sliding := false
+## Secciones con archivo propio.
+var _pantry := PantrySection.new(self)
+var _kitchen := KitchenSection.new(self)
 
 
 func _ready() -> void:
@@ -135,7 +139,7 @@ func _ready() -> void:
 		menu.add_child(b)
 		_tabs[id] = b
 		_badges[id] = badge
-	var keys := UiStyle.label("Teclas 1-7: secciones\nEsc: volver al local", 18, FAINT, 700)
+	var keys := UiStyle.label("Teclas 1-8: secciones\nEsc: volver al local", 18, FAINT, 700)
 	keys.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	keys.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	menu.add_child(keys)
@@ -236,7 +240,8 @@ func _show(id: String) -> void:
 	match id:
 		"resumen": _summary()
 		"carta": _menu_module()
-		"pedidos": _orders_module()
+		"pedidos": _pantry.build()
+		"cocina": _kitchen.build()
 		"planificador": _planner_module()
 		"personal": _staff_module()
 		"barrio": _district_module()
@@ -247,7 +252,7 @@ func _show(id: String) -> void:
 	_update_badges()
 	if saved > 0:
 		await get_tree().process_frame
-		_scroll.scroll_vertical = saved
+	_scroll.scroll_vertical = saved
 
 
 func _update_header() -> void:
@@ -304,6 +309,12 @@ func _place_order() -> void:
 	_show(_current)
 
 
+## Sale del ordenador y se pone a guardar las cajas del pedido.
+func _store_boxes() -> void:
+	close()
+	Game.sim.set_manager_covering("almacen")
+
+
 # --- Qué hacer ahora ------------------------------------------------------------
 
 ## Lo que necesita atención: {nivel: urgente|aviso|info, texto, detalle, modulo, boton, accion}.
@@ -339,6 +350,7 @@ func _todo_items() -> Array[Dictionary]:
 				"pedidos", "Pedir ahora", _place_order))
 	elif sim.order_placed and not sim.ordering_automatic():
 		items.append(_todo("info", "Pedido en camino", "Llega %s." % sim.next_delivery_text(), "pedidos", "Ver despensa", _show.bind("pedidos")))
+	_kitchen_todos(items)
 	if not sim.open_today:
 		items.append(_todo("info", "Hoy no abres", "Los días y las horas se cambian en el Planificador.", "planificador", "Ver planificador", _show.bind("planificador")))
 	elif sim.last_entry_hour > sim.legal_last_entry:
@@ -353,6 +365,35 @@ func _todo_items() -> Array[Dictionary]:
 	if sim.staff.is_empty() and not sim.candidates.is_empty() and not sim.menu.is_empty():
 		items.append(_todo("info", "Lo haces todo tú", "Hoy buscan trabajo %d persona(s)." % sim.candidates.size(), "personal", "Ver candidatos", _show.bind("personal")))
 	return items
+
+
+## Lo pendiente de la comida: guardar el pedido, lo que se estropea y los platos por adelantar.
+func _kitchen_todos(items: Array[Dictionary]) -> void:
+	var sim := Game.sim
+	if not sim.pantry.free_box().is_empty():
+		items.append(_todo("aviso", "Hay %d caja(s) del pedido por guardar" % sim.pantry.boxes.size(), "Están en la entrada. Lo fresco pierde un día si se queda al calor.",
+				"pedidos", "Guardarlo yo", _store_boxes))
+	var expiring := sim.pantry.expiring_tonight()
+	if not expiring.is_empty():
+		var names: Array[String] = []
+		for id in expiring:
+			names.append(String(sim.ingredients[id]["nombre"]).to_lower())
+		items.append(_todo("info", "Género que se estropea esta noche", "Gástalo hoy: %s." % ", ".join(names), "pedidos", "Ver despensa", _show.bind("pedidos")))
+	for kind in ["frio", "seco"]:
+		if sim.pantry.used_when_full(kind) > sim.pantry.capacity(kind) + 0.5:
+			items.append(_todo("aviso", "No te cabe lo que compras %s" % ("en la nevera" if kind == "frio" else "en el almacén"), "Lo que no quepa se tirará al cerrar.",
+					"pedidos", "Ver despensa", _show.bind("pedidos")))
+	var made := sim.prepared
+	var waiting := 0
+	var could := false
+	for id in sim.menu:
+		waiting += made.pending(id)
+		could = could or (made.can_prepare(id) and sim.can_cook(id) and made.portions_in_stock(id) > 0)
+	if waiting > 0 and sim.open_today and not KitchenSection.someone_cooks():
+		items.append(_todo("aviso", "Faltan %d plato(s) por adelantar y nadie cocina" % waiting, "Ponte a cocinar o contrata a un cocinero.",
+				"cocina", "Ver cocina", _show.bind("cocina")))
+	elif could and made.targets.is_empty() and made.requests.is_empty() and made.total() == 0 and made.capacity() > 0:
+		items.append(_todo("info", "Puedes adelantar platos", "Los que dejes hechos antes de abrir salen en un momento.", "cocina", "Ver cocina", _show.bind("cocina")))
 
 
 func _todo(level: String, text: String, detail: String, module: String, button: String, action: Callable) -> Dictionary:
@@ -662,7 +703,7 @@ func _dish_row(id: String) -> void:
 	var sim := Game.sim
 	var recipe: Dictionary = sim.recipes[id]
 	var price: float = sim.menu[id]
-	var cost := RecipeCosting.cost(recipe, sim.ingredients)
+	var cost := sim.suppliers.dish_cost(recipe)
 	var fair := _fair_price(id)
 	var row := _row()
 	var name := VBoxContainer.new()
@@ -689,6 +730,8 @@ func _dish_row(id: String) -> void:
 	var status: Label
 	if not missing.is_empty():
 		status = _chip("Falta " + ", ".join(missing), WARN)
+	elif sim.prepared.count(id) > 0:
+		status = _chip("%d hecho(s)" % sim.prepared.count(id), GOOD)
 	elif not sim.inventory.can_make(recipe):
 		status = _chip("Sin ingredientes", WARN)
 	else:
@@ -712,10 +755,10 @@ func _new_dish_row(id: String) -> void:
 	name.add_theme_constant_override("separation", 0)
 	name.add_child(_label(recipe["nombre"], 24, MUTED, false))
 	var needs: Array = recipe.get("equipo", [])
-	name.add_child(_label("necesita: " + (", ".join(needs) if not needs.is_empty() else "nada especial"), 17, FAINT, false))
+	name.add_child(_label("necesita: " + (", ".join(needs) if not needs.is_empty() else "nada especial") + (" · se puede adelantar" if sim.prepared.can_prepare(id) else ""), 17, FAINT, false))
 	row.add_child(name)
 	row.add_child(_fixed_label("se suele cobrar %s €" % _euros(_fair_price(id)), 20, DIM, 230))
-	row.add_child(_fixed_label("coste %s €" % _euros(RecipeCosting.cost(recipe, sim.ingredients)), 20, DIM, 170))
+	row.add_child(_fixed_label("coste %s €" % _euros(sim.suppliers.dish_cost(recipe)), 20, DIM, 170))
 	var holder := HBoxContainer.new()
 	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var missing := sim.layout.missing_equipment(needs)
@@ -730,93 +773,6 @@ func _new_dish_row(id: String) -> void:
 
 func _fair_price(id: String) -> float:
 	return roundf(float(Game.sim.recipes[id]["precio_sugerido"]) * Game.sim.price_level * 2.0) / 2.0
-
-
-# --- Despensa y pedidos -----------------------------------------------------------
-
-func _orders_module() -> void:
-	var sim := Game.sim
-	_card("Pedido a los proveedores", "", "cart")
-	if sim.ordering_automatic():
-		var text := "Los pedidos llegan solos cada día a las %02d:00." % RestaurantSim.RESTOCK_HOUR
-		if sim.purchase_discount() > 0.0:
-			text += " Tu gente de Compras consigue un %d %% de descuento." % roundi(sim.purchase_discount() * 100.0)
-		_line(text, 22, GOOD)
-	else:
-		var row := _row()
-		var info := VBoxContainer.new()
-		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(info)
-		if sim.order_placed:
-			info.add_child(_label("Pedido hecho: llega %s." % sim.next_delivery_text(), 24, GOOD))
-			info.add_child(_label("Pagarás unos %d € al recibirlo." % roundi(sim.order_cost()), 20, DIM))
-			row.add_child(_button("Anular el pedido", "plano", func():
-				sim.cancel_order()
-				_notify("Pedido anulado.", MUTED)
-				_show("pedidos"), Vector2(260, 64)))
-		elif sim.menu.is_empty():
-			info.add_child(_label("Primero haz la carta: sin platos no hay nada que pedir.", 24, WARN))
-			row.add_child(_button("Ir a la carta", "secundario", _show.bind("carta"), Vector2(240, 64)))
-		elif sim.order_cost() < 0.5:
-			info.add_child(_label("La despensa está llena: ahora no hace falta pedir nada.", 24, GOOD))
-		else:
-			var short := sim.needs_order()
-			info.add_child(_label("Te falta género." if short else "Puedes pedir para reponer.", 24, WARN if short else MUTED))
-			info.add_child(_label("Si pides ahora, llega %s. Si no pides, no llega nada." % sim.next_delivery_text(), 20, DIM))
-			row.add_child(_button("Hacer el pedido · %d €" % roundi(sim.order_cost()), "primario", _place_order, Vector2(340, 64), 24))
-		_line("Con alguien en Compras (en Personal) los pedidos se hacen solos y salen más baratos.", 18, FAINT)
-
-	_card("Cuánto compras", "Se compra lo justo para estas raciones de cada plato de tu carta. Abajo puedes afinar cada ingrediente.", "coins")
-	var portions := _row()
-	portions.add_child(_fixed_label("Raciones por plato", 24, TEXT, 320))
-	portions.add_child(_stepper("%d raciones" % sim.portions, 260,
-			func():
-				sim.set_portions(sim.portions - 5)
-				_show("pedidos"),
-			func():
-				sim.set_portions(sim.portions + 5)
-				_show("pedidos"), not sim.menu.is_empty()))
-
-	_card("Despensa", "Lo que tienes ahora y lo que quieres tener después de cada pedido.", "box")
-	if sim.menu.is_empty():
-		_line("Aún no hay carta: añade platos en «Carta y precios» y aquí saldrán los ingredientes que necesitas.", 22, WARN)
-	var head := _row()
-	for col in [["Ingrediente", 330], ["Tienes", 260], ["Quieres tener", 240], ["Precio", 0]]:
-		head.add_child(_fixed_label(col[0], 18, FAINT, col[1]))
-	for id in sim.stock_targets:
-		_stock_row(id)
-
-
-func _stock_row(id: String) -> void:
-	var sim := Game.sim
-	var ing: Dictionary = sim.ingredients[id]
-	var target := float(sim.stock_targets[id])
-	var have := sim.inventory.amount(id)
-	var low := target > 0.0 and have < 0.4 * target
-	var row := _row()
-	var name := VBoxContainer.new()
-	name.custom_minimum_size = Vector2(330, 0)
-	name.add_theme_constant_override("separation", 0)
-	name.add_child(_label(ing["nombre"], 22, TEXT, false))
-	var users := sim.dishes_using(id)
-	name.add_child(_label(("para: " + ", ".join(users)) if not users.is_empty() else ("para la barra" if id == "bebidas" else ""), 16, FAINT, false))
-	row.add_child(name)
-	var have_box := HBoxContainer.new()
-	have_box.custom_minimum_size = Vector2(260, 0)
-	have_box.add_child(_bar(have, maxf(target, 0.001), WARN if low else GOOD, 120))
-	have_box.add_child(_fixed_label("%s %s" % [_amount(have), ing["unidad"]], 22, WARN if low else MUTED, 120))
-	row.add_child(have_box)
-	var step := sim.stock_step(id)
-	if target >= 4.0 * step:
-		step *= 2.0
-	row.add_child(_stepper("%s %s" % [_amount(target), ing["unidad"]], 240,
-			func():
-				sim.set_stock_target(id, target - step)
-				_show("pedidos"),
-			func():
-				sim.set_stock_target(id, target + step)
-				_show("pedidos")))
-	row.add_child(_fixed_label("%s €/%s" % [_euros(float(ing["precio_base"])), ing["unidad"]], 18, DIM, 0))
 
 
 # --- Horario ------------------------------------------------------------------

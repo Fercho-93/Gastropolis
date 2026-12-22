@@ -7,7 +7,7 @@ extends RefCounted
 ## Las que dan al comedor suman su ambiente, como las ventanas.
 
 ## Modelo de serie si no se ha elegido ninguno (si el JSON no dice otra cosa).
-const DEFAULTS := { "interior": "paso", "exterior": "madera", "entrada": "cristal" }
+const DEFAULTS := { "interior": "madera", "exterior": "madera", "entrada": "cristal" }
 
 
 static func catalog(layout: RestaurantLayout) -> Dictionary:

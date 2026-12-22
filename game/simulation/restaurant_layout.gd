@@ -566,6 +566,8 @@ func _rebuild() -> void:
 			cook_stations.append(f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"]))
 		if def.get("pase", false) and pass_cell == NONE and kitchen_buildable.has(f["celda"]):
 			pass_cell = f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"])
+		# Si la pared se levanta después que el pase, también lleva su ventanilla.
+		_open_hatch(f["tipo"], f["celda"], f["rot"])
 		var fp := footprint(f["tipo"], f["celda"], f["rot"])
 		if def.get("tipo", "") == "mesa":
 			var table: Table = old.get(f["uid"], Table.new())
@@ -1354,6 +1356,7 @@ func working_use_cells(room_tipo: String) -> Array[Vector2i]:
 ## que funciona, pegadas a su mostrador.
 func bar_posts() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
+	var score := {}
 	for room in rooms_of("barra"):
 		if not room_ready(room):
 			continue
@@ -1367,8 +1370,24 @@ func bar_posts() -> Array[Vector2i]:
 				for f in counters:
 					if absi(f["celda"].x - c.x) <= 1 and absi(f["celda"].y - c.y) <= 1:
 						out.append(c)
+						score[c] = _bar_post_score(room, c)
 						break
+	# Primero, detrás del mostrador; los sitios del lado de los taburetes, los últimos.
+	out.sort_custom(func(a: Vector2i, b: Vector2i):
+		return a < b if score[a] == score[b] else score[a] < score[b])
 	return out
+
+
+## Cuánto se aleja un sitio de la barra del ideal: pegado al mostrador y sin taburetes al lado.
+func _bar_post_score(room: Dictionary, c: Vector2i) -> int:
+	var score := 4
+	for f in furniture_in(room):
+		var d: Vector2i = (f["celda"] - c).abs()
+		if f["tipo"] == "barra_bar" and d.x + d.y == 1:
+			score -= 2
+		elif f["tipo"] == "taburete" and maxi(d.x, d.y) <= 1:
+			score += 3
+	return score
 
 
 ## Línea de casillas entre dos toques (en horizontal o vertical, la dirección más larga).

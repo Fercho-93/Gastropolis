@@ -29,20 +29,24 @@ var _buy: Button
 
 ## Plano del local visto desde arriba, todos a la misma escala para comparar tamaños.
 class PlanView extends Control:
-	const MAX_W := 19.0  # calle (3) + el local más ancho (16)
-	const MAX_H := 14.0
+	const STREET := 3.0  # casillas que ocupa la calle en el dibujo
+	## Lo que mide el local más grande a la venta (con la calle): todos se dibujan a esa misma
+	## escala, para que se compare su tamaño de un vistazo.
+	var extent := Vector2.ONE
 	var zones: Array = []
 	var grid := Vector2i.ZERO
 
 	func _init(local: Dictionary) -> void:
 		grid = Vector2i(int(local["tamano"][0]), int(local["tamano"][1]))
 		zones = local["zonas"]
+		for other in GameData.locales.values():
+			extent = extent.max(Vector2(float(other["comedor"][0]) + LocalFactory.BACK_WIDTH + STREET, float(other["comedor"][1])))
 		custom_minimum_size = Vector2(0, 330)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		var cell := minf(size.x / MAX_W, size.y / MAX_H)
-		var total := Vector2(cell * (grid.x + 3), cell * grid.y)
+		var cell := minf(size.x / extent.x, size.y / extent.y)
+		var total := Vector2(cell * (grid.x + STREET), cell * grid.y)
 		var origin := Vector2(0.0, size.y - total.y)
 		var ink := Editorial.INK
 		# La calle, por donde entra la gente: solo su eje, a trazos.
@@ -50,7 +54,7 @@ class PlanView extends Control:
 		while y < total.y:
 			draw_line(origin + Vector2(cell * 1.5, y), origin + Vector2(cell * 1.5, minf(y + cell * 0.6, total.y)), Editorial.FAINT, 1.5)
 			y += cell * 1.1
-		var base := origin + Vector2(cell * 3, 0)
+		var base := origin + Vector2(cell * STREET, 0)
 		for z in zones:
 			var r: Array = z["rect"]
 			var rect := Rect2(base + Vector2(float(r[0]), float(r[1])) * cell, Vector2(float(r[2]), float(r[3])) * cell)
@@ -237,9 +241,7 @@ func _select(i: int) -> void:
 	var local_id: String = _ids[i]
 	var local: Dictionary = GameData.locales[local_id]
 	var plan := LocalFactory.build(int(local["comedor"][0]), int(local["comedor"][1]))
-	var layout := RestaurantLayout.new(plan, GameData.muebles)
-	# Lo que queda para mesas tras la cocina, la despensa y el despacho (unas 4 columnas).
-	var tables := int((layout.dining_cells() - LocalFactory.BACK_WIDTH * layout.size.y) / 5.0)
+	var tables := LocalFactory.table_estimate(int(local["comedor"][0]), int(local["comedor"][1]))
 	var price := _price(local_id)
 	_d_kicker.text = ("%02d  ·  %s" % [i + 1, local.get("calle", "")]).to_upper()
 	_d_name.text = local["nombre"]

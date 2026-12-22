@@ -24,6 +24,9 @@ static func state_of(sim: RestaurantSim, speed: int) -> Dictionary:
 	for s in sim.staff:
 		if not s.tickets.is_empty():
 			cooking += 1
+		for t in s.tickets:
+			if not t.get("listo", false):
+				cooking += 1
 	return { "en_partida": true, "velocidad": speed, "abierto": sim.is_open_for_new_customers(), "personas": people, "cocinando": cooking }
 
 

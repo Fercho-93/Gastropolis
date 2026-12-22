@@ -2,22 +2,26 @@
 	{
 		"id": "ensalada_mixta", "nombre": "Ensalada mixta", "tipo_cocina": "mediterranea", "categoria": "principal",
 		"ingredientes": { "lechuga": 0.5, "tomate": 0.15, "cebolla": 0.05, "huevo": 1, "aceite_oliva": 0.02 },
-		"tiempo_prep_min": 5, "dificultad": 1, "precio_sugerido": 8.5, "minutos_comer": 14
+		"tiempo_prep_min": 5, "dificultad": 1, "precio_sugerido": 8.5, "minutos_comer": 14,
+		"tanda": { "raciones": 4, "acabado_min": 1, "dura_dias": 1 }
 	},
 	{
 		"id": "tortilla_patatas", "nombre": "Tortilla de patatas", "tipo_cocina": "mediterranea", "categoria": "principal",
 		"ingredientes": { "patata": 0.25, "huevo": 3, "cebolla": 0.05, "aceite_oliva": 0.05 },
-		"equipo": ["fuego"], "tiempo_prep_min": 15, "dificultad": 2, "precio_sugerido": 9.0, "minutos_comer": 16
+		"equipo": ["fuego"], "tiempo_prep_min": 15, "dificultad": 2, "precio_sugerido": 9.0, "minutos_comer": 16,
+		"tanda": { "raciones": 6, "acabado_min": 1.5, "dura_dias": 2 }
 	},
 	{
 		"id": "paella_marisco", "nombre": "Paella de marisco", "tipo_cocina": "mediterranea", "categoria": "principal",
 		"ingredientes": { "arroz": 0.1, "gambas": 0.12, "tomate": 0.05, "aceite_oliva": 0.03 },
-		"equipo": ["fuego"], "tiempo_prep_min": 30, "dificultad": 4, "precio_sugerido": 17.0, "minutos_comer": 24
+		"equipo": ["fuego"], "tiempo_prep_min": 30, "dificultad": 4, "precio_sugerido": 17.0, "minutos_comer": 24,
+		"tanda": { "raciones": 4, "acabado_min": 4, "dura_dias": 1 }
 	},
 	{
 		"id": "pollo_asado", "nombre": "Pollo asado con patatas", "tipo_cocina": "mediterranea", "categoria": "principal",
 		"ingredientes": { "pollo": 0.4, "patata": 0.2, "aceite_oliva": 0.03 },
-		"equipo": ["horno"], "tiempo_prep_min": 25, "dificultad": 2, "precio_sugerido": 13.5, "minutos_comer": 22
+		"equipo": ["horno"], "tiempo_prep_min": 25, "dificultad": 2, "precio_sugerido": 13.5, "minutos_comer": 22,
+		"tanda": { "raciones": 4, "acabado_min": 4, "dura_dias": 1 }
 	},
 	{
 		"id": "entrecot", "nombre": "Entrecot a la brasa", "tipo_cocina": "mediterranea", "categoria": "principal",
@@ -27,12 +31,14 @@
 	{
 		"id": "macarrones_queso", "nombre": "Macarrones gratinados", "tipo_cocina": "italiana", "categoria": "principal",
 		"ingredientes": { "pasta": 0.12, "tomate": 0.1, "queso": 0.05, "cebolla": 0.03 },
-		"equipo": ["fuego", "horno"], "tiempo_prep_min": 15, "dificultad": 1, "precio_sugerido": 10.0, "minutos_comer": 18
+		"equipo": ["fuego", "horno"], "tiempo_prep_min": 15, "dificultad": 1, "precio_sugerido": 10.0, "minutos_comer": 18,
+		"tanda": { "raciones": 6, "acabado_min": 3, "dura_dias": 2 }
 	},
 	{
 		"id": "flan", "nombre": "Flan casero", "tipo_cocina": "mediterranea", "categoria": "postre",
 		"ingredientes": { "huevo": 2, "leche": 0.2 },
-		"equipo": ["nevera"], "tiempo_prep_min": 2, "dificultad": 1, "precio_sugerido": 4.5, "minutos_comer": 6
+		"equipo": ["nevera"], "tiempo_prep_min": 2, "dificultad": 1, "precio_sugerido": 4.5, "minutos_comer": 6,
+		"tanda": { "raciones": 8, "acabado_min": 0.5, "dura_dias": 4 }
 	},
 	{
 		"id": "agua_mineral", "nombre": "Agua mineral", "tipo_cocina": "bebidas", "categoria": "bebida",
@@ -62,16 +68,19 @@
 	{
 		"id": "patatas_bravas", "nombre": "Patatas bravas", "tipo_cocina": "mediterranea", "categoria": "entrante",
 		"ingredientes": { "patata": 0.25, "tomate": 0.03, "aceite_oliva": 0.04 },
-		"equipo": ["fuego"], "tiempo_prep_min": 8, "dificultad": 1, "precio_sugerido": 6.5, "minutos_comer": 5
+		"equipo": ["fuego"], "tiempo_prep_min": 8, "dificultad": 1, "precio_sugerido": 6.5, "minutos_comer": 5,
+		"tanda": { "raciones": 4, "acabado_min": 3, "dura_dias": 1 }
 	},
 	{
 		"id": "croquetas", "nombre": "Croquetas caseras", "tipo_cocina": "mediterranea", "categoria": "entrante",
 		"ingredientes": { "leche": 0.15, "harina": 0.05, "huevo": 1, "aceite_oliva": 0.05 },
-		"equipo": ["fuego"], "tiempo_prep_min": 10, "dificultad": 2, "precio_sugerido": 7.5, "minutos_comer": 5
+		"equipo": ["fuego"], "tiempo_prep_min": 10, "dificultad": 2, "precio_sugerido": 7.5, "minutos_comer": 5,
+		"tanda": { "raciones": 10, "acabado_min": 3, "dura_dias": 3 }
 	},
 	{
 		"id": "tarta_queso", "nombre": "Tarta de queso", "tipo_cocina": "mediterranea", "categoria": "postre",
 		"ingredientes": { "queso": 0.08, "huevo": 1, "leche": 0.05, "harina": 0.02 },
-		"equipo": ["nevera"], "tiempo_prep_min": 2, "dificultad": 2, "precio_sugerido": 5.5, "minutos_comer": 7
+		"equipo": ["nevera"], "tiempo_prep_min": 2, "dificultad": 2, "precio_sugerido": 5.5, "minutos_comer": 7,
+		"tanda": { "raciones": 8, "acabado_min": 0.5, "dura_dias": 4 }
 	}
 ]
