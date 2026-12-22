@@ -71,6 +71,7 @@ func _initialize() -> void:
 	test_debug_tools()
 	test_light_cycle()
 	test_save_and_load()
+	test_ready_made()
 	test_save_library()
 	# IA de los personajes: un archivo por área (docs/IA_PERSONAJES.md).
 	load("res://tests/test_ia_base.gd").run(self)
@@ -232,10 +233,15 @@ func built(sim: RestaurantSim) -> RestaurantSim:
 	return sim
 
 
+## Los datos con el restaurante montado de 12×10 y sus cuatro trabajadores: las pruebas usan sus casillas, así que no
+## dependen de cómo sea el restaurante montado de ahora (ese lo prueba test_ready_made).
 func load_data(barrio_id: String = "") -> Dictionary:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
 	var result: Dictionary = data.sim_data(barrio_id)
+	result["start"] = result["start"].duplicate()
+	result["start"]["local"] = data.planos_antiguos[0]
+	result["start"]["personal"] = result["start"]["personal"].filter(func(p: Dictionary) -> bool: return p["nombre"] != "Nuria")
 	data.free()
 	return result
 
@@ -3054,6 +3060,31 @@ func test_save_and_load() -> void:
 	var old_b := SaveGame.restore(data.sim_data(""), old_state.duplicate(true))
 	check(old_a.staff.size() == crew.staff.size() and old_a.staff[0].trait_ids() == old_b.staff[0].trait_ids(), "una partida antigua carga el personal con rasgos fijos")
 	check(old_a.staff_life.relations.value(old_a.staff[0].id, old_a.staff[1].id) == 0.0, "y sin relaciones previas")
+	data.free()
+
+
+## El restaurante montado de ahora: grande, con todo a mano y capaz de dar un buen servicio.
+func test_ready_made() -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var sim := RestaurantSim.new(data.sim_data("universitario"), 9 * 60, 5)
+	check(sim.layout.size == Vector2i(16, 13) and sim.layout.tables.size() == 12, "mide 16×13 y tiene 12 mesas (%s, %d)" % [sim.layout.size, sim.layout.tables.size()])
+	check(sim.layout.furniture_problem() == "" and sim.layout.accessibility_problem() == "", "todo cabe y se llega a todo: %s" % sim.layout.accessibility_problem())
+	check(sim.staff_count("sala") <= sim.staff_capacity("sala") and sim.staff_count("cocina") <= sim.staff_capacity("cocina"), "hay puesto para todo el personal")
+	var reports: Array[Dictionary] = []
+	sim.day_closed.connect(func(r: Dictionary): reports.append(r))
+	while reports.is_empty():
+		sim.update(0.25)
+	check(int(reports[0]["grupos_servidos"]) > 2 * int(reports[0]["grupos_perdidos"]), "atiende a la mayoría (%d servidos, %d perdidos)" % [reports[0]["grupos_servidos"], reports[0]["grupos_perdidos"]])
+	# Las partidas empezadas con el plano de antes (12×10) siguen en él, con todo en su sitio.
+	var old := RestaurantSim.new(load_data("universitario"), 11 * 60, 5)
+	for i in 240:
+		old.update(0.25)
+	var text := SaveGame.to_bytes(SaveGame.serialize(old, old.minutes))
+	var again := SaveGame.restore(data.sim_data("universitario"), SaveGame.from_bytes(text))
+	check(again.layout.size == Vector2i(12, 10) and SaveGame.to_bytes(SaveGame.serialize(again, again.minutes)) == text, "una partida con el plano antiguo se carga idéntica")
+	check(again.layout.pass_cell == old.layout.pass_cell and again.layout.waiter_homes == old.layout.waiter_homes and again.layout.accessibility_problem() == "", "con sus puestos y su cocina de siempre")
+	check(data.start["local"]["tamano"][0] == 16, "sin tocar el plano de las partidas nuevas")
 	data.free()
 
 

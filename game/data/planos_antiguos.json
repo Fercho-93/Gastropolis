@@ -1,0 +1,41 @@
+[
+	{
+		"tamano": [12, 10],
+		"ambiente": 50,
+		"limpieza": 70,
+		"zonas": [
+			{ "nombre": "Comedor", "rect": [0, 0, 8, 10], "color": "e9c79a", "construible": true },
+			{ "nombre": "Cocina", "rect": [8, 0, 4, 6], "color": "b9d4d8", "equipable": true },
+			{ "nombre": "Almacén", "rect": [8, 6, 4, 2], "color": "c9c0b4", "bloqueada": true },
+			{ "nombre": "Despacho", "rect": [8, 8, 4, 2], "color": "d9bf9b", "construible": true }
+		],
+		"objetos": [
+			{ "id": "cafetera", "nombre": "Cafetera", "celda": [8, 1], "uso": [7, 1], "sentado": false }
+		],
+		"muebles": [
+			{ "tipo": "mesa_4", "celda": [2, 2] },
+			{ "tipo": "mesa_4", "celda": [5, 2] },
+			{ "tipo": "mesa_2", "celda": [2, 5] },
+			{ "tipo": "mesa_4", "celda": [5, 5] },
+			{ "tipo": "mesa_2", "celda": [2, 8] },
+			{ "tipo": "mesa_2", "celda": [5, 8] },
+			{ "tipo": "ordenador", "celda": [10, 9] },
+			{ "tipo": "ficus", "celda": [0, 0] },
+			{ "tipo": "lampara_pie", "celda": [9, 8] },
+			{ "tipo": "planta_pequena", "celda": [10, 8] },
+			{ "tipo": "horno", "celda": [11, 0] },
+			{ "tipo": "plancha", "celda": [11, 1] },
+			{ "tipo": "nevera", "celda": [10, 0] }
+		],
+		"barra_cocina": [[8, 0], [8, 1], [8, 2], [8, 3], [8, 4]],
+		"puerta_cocina": [8, 5],
+		"obstaculos": [[11, 8], [11, 9]],
+		"pase": [7, 2],
+		"recepcion": [0, 8],
+		"puestos_camareros": [[7, 0], [6, 0], [7, 9], [3, 0]],
+		"puesto_gestor": [6, 7],
+		"puestos_cocina": [[9, 1], [9, 4]],
+		"aparicion": [-2, 9],
+		"cola": [[-1, 8], [-1, 7], [-1, 6], [-1, 5], [-1, 4], [-1, 3]]
+	}
+]

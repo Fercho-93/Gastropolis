@@ -695,7 +695,9 @@ Hito 1 en curso:
   casillas; antes, de 9×8 a 16×14) **por el mismo precio**, y con obras se llega a 28×22. Al
   comprar se anuncian las mesas de 4 que caben de verdad (de unas 8 a unas 30). Lo que frena
   un local grande es llenarlo: levantarlo, amueblarlo y el personal. Las partidas ya
-  empezadas conservan el tamaño de su local, y el restaurante montado sigue siendo de 12×10.
+  empezadas conservan el tamaño de su local. El restaurante montado también crece: de 12×10 y 6 mesas a
+  16×13 y 12 mesas, con una camarera más (`planos_antiguos.json` guarda el plano de antes para
+  las partidas empezadas con él).
 - ✅ Gráficos de las salas, primera mejora: sillas tapizadas con patas y respaldo, mesas de
   pie central con florero, plantas y árboles con flores, lámparas de latón, banco corrido,
   paredes con rodapié, zócalo y moldura, barra de madera con encimera de mármol y luz

@@ -94,10 +94,25 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 	}
 
 
+## El restaurante montado (sin local comprado) tiene un plano fijo, con sus puestos y su cocina.
+## Si ha cambiado desde que se guardó la partida, se usa el que tenía entonces: sus muebles
+## están colocados para él.
+static func _with_saved_plan(data: Dictionary, size: Vector2i) -> Dictionary:
+	if data.has("local_comprado") or RestaurantLayout.v2i(data["start"]["local"]["tamano"]) == size:
+		return data
+	for plan in data.get("planos_antiguos", []):
+		if RestaurantLayout.v2i(plan["tamano"]) == size:
+			var with_plan := data.duplicate()
+			with_plan["start"] = data["start"].duplicate()
+			with_plan["start"]["local"] = plan
+			return with_plan
+	return data
+
+
 ## Rehace la simulación guardada. data: lo que da GameData.sim_data(barrio, local) para esa
 ## partida (catálogos, recetas, barrio...); state: lo que devolvió serialize().
 static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
-	var sim := RestaurantSim.new(data, float(state["minutos"]))
+	var sim := RestaurantSim.new(_with_saved_plan(data, state["plano"]["tamano"]), float(state["minutos"]))
 	sim.rng.state = int(state["azar"])
 
 	# El local: si se amplió, el plano base es más grande; luego, todo lo construido.

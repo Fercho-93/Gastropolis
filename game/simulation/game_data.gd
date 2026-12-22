@@ -17,6 +17,9 @@ var start: Dictionary = {}
 var demand: Dictionary = {}
 ## Barrios donde se puede abrir el restaurante, en orden (id -> datos).
 var barrios: Dictionary = {}
+## Planos que tuvo antes el restaurante montado (los de start["local"]): los necesitan las
+## partidas que se empezaron con ellos.
+var planos_antiguos: Array = []
 ## Tipos de vecino (estudiante, ejecutivo...) y rasgos de carácter.
 var perfiles: Dictionary = {}
 var rasgos: Dictionary = {}
@@ -53,6 +56,7 @@ func load_all() -> void:
 	ingredients = _by_id(_load_json("ingredients.json"))
 	recipes = _by_id(_load_json("recipes.json"))
 	start = _load_json("restaurant_start.json")
+	planos_antiguos = _load_json("planos_antiguos.json")
 	demand = _load_json("demand.json")
 	barrios = _by_id(_load_json("barrios.json"))
 	perfiles = _by_id(_load_json("perfiles.json"))
@@ -84,6 +88,7 @@ func sim_data(barrio_id: String = "", local_id: String = "") -> Dictionary:
 	var data := { "ingredients": ingredients, "recipes": recipes, "start": start, "demand": demand, "muebles": muebles, "fachada": fachada,
 			"acabados": { "suelos": suelos, "paredes": paredes, "habitaciones": habitaciones, "colecciones": colecciones },
 			"clientes_ia": clientes_ia, "acciones_clientes": acciones_clientes }
+	data["planos_antiguos"] = planos_antiguos
 	data["personal_ia"] = personal_ia
 	data["rasgos_personal"] = rasgos_personal
 	if barrios.has(barrio_id):
