@@ -27,6 +27,8 @@ var carrying := false
 var carrying_box := "":
 	set = _set_carrying_box
 var eating := false
+## En la barra, la comanda se apoya en el mostrador y no gira con el cliente.
+var at_counter := false
 var waving := false
 ## Lo que está haciendo ahora (gesto por encima de la pose): "" o el id de una actividad de
 ## la IA ("beber", "movil", "charlar", "bostezar"...). Ver _animate_customer_activity y
@@ -305,7 +307,7 @@ func _animate() -> void:
 	_foot_l.position.z = (-0.12 if seated else FOOT_Z) + foot_swing
 	_foot_r.position.z = (-0.12 if seated else FOOT_Z) - foot_swing
 	_hand_plate.visible = carrying
-	_table_plate.visible = seated and eating
+	_table_plate.visible = seated and eating and not at_counter
 	if _cooking != null:
 		if not _cooking.carries():
 			_torso.rotation.x = 0.0

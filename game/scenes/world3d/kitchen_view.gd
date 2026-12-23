@@ -14,10 +14,13 @@ var sim: RestaurantSim
 ## Lo que se ve: clave -> nodo.
 var shown := {}
 var _wait := 0.0
+var _bar_slots: Array[Node3D] = []
 
 
-func setup(restaurant_sim: RestaurantSim) -> void:
+func setup(restaurant_sim: RestaurantSim, slots: Array[Node3D] = []) -> void:
 	sim = restaurant_sim
+	_bar_slots = slots
+	_refresh_tapas()
 	sim.layout_changed.connect(refresh)
 
 
@@ -30,6 +33,7 @@ func _process(delta: float) -> void:
 
 ## Pone lo que falte y quita lo que ya no está.
 func refresh() -> void:
+	_refresh_tapas()
 	var wanted := {}
 	for c in sim.cooks():
 		_add_owner(wanted, c.id, c.home, c.tickets, c.kitchen_step if c.personal.is_empty() else {}, c.mover)
@@ -37,6 +41,7 @@ func refresh() -> void:
 	if not m.tickets.is_empty():
 		_add_owner(wanted, ManagerCooking.KEY, sim.manager_cook_cell(), m.tickets, m.cooking, m.mover)
 	_add_pass(wanted)
+	_add_counter_orders(wanted)
 	for key in shown.keys():
 		if not wanted.has(key):
 			shown[key].queue_free()
@@ -53,6 +58,65 @@ func refresh() -> void:
 		spot.add_child(model)
 		add_child(spot)
 		shown[key] = spot
+
+
+## Se reparten las raciones entre todas las vitrinas. Las tapas cocinadas tienen
+## preferencia y cada hueco conserva su plato mientras no cambie lo expuesto.
+func _refresh_tapas() -> void:
+	if _bar_slots.is_empty():
+		return
+	var recipes: Array[String] = []
+	var left := {}
+	for id in sim.menu:
+		if not sim.customers.orders.bar_snack(id):
+			continue
+		left[id] = sim.customers.orders.display_portions(id)
+		if left[id] > 0:
+			if sim.customers.orders.hot_snack(id):
+				recipes.push_front(id)
+			else:
+				recipes.append(id)
+	for i in _bar_slots.size():
+		var slot := _bar_slots[i]
+		var recipe := ""
+		if not recipes.is_empty():
+			var id := recipes[i % recipes.size()]
+			if left[id] > 0:
+				recipe = id
+				left[id] -= 1
+		if slot.get_child_count() > 0:
+			var plate := slot.get_child(0)
+			if plate.get_meta("receta") == recipe:
+				continue
+			plate.free()
+		if recipe != "":
+			var dish := DishModels.served(recipe)
+			dish.set_meta("receta", recipe)
+			slot.add_child(dish)
+
+
+## Cada consumición se queda delante de su taburete, incluso si el cliente se
+## vuelve para conversar. El plato y el vaso pueden acabarse por separado.
+func _add_counter_orders(wanted: Dictionary) -> void:
+	for g in sim.groups:
+		if g.table == null or not g.table.counter or g.state not in [CustomerGroup.State.COMIENDO, CustomerGroup.State.SOBREMESA]:
+			continue
+		for item in g.items:
+			var i := int(item.get("quien", -1))
+			if i < 0 or i >= g.table.counter_cells.size():
+				continue
+			var id: String = item["receta"]
+			var drink := DishModels.is_drink(id)
+			var mind := g.mind_of(i)
+			if mind != null:
+				var left := mind.drink_left if drink and id != "cafe" else mind.eat_left
+				if left <= 0.0:
+					continue
+			var cell := g.table.counter_cells[i]
+			var out := g.table.seats[i] - cell
+			var key := "barra|%s|%s|%s" % [cell, out, id]
+			wanted[key] = { "tipo": "plato", "receta": id, "hueco": Vector3(0.19 if drink else 0.0, 0, 0.34),
+					"en": Vector3(cell.x, RoomModels.COUNTER_TOP, cell.y), "giro": atan2(out.x, out.y) }
 
 
 ## Los platos que lleva este cocinero (o el gestor, con `id` ManagerCooking.KEY).

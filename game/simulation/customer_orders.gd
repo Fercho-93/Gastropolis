@@ -17,12 +17,16 @@ func _init(restaurant: RestaurantSim) -> void:
 
 
 func category(recipe_id: String) -> String:
-	return String(sim.recipes[recipe_id].get("categoria", "principal"))
+	var cat: String = sim.recipes[recipe_id].get("categoria", "principal")
+	# La tortilla también se puede pedir de pincho junto con otras tapas.
+	if cat == "principal" and hot_snack(recipe_id) and bar_service():
+		return "entrante"
+	return cat
 
 
 ## Bebidas y cafés: los pone el camarero, no pasan por los fogones.
 func poured(recipe_id: String) -> bool:
-	var cat := category(recipe_id)
+	var cat: String = sim.recipes[recipe_id].get("categoria", "principal")
 	return cat == "bebida" or cat == "cafe"
 
 
@@ -31,22 +35,49 @@ func direct(recipe_id: String) -> bool:
 	return poured(recipe_id) or sim.recipes[recipe_id].get("en_barra", false)
 
 
-## Carta sugerida para abrir sin fogones.
+func hot_snack(recipe_id: String) -> bool:
+	return sim.recipes[recipe_id].get("tapa_caliente", false)
+
+
+func bar_snack(recipe_id: String) -> bool:
+	return sim.recipes[recipe_id].get("en_barra", false) or hot_snack(recipe_id)
+
+
+## Las bebidas y los aperitivos se porcionan al pedirlos. En la vitrina solo
+## se cuentan las raciones cocinadas, sin sumar las que aún están al fuego.
+func display_portions(recipe_id: String) -> int:
+	if not sim.menu.has(recipe_id):
+		return 0
+	if direct(recipe_id):
+		return sim.prepared.portions_in_stock(recipe_id)
+	return sim.prepared.count(recipe_id)
+
+
+## Si ya hay cocina, se puede aprovechar su fuego sin comprar otro para la barra.
+func can_heat_tapas() -> bool:
+	return sim.layout.bar_stove() or (sim.layout.kitchen_works() and sim.pantry.plan()["barra"])
+
+
+## Carta sugerida según el equipo que hay en la barra.
 func bar_menu() -> Array[String]:
 	var ids: Array[String] = []
 	for id in sim.recipes:
-		if direct(id):
+		if direct(id) or (hot_snack(id) and can_heat_tapas()):
 			ids.append(id)
 	return ids
 
 
-## El tipo de servicio depende de la carta. Agotar las existencias de un plato
-## principal durante la jornada no convierte un restaurante en un bar.
-func bar_service() -> bool:
+## El tipo de servicio depende de la carta. También podemos comprobar si
+## bastaría con instalar un fogoncillo para completar el bar.
+func bar_service(assume_stove := false) -> bool:
 	for id in sim.menu:
-		if not direct(id):
+		if not direct(id) and not (hot_snack(id) and (assume_stove or can_heat_tapas())):
 			return false
 	return not sim.menu.is_empty()
+
+
+func from_display(item: Dictionary) -> bool:
+	return item.get("hecho", false) and hot_snack(item["receta"]) and bar_service()
 
 
 func has_mains() -> bool:
@@ -58,8 +89,16 @@ func has_mains() -> bool:
 
 ## ¿Se puede servir ahora? (en la carta, con equipo e ingredientes).
 func available(recipe_id: String) -> bool:
-	return sim.menu.has(recipe_id) and sim.can_cook(recipe_id) \
-			and (sim.prepared.count(recipe_id) > 0 or sim.inventory.can_make(sim.recipes[recipe_id]))
+	if not sim.menu.has(recipe_id) or not sim.can_cook(recipe_id):
+		return false
+	if sim.prepared.count(recipe_id) > 0:
+		return true
+	# El camarero puede servir la vitrina él solo. Para hacer más tapas al
+	# momento tiene que haber alguien atendiendo el fogoncillo.
+	if hot_snack(recipe_id) and not sim.layout.kitchen_works() and sim.cooks().is_empty() \
+			and sim.manager.covering not in ["cocina", "todo"]:
+		return false
+	return sim.inventory.can_make(sim.recipes[recipe_id])
 
 
 ## ¿Hay algo de esa categoría en la carta que se pueda servir ahora?

@@ -111,7 +111,7 @@
 			["barra_bar", 0, 1, 0], ["barra_bar", 1, 1, 0], ["barra_bar", 2, 1, 0], ["barra_bar", 3, 1, 0],
 			["taburete", 0, 2, 0], ["taburete", 1, 2, 0], ["taburete", 2, 2, 0], ["taburete", 3, 2, 0]
 		],
-		"descripcion": "Mostrador con los taburetes pegados, el camarero detrás, lámparas colgantes y una planta. Abierta a la sala.",
+		"descripcion": "Cuatro plazas para comer y beber en la barra, con nevera y vitrina. Puedes abrir sin mesas, cocina ni despensa. El fogoncillo se compra aparte.",
 		"extras": [
 			{ "tipo": "colgante_edison", "donde": "sobre:barra_bar" },
 			{ "tipo": "colgante_edison", "donde": "sobre:barra_bar" },

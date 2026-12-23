@@ -8,6 +8,9 @@ const CHROME := Color("b0bec5")
 const BLACK := Color("2a2d34")
 ## La banqueta de la barra mide 0,70 frente a los 0,19 de una silla de comedor.
 const STOOL_RISE := 0.51
+## Acercamos el taburete y a su ocupante al borde libre de la encimera.
+const STOOL_INSET := 0.19
+const COUNTER_TOP := 0.945
 
 
 ## El tirador solo hace falta al principio. Juntar módulos en una misma fila reparte
@@ -21,20 +24,32 @@ static func bar_styles(layout: RestaurantLayout) -> Dictionary:
 	for cell: Vector2i in rotations:
 		var rot: int = rotations[cell]
 		var side := RestaurantLayout.rotate_cell(Vector2i.RIGHT, rot)
-		if rotations.get(cell - side) != rot or layout.wall_between(cell, cell - side):
-			continue
+		var first: bool = rotations.get(cell - side) != rot or layout.wall_between(cell, cell - side)
 		var last: bool = rotations.get(cell + side) != rot or layout.wall_between(cell, cell + side)
-		styles[cell] = "barra_tapas" if last else "barra_vajilla"
+		if first and last:
+			styles[cell] = "barra_corta"
+		elif not first:
+			styles[cell] = "barra_tapas" if last else "barra_vajilla"
+		# Si se come por un costado o por detrás, deja libres los cuatro bordes.
+		var front := RestaurantLayout.rotate_cell(Vector2i.DOWN, rot)
+		for side_seat in [cell - side, cell + side, cell - front]:
+			if layout.stools.has(side_seat) and layout.counter_target(side_seat) == cell:
+				styles[cell] = styles.get(cell, "barra_bar") + "_central"
+				break
 	return styles
 
 
-## Hacia dónde mira cada cliente que espera sentado en un taburete.
+## En los taburetes de espera sin encimera contigua se mira al tramo más cercano.
 static func stool_targets(layout: RestaurantLayout) -> Dictionary:
 	var targets := {}
 	for room in layout.rooms_of("barra"):
 		var counters := layout.furniture_in(room, "barra_bar")
 		for stool in layout.furniture_in(room, "taburete"):
 			var cell: Vector2i = stool["celda"]
+			var target := layout.counter_target(cell)
+			if target != RestaurantLayout.NONE:
+				targets[cell] = target
+				continue
 			var best := INF
 			for counter in counters:
 				var distance := cell.distance_to(counter["celda"])
@@ -46,14 +61,14 @@ static func stool_targets(layout: RestaurantLayout) -> Dictionary:
 
 ## Construye el estilo `style` en `root`. false si no es de este catálogo.
 static func build(root: Node3D, style: String, ghost: bool) -> bool:
-	match style:
+	match style.trim_suffix("_central"):
 		"inodoro":
 			_toilet(root, ghost)
 		"lavabo":
 			_washbasin(root, ghost)
 		"perchero":
 			_coat_stand(root, ghost)
-		"barra_bar", "barra_tapas", "barra_vajilla":
+		"barra_bar", "barra_corta", "barra_tapas", "barra_vajilla":
 			_bar_counter(root, style, ghost)
 		"taburete":
 			_stool(root, ghost)
@@ -165,6 +180,15 @@ static func _bar_counter(root: Node3D, style: String, ghost: bool) -> void:
 	var stone := FurnitureModels._c("piedra", Color("ece6da"))
 	FurnitureModels._box(root, Vector3(1.0, 0.1, 0.78), Vector3(0, 0.05, -0.08), wood.darkened(0.45), ghost)
 	FurnitureModels._box(root, Vector3(1.0, 0.78, 0.8), Vector3(0, 0.49, -0.06), wood, ghost)
+	# El frigorífico se abre por el lado de quien atiende la barra.
+	var fridge := Node3D.new()
+	fridge.rotation.y = PI
+	fridge.position.z = -0.013
+	root.add_child(fridge)
+	KitchenModels._fridge_doors(fridge, 0.0, ghost)
+	# Rejilla de acero de lado a lado, sin pantalla luminosa individual por tramo.
+	for k in 4:
+		FurnitureModels._box(fridge, Vector3(0.76, 0.009, 0.01), Vector3(0, 0.735 + k * 0.02, 0.452), KitchenModels.HANDLE, ghost)
 	Shapes.panel(root, Vector3(0.74, 0.56, 0.035), 0.12, 0.016, Vector3(0, 0.5, 0.35), wood.lightened(0.12), ghost)
 	Shapes.panel(root, Vector3(0.6, 0.42, 0.03), 0.1, 0.014, Vector3(0, 0.5, 0.365), wood.lightened(0.04), ghost, 0.012)
 	# Media columnilla a cada lado: al juntar dos módulos queda una entera.
@@ -179,16 +203,31 @@ static func _bar_counter(root: Node3D, style: String, ghost: bool) -> void:
 	# Barandilla de latón para los pies, con su soporte curvo.
 	FurnitureModels._rod(root, Vector3(-0.5, 0.15, 0.47), Vector3(0.5, 0.15, 0.47), 0.022, FurnitureModels.BRASS, ghost)
 	Shapes.tube(root, [Vector3(0, 0.24, 0.36), Vector3(0, 0.23, 0.42), Vector3(0, 0.15, 0.47)], 0.014, FurnitureModels.BRASS, ghost)
-	if style == "barra_tapas":
-		_tapas(root, ghost)
-		return
+	var top := Node3D.new()
+	top.name = "Encimera"
+	root.add_child(top)
+	if style.ends_with("_central"):
+		top.scale = Vector3(0.5, 1, 0.54)
+	elif style == "barra_corta":
+		top.scale.z = 0.72
+		top.position.z = -0.1
+	_bar_top(top, style.trim_suffix("_central"), ghost)
+
+
+static func _bar_top(root: Node3D, style: String, ghost: bool) -> void:
+	if style in ["barra_tapas", "barra_corta"]:
+		# En un solo tramo caben a la vez la vitrina delante y el tirador detrás.
+		_tapas(root, 0.19 if style == "barra_corta" else -0.16, ghost)
+		if style == "barra_tapas":
+			return
 	if style == "barra_vajilla":
 		for k in 4:
 			FurnitureModels._cyl(root, 0.12, 0.09, 0.018, Vector3(-0.24, 0.954 + k * 0.018, -0.18), PORCELAIN, ghost)
 		KitchenModels._condiments(root, Vector3(0.12, 0.945, -0.26), ghost)
 		return
 	# Tirador de cerveza en arco con sus dos grifos, bandeja, jarra, vasos y botellas.
-	var steel := Color("d8dde2")
+	# El tirador comparte el acabado de acero de la nevera y la bandeja.
+	var steel := KitchenModels.BRIGHT
 	for x in [-0.34, -0.1]:
 		FurnitureModels._cyl(root, 0.02, 0.026, 0.16, Vector3(x, 1.02, -0.2), steel, ghost)
 	Shapes.tube(root, [Vector3(-0.34, 1.08, -0.2), Vector3(-0.32, 1.15, -0.2), Vector3(-0.22, 1.18, -0.2), Vector3(-0.12, 1.15, -0.2), Vector3(-0.1, 1.08, -0.2)], 0.026, steel, ghost)
@@ -204,20 +243,24 @@ static func _bar_counter(root: Node3D, style: String, ghost: bool) -> void:
 		Shapes.lathe(root, [[0.034, 0.0], [0.037, 0.02], [0.037, 0.13], [0.014, 0.18], [0.013, 0.24]], Vector3(0.31 + k * 0.09, 0.945, -0.32 + k * 0.05), [Color("2e5e3a"), Color("7a2e3a")][k], ghost)
 
 
-## Vitrina con pan, pinchos y aceitunas. El frente queda libre para servir las copas.
-static func _tapas(root: Node3D, ghost: bool) -> void:
-	Shapes.pad(root, Vector3(0.88, 0.035, 0.42), 0.048, 0.012, Vector3(0, 0.962, -0.16), FurnitureModels.WOOD, ghost)
+## La vitrina queda fija. KitchenView coloca las raciones después de fundir el mueble,
+## para poder retirarlas de una en una sin volver a generar la barra.
+static func _tapas(root: Node3D, z: float, ghost: bool) -> void:
+	Shapes.pad(root, Vector3(0.88, 0.035, 0.42), 0.048, 0.012, Vector3(0, 0.962, z), FurnitureModels.WOOD, ghost)
 	for x in [-0.385, 0.385]:
-		FurnitureModels._rod(root, Vector3(x, 0.98, 0), Vector3(x, 1.21, 0), 0.014, FurnitureModels.BRASS, ghost)
+		FurnitureModels._rod(root, Vector3(x, 0.98, z + 0.16), Vector3(x, 1.21, z + 0.16), 0.014, FurnitureModels.BRASS, ghost)
 	var glass := Color(0.82, 0.95, 1.0, 0.28)
-	FurnitureModels._box(root, Vector3(0.83, 0.23, 0.01), Vector3(0, 1.09, 0.016), glass, ghost)
-	FurnitureModels._box(root, Vector3(0.84, 0.012, 0.38), Vector3(0, 1.21, -0.17), glass, ghost)
-	for k in 3:
-		var at := Vector3(-0.27 + k * 0.185, 0.98, -0.17)
-		Shapes.pad(root, Vector3(0.155, 0.05, 0.22), 0.065, 0.018, at + Vector3(0, 0.024, 0), Color("e2bc88"), ghost)
-		KitchenModels._bowl(root, at + Vector3(0, 0.05, 0), 0.076, Color("c46a3c"), [Color("dc573e"), Color("f6ce5a"), Color("779c58")][k], ghost)
-		FurnitureModels._rod(root, at + Vector3(0, 0.08, 0), at + Vector3(0.032, 0.18, 0), 0.005, FurnitureModels.LIGHT_WOOD, ghost)
-	KitchenModels._bowl(root, Vector3(0.29, 0.98, -0.18), 0.12, PORCELAIN, Color("728957"), ghost)
+	FurnitureModels._box(root, Vector3(0.83, 0.23, 0.01), Vector3(0, 1.09, z + 0.18), glass, ghost)
+	FurnitureModels._box(root, Vector3(0.84, 0.012, 0.38), Vector3(0, 1.21, z - 0.01), glass, ghost)
+	var tray := Node3D.new()
+	tray.name = "Vitrina"
+	root.add_child(tray)
+	for row in 2:
+		for x in [-0.25, 0.0, 0.25]:
+			var slot := Node3D.new()
+			slot.position = Vector3(x, 0.98, z + 0.085 - 0.185 * row)
+			slot.scale = Vector3.ONE * 0.8
+			tray.add_child(slot)
 
 
 static func _desk(root: Node3D, ghost: bool) -> void:

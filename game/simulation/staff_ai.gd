@@ -121,6 +121,13 @@ func _add(task: Dictionary, spot: Vector2i) -> void:
 
 ## Dónde hay que ir para atender a un grupo (para medir la distancia).
 func _group_spot(g: CustomerGroup, kind: String) -> Vector2i:
+	if g.table != null and g.table.counter and kind in ["servir", "pedido", "cobrar"]:
+		# La comanda se toma, se entrega y se cobra desde la misma barra.
+		if g.waiter == null:
+			return g.table.service_cell
+		var room := sim.layout.room_at(g.table.cell)
+		var local := sim.layout.bar_posts().filter(func(c: Vector2i): return room.get("rect", Rect2i()).has_point(c))
+		return _bar_pickup(g, local) if not local.is_empty() else g.table.service_cell
 	match kind:
 		"servir", "barra":
 			if kind == "servir" and sim.layout.kitchen_works() and not sim.customers.orders.bar_service():
@@ -153,7 +160,20 @@ func _bar_pickup(g: CustomerGroup, posts: Array[Vector2i]) -> Vector2i:
 		if d < nearest and not reserved.has(c):
 			nearest = d
 			best = c
+	if g.table != null and g.table.counter:
+		return best if nearest < INF else origin
 	return sim.layout.nearest_free_cell(best, origin, reserved)
+
+
+## Con personal de sala, el de barra sigue tomando las comandas de sus
+## taburetes. No tiene que salir al comedor para atender las demás mesas.
+func _can_serve(w: StaffMember, task: Dictionary, allowed: Array) -> bool:
+	if allowed.has(task["tipo"]):
+		return true
+	if w.rol != "barra" or task["tipo"] not in ["pedido", "servir", "cobrar"]:
+		return false
+	var g: CustomerGroup = task["grupo"]
+	return g.table != null and g.table.counter
 
 
 func _ensure_pending() -> void:
@@ -205,7 +225,7 @@ func has_urgent_for(w) -> bool:
 		return false
 	var allowed := allowed_for(w)
 	for t in _pending:
-		if priority(t) <= URGENT_PRIORITY and t["tipo"] != "cocinar" and allowed.has(t["tipo"]) and task_free(t):
+		if priority(t) <= URGENT_PRIORITY and t["tipo"] != "cocinar" and _can_serve(w, t, allowed) and task_free(t):
 			return true
 	return false
 
@@ -270,13 +290,13 @@ func work_options(w: StaffMember) -> Array:
 	var effort: Dictionary = cfg.get("esfuerzo", {})
 	var tiredness := 1.0 - w.needs.value("energia") / 100.0
 	for t in _pending:
-		if not allowed.has(t["tipo"]) or not task_free(t):
+		if not _can_serve(w, t, allowed) or not task_free(t):
 			continue
 		var d := distance(w.mover.last_cell, t["sitio"])
 		# Coordinación: si un compañero libre que puede hacerla está bastante más cerca, va él.
 		var closer := false
 		for m in mates:
-			if allowed_for(m).has(t["tipo"]) and distance(m.mover.last_cell, t["sitio"]) + margin <= d:
+			if _can_serve(m, t, allowed_for(m)) and distance(m.mover.last_cell, t["sitio"]) + margin <= d:
 				closer = true
 				break
 		if closer:
@@ -426,11 +446,14 @@ func start_task(w, task: Dictionary) -> void:
 		"cobrar", "pedido":
 			task["grupo"].waiter = w
 			task["fase"] = "ir_mesa"
-			w.mover.go_to(layout, task["grupo"].table.service_cell)
+			w.mover.go_to(layout, _group_spot(task["grupo"], task["tipo"]))
 		"acomodar":
 			var g: CustomerGroup = task["grupo"]
 			g.waiter = w
 			g.table = sim.free_table_for(g)
+			if g.table == null:
+				end_task(w)
+				return
 			g.table.group = g
 			task["fase"] = "ir_recepcion"
 			w.mover.go_to(layout, layout.reception_cell)
@@ -510,7 +533,8 @@ func progress(w, dt: float) -> void:
 			w.task["tiempo"] -= dt
 			if w.task["tiempo"] <= 0.0:
 				w.task["fase"] = "ir_mesa"
-				w.mover.go_to(sim.layout, g.table.service_cell)
+				if not g.table.counter:
+					w.mover.go_to(sim.layout, g.table.service_cell)
 		"ir_barra":
 			if w.mover.arrived():
 				w.task["fase"] = "atender"
@@ -547,7 +571,8 @@ func finish(w) -> void:
 			sim._take_order(g)
 		"servir":
 			# Solo se manda repetir a cocina un plato que de verdad se cocine.
-			if drops_plate(w) and not sim.customers.orders.direct(g.dishes[0]):
+			if drops_plate(w) and not sim.customers.orders.direct(g.dishes[0]) \
+					and (g.items.is_empty() or not sim.customers.orders.from_display(g.items[0])):
 				# Se repite el plato: vuelve a la cocina y el suelo queda manchado.
 				var who: String = w.nombre if w is StaffMember else "ti"
 				sim.announcement.emit("¡A %s se le ha caído un plato!" % who if who != "ti" else "¡Se te ha caído un plato!", w.mover.last_cell)

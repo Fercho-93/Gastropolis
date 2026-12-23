@@ -203,7 +203,7 @@ func describe() -> String:
 	if cooking.get("texto", "") != "":
 		return cooking["texto"]
 	if covering == "sala":
-		return "Atendiendo mesas (sin nada pendiente)"
+		return "Atendiendo al público"
 	if covering == "limpieza":
 		return "Limpiando (todo limpio)"
 	if covering == "cocina":
@@ -231,7 +231,7 @@ func kitchen_text() -> String:
 func _task_text() -> String:
 	match task.get("tipo", ""):
 		"pedido": return "Tomando nota"
-		"servir": return "Sirviendo platos"
+		"servir": return "Sirviendo una comanda"
 		"cobrar": return "Cobrando"
 		"acomodar": return "Acompañando a unos clientes"
 		"recoger_mesa": return "Recogiendo una mesa"

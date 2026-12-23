@@ -384,7 +384,7 @@ func _meets(g: CustomerGroup, mind: CustomerMind, a: Dictionary) -> bool:
 					if mind.needs.urgency(need) < float(v[need]):
 						return false
 			"barra_libre":
-				if g.state != CustomerGroup.State.EN_COLA or g.at_bar or g.bar_wish or not sim.bar_open() or sim.free_table_for(g) != null:
+				if g.state != CustomerGroup.State.EN_COLA or g.at_bar or g.bar_wish or sim.has_counter_service() or not sim.bar_open() or sim.free_table_for(g) != null:
 					return false
 			"termino":
 				if g.state != CustomerGroup.State.COMIENDO or mind.eat_left > 0.0 or mind.wants.has("postre"):
@@ -479,6 +479,8 @@ func start_action(g: CustomerGroup, mind: CustomerMind, pick: Dictionary) -> voi
 ## suelen gastar; con prisa la cola asusta más; quien viene a propósito (habitual,
 ## cumpleaños, crítico) casi siempre entra. Devuelve "" (entran) o el motivo para irse.
 func decide_enter(g: CustomerGroup) -> String:
+	if not sim._fits_party(g.size):
+		return "No cabía el grupo"
 	var p: Dictionary = cfg.get("puerta", {})
 	var reasons := {}
 	if sim.free_table_for(g) == null:

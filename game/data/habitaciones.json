@@ -48,7 +48,7 @@
 			"pase|pase_caliente"
 		],
 		"dentro_de": "la cocina",
-		"descripcion": "Para platos calientes necesitas un fogón y un mostrador de pase en el borde. Un bar de bebidas y tapas frías puede funcionar solo con barra.",
+		"descripcion": "Para una carta de restaurante necesitas un fogón y un mostrador de pase en el borde. Para un bar de tapas basta la barra y, si cocinas, un fogoncillo de barra.",
 		"suelo": "cocina",
 		"creada": "creada"
 	},
@@ -62,7 +62,7 @@
 			"estanteria_despensa"
 		],
 		"dentro_de": "la despensa",
-		"descripcion": "Aquí se guarda lo que traen los proveedores. Sin despensa no puedes abrir.",
+		"descripcion": "Aquí se guarda lo que traen los proveedores. El restaurante necesita una despensa. Un bar de tapas puede guardar el género en la propia barra.",
 		"suelo": "cocina",
 		"creada": "creada"
 	},
@@ -108,7 +108,7 @@
 		],
 		"dentro_de": "una barra de bar",
 		"paredes": false,
-		"descripcion": "El personal sirve bebidas y tapas frías desde aquí. Quienes esperan mesa pueden tomar algo en los taburetes.",
+		"descripcion": "Pega los taburetes al mostrador y deja sitio para servir bebidas y tapas sin mesas. La barra incluye nevera, armario y vitrina. Puedes añadir un fogoncillo.",
 		"suelo": "madera_natural",
 		"creada": "creada"
 	},

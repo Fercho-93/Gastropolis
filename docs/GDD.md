@@ -254,9 +254,9 @@ Plan por pasos:
      que solo se puede colocar dentro de ella (fogón y mostrador de pase, estantería,
      inodoro y lavabo, perchero, mostrador y taburetes, escritorio con ordenador).
      En la **cocina** cada fogón es el puesto de un cocinero (trabaja delante) y el pase va en
-     el borde, donde los camareros recogen los platos por el otro lado. La despensa es
-     necesaria en un solar. Una carta de bebidas y tapas frías se puede servir con barra
-     equipada y mesas sin instalar cocina. El ordenador se coloca en el despacho. Los clientes
+     el borde, donde los camareros recogen los platos por el otro lado. Con un taburete
+     junto al mostrador y espacio para servir, el bar puede abrir sin mesas, despensa ni
+     cocina independiente. Un fogoncillo permite preparar tapas calientes. El ordenador va en el despacho. Los clientes
      las usan de verdad: van al baño mientras esperan o comen (sin baños se quejan y baja la
      valoración), el que lidera el grupo deja los abrigos en el ropero, y los que esperan mesa
      se sientan en la barra a tomar algo (dinero extra y más paciencia).
@@ -270,9 +270,9 @@ Plan por pasos:
      **Paredes: subidas / cortadas / bajadas** (como en los Sims): con «cortadas» se bajan las
      de dentro y la del local que queda delante de la cámara; con «subidas» se ven enteras,
      con sus cuadros y ventanas también en las paredes interiores.
-   - ✅ **Copas durante la espera**. La barra ofrece este servicio si hay alguien con el rol de barra tras el
-     mostrador, bebidas en el almacén (se reponen con el pedido diario) y no está sucia.
-     Cada copa ensucia la barra; la limpia el personal de limpieza (o el de la barra).
+   - ✅ **Copas durante la espera**. En un restaurante, los clientes que esperan mesa pueden
+     tomar una copa si hay personal de barra, quedan bebidas de espera y el mostrador está
+     limpio. Cada copa ensucia la barra. La limpia el personal de limpieza o el de barra.
    - ✅ **Baños con aforo y limpieza**: un inodoro es un puesto, así que solo entran tantos
      a la vez como inodoros haya; el resto espera su turno y, pasados 8 minutos, se queja.
      Cada uso ensucia los baños: sucios los limpia el personal de limpieza (o la sala si no
@@ -317,8 +317,9 @@ Plan por pasos:
      muebles, se tiran sus paredes · +685 €»); con el tic verde se derriba. Se vende su
      equipo (lo que es de esa habitación; mesas, plantas y decoración se quedan), se tiran sus
      paredes y su puerta (no las que comparte con otra habitación) y se recupera la mitad
-     (todo, si se compró en esta misma sesión de obras). El suelo vuelve al de serie de esa
-     zona del local, salvo las casillas que el jugador haya pintado con otro. Se puede deshacer
+     (todo, si se compró en esta misma sesión de obras). Al derribar o reducir la habitación,
+     cada casilla recupera el césped o el suelo anterior a la obra. Los acabados que el jugador
+     haya pintado después se conservan. Se puede deshacer
      (`simulation/room_demolition.gd`).
    - ✅ **Un dedo mueve la vista también en Construir**, como en los juegos de móvil: un
      arrastre solo coge la pieza que está elegida (el mueble levantado o el plano de una
@@ -384,7 +385,8 @@ hace la sala. El módulo Personal del ordenador muestra la aptitud de cada uno p
      sube al arreglarlo). El jugador decide dónde van la cocina, la despensa, el
      despacho y el resto de habitaciones construyéndolas (con su equipo básico de un gesto);
      los puestos de espera de la sala y del gestor se buscan solos junto al pase y la entrada.
-     Hasta tener cocina y despensa el local no abre, y arriba se indica lo que falta.
+     La carta determina si hace falta una cocina con despensa o basta con una barra.
+     Arriba se indica lo que falta para abrir.
    - ✅ Sin nada de serie: ni toldo ni cartel (se eligen en Construir → Fachada) y la
      puerta de la calle se puede llevar a cualquier punto de la fachada.
    - Pendiente: contratar personal desde cero, terraza, doble planta y solares sin edificio
@@ -451,12 +453,34 @@ ocupa cada ingrediente, en `ingredients.json`.
 - **Sitio**: nevera y almacén aparte, en kg o litros. De base caben 20 en frío y 45 en seco;
   la nevera industrial suma 40 en frío y alarga lo fresco 2 días, la estantería de despensa
   60 en seco, y cada casilla de almacén 8. Lo que no quepa al cerrar se tira.
+- Cada tramo de barra añade al espacio del local 18 litros de frío, 12 kg de seco y
+  6 raciones preparadas. Sin despensa, las cajas se llevan al mostrador. Allí se enfrían
+  el agua, los refrescos y las bebidas de espera. Se mantiene la caducidad de cada producto.
 - Por hacer: congelado, y robos (con baja moral).
 
+#### Servicio de bar
+
+Los taburetes junto al mostrador son plazas para comer y beber. Con carta de bar,
+los clientes pueden hacer su pedido, consumirlo y pagar allí mismo. Se reservan juntas
+las plazas de cada grupo y varios grupos pueden compartir una fila. Las mesas son
+opcionales. Quien viene solo prefiere la barra. Los grupos eligen una mesa si caben
+en ella y, en su defecto, tantos taburetes juntos como necesiten.
+Los pedidos de la carta cuentan como ventas, con su precio y su consumo de género.
+Las copas de espera del restaurante se contabilizan aparte.
+
+Al tocar la barra se accede a **Carta y precios**, **Pedidos** y **Vitrina y tandas** sin
+pasar por el despacho. La carta rápida suma los ingredientes compartidos al calcular
+la compra. Bebidas, aceitunas, frutos secos, pan con aceite y pinchos de queso se
+descuentan al pedir. El fogoncillo admite tortilla, bravas y croquetas. El gestor o
+un cocinero pueden hacerlas al momento o por tandas. Cada tanda consume sus ingredientes
+una sola vez. Al pedir una tapa preparada se retira la ración más antigua y se sirve
+directamente. La vitrina muestra las existencias listas y las salidas del día.
+
 ### 5.5.1 Pedidos y cajas
-Sin nadie en Compras, los pedidos los haces tú («Despensa»): dices cuánto quieres tener de
-cada ingrediente y pides. Llega a las 11:00 (del mismo día si aún no han dado; si no, del
-siguiente). A las 10:00 hay un aviso si falta género.
+Sin nadie en Compras, los pedidos los haces tú desde «Despensa» en la oficina o
+«Pedidos» en la barra. Eliges cuánto quieres tener de cada ingrediente y pides.
+El encargo llega a las 11:00 del mismo día si aún no han dado o del siguiente si ya
+han pasado. A las 10:00 hay un aviso si falta género.
 
 El pedido se queda en **cajas** en la entrada: de cartón (al almacén) y blancas con tapa azul
 (a la nevera). Las guardan quienes llevan Compras, la limpieza o la sala (en un rato libre), o tú:
@@ -474,10 +498,10 @@ hacen siempre al momento.
 - La cocina las prepara cuando no hay comandas, desde las 8:00, y siempre deja un hueco libre
   por si entra una. Hacer una tanda cunde mucho más que ir de uno en uno (+15 % de tiempo por
   ración extra).
-- Se guardan en la **nevera**: caben 12 de base y 24 más por nevera industrial. Aguantan de 1
-  a 4 días según el plato; lo pasado se tira al cerrar.
-- Al pedirlo una mesa solo le falta el **último toque** (de medio minuto a 4), con 3 puntos
-  menos de calidad que recién hecho.
+- Hay sitio para 12 raciones de base, 24 más por nevera industrial y 6 por tramo de barra.
+  Aguantan de 1 a 4 días según el plato. Lo pasado se tira al cerrar.
+- En el restaurante, al pedirlo una mesa solo le falta el **último toque** (de medio minuto
+  a 4), con 3 puntos menos de calidad que recién hecho. Las tapas de vitrina salen al momento.
 - Sin cantidades ni encargos, todo se cocina al momento, como siempre: adelantar es una
   ventaja, no una obligación.
 
@@ -492,7 +516,12 @@ hacen siempre al momento.
 - Alérgenos, menú del día, platos de temporada.
 
 ### 5.6.0 La carta la haces tú
-Al empezar no hay carta ni existencias (despensa a cero). En «Carta y precios» añades o quitas platos y ajustas precios (se ve coste, margen y qué falta: equipo o ingredientes). Cada plato que añades mete sus ingredientes en la lista de la compra de «Despensa» (≈20 raciones); al quitarlo, salen los que ningún otro plato usa. Las bebidas de la barra se piden siempre. Sin ningún plato en la carta no se puede abrir.
+Al empezar no hay carta ni existencias. En «Carta y precios» eliges los platos y las
+bebidas, ajustas sus precios y ves el coste, el margen y lo que falta. Cada opción que
+añades incorpora sus ingredientes a la lista de la compra para unas 20 raciones. Al
+retirarla se quitan los que ninguna otra receta usa. Las copas de espera tienen su
+propio objetivo de compra. Para abrir basta con una bebida o un plato en la carta
+y el local preparado para servirlo.
 
 ### 5.6.1 Muebles y electrodomésticos de cocina
 La zona Cocina es equipable (pestaña «Cocina» en construcción): fogón, horno, plancha, nevera, mesa de acero, fregadero, lavavajillas y campana. Cada receta exige equipo (tortilla/paella: fuego; pollo: horno; entrecot: plancha; flan: nevera; macarrones: fuego+horno); sin él, el plato no se cocina. Fogones/hornos aumentan la capacidad simultánea, la mesa acelera, fregadero/lavavajillas/campana mejoran la limpieza.
@@ -673,8 +702,9 @@ puntos de trabajo se comprueban con los recorridos de clientes y personal.
 **Reforma y servicio de bar**. El jugador puede estirar y reducir habitaciones por sus
 cuatro lados, reaprovechar paredes y puertas, alternar entre sala, terraza y galería,
 copiar mobiliario y rehacer operaciones. Hay cuatro conjuntos nuevos de mesas y una
-carta de barra que permite abrir sin fogones. La [guía de construcción](CONSTRUCCION.md)
-explica los casos de uso y las pruebas de recorrido.
+carta de bar que permite abrir sin mesas ni despensa y añadir un fogoncillo para tapas calientes.
+**Pruebas → Solo barra** muestra el servicio completo en los taburetes.
+La [guía de construcción](CONSTRUCCION.md) explica los casos de uso y las pruebas de recorrido.
 
 Hecho (hito 0):
 - Clientes en grupos (1-4) que llegan por la calle según la hora (picos de comida y cena),
@@ -835,9 +865,11 @@ Hito 1 en curso:
   - **Las puertas de dentro se abren solas** cuando alguien va a cruzarlas y se cierran detrás
     (`scenes/world3d/door_leaves.gd`). Con las paredes bajadas se ven cortadas a media altura.
   - **Requisitos para abrir** (en la barra de arriba, «Para abrir: …», y en el ordenador):
-    perímetro completo (incluidas las barandillas de terraza), sin césped dentro y despensa
-    con estantería. Hace falta cocina con fogón y pase o, para la carta de bar, barra
-    equipada y al menos una mesa. Las paredes de la derecha y de abajo se bajan cuando tapan la
+    perímetro completo (incluidas las barandillas de terraza) y sin césped dentro. Un
+    restaurante necesita cocina con fogón y pase, además de despensa con estantería.
+    Para la carta de bar basta con una barra equipada, un taburete junto al mostrador y
+    espacio para servir. Para las tapas calientes se usa el fogoncillo de la barra o una
+    cocina que ya funcione. Las paredes de la derecha y de abajo se bajan cuando tapan la
     vista. Guardado versión 3: las partidas de antes cargan con su edificio cerrado.
 - ✅ **Vista de paredes siempre a mano** (`ui/wall_view.gd`): tres botones en el borde
   derecho, jugando y construyendo, como en los Sims: paredes subidas, cortadas (se bajan las
@@ -887,8 +919,8 @@ Hito 1 en curso:
   paredes de bloque sin enlucir (ambiente −3) y ni una ventana. Ambiente de partida 25 en vez de 50.
   El jugador elige suelos, pintura y ventanas en Decorar (la solera y el bloque no salen en
   el catálogo: son como viene el local), y las habitaciones ponen su propio suelo. Al
-  derribar una habitación vuelve la solera. El restaurante montado del menú de pruebas sigue
-  acabado como siempre.
+  derribar vuelve la solera si la habitación se construyó sobre ella. El restaurante
+  montado del menú de pruebas sigue acabado como siempre.
 - ✅ **Fachada a elegir** (Construir → Fachada, `simulation/facade.gd`, `data/fachada.json`,
   dibujada en `scenes/world3d/facade_view.gd`): el local comprado no trae nada. Seis partes,
   cada una con varios modelos con su forma y su dibujo en la tarjeta:

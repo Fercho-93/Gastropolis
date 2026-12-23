@@ -6,7 +6,7 @@ extends RefCounted
 
 ## Columnas del inventario: título y ancho.
 const COLUMNS := [["Producto", 300], ["Tienes", 240], ["Caduca", 170], ["Quieres tener", 240], ["Precio", 0]]
-const KIND_NAMES := { "frio": "En frío", "seco": "Despensa seca" }
+const KIND_NAMES := { "frio": "En frío", "seco": "En seco" }
 
 var ui: ComputerScreen
 ## Reparto que tiene abierta la lista de proveedores ("" = ninguno).
@@ -64,7 +64,7 @@ func _order_row(quote: Dictionary) -> void:
 		info.add_child(ui._label("Primero haz la carta: sin platos no hay nada que pedir.", 24, ComputerScreen.WARN))
 		row.add_child(ui._button("Ir a la carta", "secundario", ui._show.bind("carta"), Vector2(240, 64)))
 	elif quote["total"] < 0.5:
-		info.add_child(ui._label("La despensa está llena: ahora no hace falta pedir nada.", 24, ComputerScreen.GOOD))
+		info.add_child(ui._label("Tienes todo el género que necesitas.", 24, ComputerScreen.GOOD))
 	else:
 		var short := sim.needs_order()
 		info.add_child(ui._label("Te falta género." if short else "Puedes pedir para reponer.", 24, ComputerScreen.WARN if short else ComputerScreen.MUTED))
@@ -160,12 +160,15 @@ func _boxes_card() -> void:
 
 func _storage_card() -> void:
 	var sim := Game.sim
-	ui._card("Sitio para guardar", "Lo que no cabe se tira al cerrar. Una nevera industrial guarda género fresco y platos hechos; las estanterías, lo seco.", "layers")
-	ui._card_action("Ampliar", "hammer", ui._go_build.bind("cocina"))
+	if ui.at_bar():
+		ui._card("Almacenamiento del bar", "Cada tramo de barra añade nevera, armario y espacio de vitrina. Las cifras incluyen todas las reservas del local.", "layers")
+	else:
+		ui._card("Sitio para guardar", "Lo que no cabe se tira al cerrar. La nevera guarda género fresco y platos hechos. Las estanterías guardan lo seco.", "layers")
+	ui._card_action("Ampliar", "hammer", ui._go_build.bind("equipo" if ui.at_bar() else "cocina"))
 	var row := ui._row(30)
-	_gauge(row, "Nevera", sim.pantry.used("frio"), sim.pantry.capacity("frio"), "kg")
-	_gauge(row, "Almacén seco", sim.pantry.used("seco"), sim.pantry.capacity("seco"), "kg")
-	_gauge(row, "Platos hechos", sim.prepared.total(), sim.prepared.capacity(), "raciones")
+	_gauge(row, "Nevera", sim.pantry.used("frio"), sim.pantry.capacity("frio"), "kg/l")
+	_gauge(row, "Armario" if ui.at_bar() else "Almacén seco", sim.pantry.used("seco"), sim.pantry.capacity("seco"), "kg")
+	_gauge(row, "Vitrina" if ui.at_bar() else "Platos hechos", sim.prepared.total(), sim.prepared.capacity(), "raciones")
 	for kind in KIND_NAMES:
 		if sim.pantry.used_when_full(kind) > sim.pantry.capacity(kind) + 0.5:
 			ui._line("%s: lo que quieres tener (%d kg) no cabe (%d kg). Compra menos o amplía." % [KIND_NAMES[kind],
@@ -216,7 +219,7 @@ func _inventory_card() -> void:
 	for col in COLUMNS:
 		head.add_child(ui._fixed_label(col[0], 18, ComputerScreen.FAINT, col[1]))
 	for kind in KIND_NAMES:
-		var mine := ids.filter(func(id: String): return Pantry.kind_of(sim.ingredients[id]) == kind)
+		var mine := ids.filter(func(id: String): return sim.pantry.storage_kind(id) == kind)
 		if mine.is_empty():
 			continue
 		ui._line(KIND_NAMES[kind], 19, ComputerScreen.ACCENT)
@@ -237,7 +240,7 @@ func _stock_row(id: String) -> void:
 	name.add_theme_constant_override("separation", 0)
 	name.add_child(ui._label(ing["nombre"], 22, ComputerScreen.TEXT, false))
 	var users := sim.dishes_using(id)
-	var note := ui._label(("para: " + ", ".join(users)) if not users.is_empty() else ("para la barra" if id == "bebidas" else "ya no lo usa ningún plato"), 16, ComputerScreen.FAINT, false)
+	var note := ui._label(("para: " + ", ".join(users)) if not users.is_empty() else ("para quien espera mesa" if id == "bebidas" else "ya no lo usa ningún plato"), 16, ComputerScreen.FAINT, false)
 	note.clip_text = true
 	note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name.add_child(note)

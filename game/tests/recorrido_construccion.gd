@@ -182,6 +182,18 @@ func entry_zone() -> void:
 	panel._finish.pressed.emit()
 	check(build.active and not build.pending and panel._finish.text == "Listo", "Aplicar no sale del editor")
 	check(sim.layout.room_at(sim.layout.reception_cell).get("abierta", false) and sim.layout.walls.is_empty(), "Recepción abierta")
+	var built := sim.snapshot()
+	check(sim.layout.floors[Vector2i(2, y)] == LotPlan.SLAB, "La zona abierta cubre el césped con solera")
+	card("habitaciones", "h:")
+	await process_frame
+	await process_frame
+	tap(point(2, y))
+	check(build.pending and panel._finish.text == "Derribar" and not panel._finish.disabled, "Confirmar el derribo de la zona abierta")
+	panel._finish.pressed.emit()
+	check(sim.layout.rooms.is_empty() and sim.layout.floors == before["floors"], "Derribar devuelve todo el césped del solar")
+	await shot("derribo")
+	build.undo()
+	check(sim.snapshot() == built, "Deshacer el derribo recupera la zona con su solera")
 	build.undo()
 	check(before == sim.snapshot(), "Deshacer recupera el solar y el presupuesto")
 	await place("planta_pequena", 1, y - 2)

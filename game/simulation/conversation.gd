@@ -66,7 +66,7 @@ static func options(target: Dictionary, sim: RestaurantSim) -> Array:
 		if e.covering != "almacen" and not sim.pantry.boxes.is_empty():
 			list.append({ "id": "cubrir_almacen", "texto": "Guardar el pedido que ha llegado", "trabajo": true })
 		if e.covering != "sala":
-			list.append({ "id": "cubrir_sala", "texto": "Ponerme a atender mesas", "trabajo": true })
+			list.append({ "id": "cubrir_sala", "texto": "Ponerme a atender a los clientes", "trabajo": true })
 		if e.covering != "limpieza":
 			list.append({ "id": "cubrir_limpieza", "texto": "Ponerme a limpiar", "trabajo": true })
 		if e.covering != "":
@@ -91,16 +91,18 @@ static func options(target: Dictionary, sim: RestaurantSim) -> Array:
 	if sim.manager_can_take_over(g):
 		var arriving := g.state == CustomerGroup.State.LLEGANDO or g.state == CustomerGroup.State.EN_COLA
 		if arriving:
-			if sim.free_table_for(g) != null:
-				list.append({ "id": "acomodar", "texto": "Acompáñenme, tienen mesa", "trabajo": true })
+			var place := sim.free_table_for(g)
+			if place != null:
+				var greeting := "Hay sitio en la barra, por aquí" if place.counter else "Acompáñenme, tienen mesa"
+				list.append({ "id": "acomodar", "texto": greeting, "trabajo": true })
 			elif sim.dirty_table_for(g) != null:
 				list.append({ "id": "preparar_mesa", "texto": "Les preparo una mesa enseguida", "trabajo": true })
 			elif not g.talked.has("sin_mesa"):
-				list.append({ "id": "sin_mesa", "texto": "En cuanto quede una mesa, les siento" })
+				list.append({ "id": "sin_mesa", "texto": "En cuanto haya sitio, les aviso" })
 		elif g.state == CustomerGroup.State.ESPERANDO_PEDIR:
 			list.append({ "id": "pedido", "texto": "Les tomo nota yo", "trabajo": true })
 		elif g.is_food_ready():
-			list.append({ "id": "servir", "texto": "Les traigo la comida", "trabajo": true })
+			list.append({ "id": "servir", "texto": "Les sirvo yo", "trabajo": true })
 		elif g.state == CustomerGroup.State.ESPERANDO_CUENTA:
 			list.append({ "id": "cobrar", "texto": "Les cobro yo", "trabajo": true })
 	list.append({ "id": "que_tal", "texto": "¿Qué tal todo?" })
@@ -129,7 +131,7 @@ static func opening(target: Dictionary, sim: RestaurantSim) -> String:
 		var tired := "" if e.energy >= 70.0 else " (Estoy %s.)" % e.energy_word()
 		match e.covering:
 			"sala":
-				return "Estoy atendiendo mesas. ¿Sigo o hago otra cosa?" + tired
+				return "Estoy atendiendo a los clientes. ¿Sigo o hago otra cosa?" + tired
 			"limpieza":
 				return "Estoy limpiando el local. ¿Sigo o hago otra cosa?" + tired
 			"cocina":
@@ -137,7 +139,7 @@ static func opening(target: Dictionary, sim: RestaurantSim) -> String:
 			"almacen":
 				return "Estoy guardando el pedido. ¿Sigo o hago otra cosa?" + tired
 			"todo":
-				return "Me encargo de todo: cocina, sala y limpieza. ¿Sigo o hago otra cosa?" + tired
+				return "Me encargo de todo. ¿Sigo o hago otra cosa?" + tired
 		return "¿Qué hago ahora?" + tired
 	if e is StaffMember:
 		var mood_hint := "" if e.moral >= 40.0 else " (Se le ve cansado.)"
@@ -157,6 +159,8 @@ static func opening(target: Dictionary, sim: RestaurantSim) -> String:
 		return doing
 	match g.state:
 		CustomerGroup.State.LLEGANDO, CustomerGroup.State.EN_COLA:
+			if sim.has_counter_service():
+				return "Buenas, ¿hay sitio para tomar algo?" if mood > 0.5 else "¡Llevamos un buen rato esperando sitio!"
 			return "Hola. ¿Queda mucho para que haya mesa?" if mood > 0.5 else "¡Llevamos un buen rato esperando mesa!"
 		CustomerGroup.State.YENDO_A_MESA:
 			return "¡Hola! Vamos a sentarnos."
@@ -191,13 +195,13 @@ static func choose(target: Dictionary, option_id: String, sim: RestaurantSim) ->
 				return "Un cafecito y como nuevo."
 			"cubrir_todo":
 				sim.set_manager_covering("todo")
-				return "A currar: cocina, mesas y limpieza, todo en uno."
+				return "¡A currar! Yo me encargo de todo."
 			"cubrir_cocina":
 				sim.set_manager_covering("cocina")
 				return "A los fogones."
 			"cubrir_sala":
 				sim.set_manager_covering("sala")
-				return "Manos a la obra: a atender mesas."
+				return "Voy a atender a los clientes."
 			"cubrir_almacen":
 				sim.set_manager_covering("almacen")
 				return "Cada cosa a su sitio: lo fresco, a la nevera."
@@ -232,7 +236,7 @@ static func choose(target: Dictionary, option_id: String, sim: RestaurantSim) ->
 			"pedido":
 				return "Perfecto, ahora le decimos."
 			"servir":
-				return "¡Gracias, tenemos hambre!"
+				return "¡Muchas gracias!"
 		return "Muy bien, gracias."
 	var first_time := not g.talked.has(option_id)
 	g.talked[option_id] = true
@@ -426,10 +430,12 @@ static func _work_report(s: StaffMember, sim: RestaurantSim) -> String:
 		if g.state == CustomerGroup.State.ESPERANDO_PEDIR or g.state == CustomerGroup.State.ESPERANDO_CUENTA or g.is_food_ready():
 			waiting += 1
 	if waiting == 0:
-		return "Tranquilo. Todas las mesas están atendidas."
-	if waiting <= 2:
-		return "Bien. Tengo %d mesa(s) pendiente(s)." % waiting
-	return "¡No damos abasto! Hay %d mesas esperando." % waiting
+		return "Todo tranquilo. Ya he atendido a todos."
+	if waiting == 1:
+		return "Bien. Me queda un grupo por atender."
+	if waiting == 2:
+		return "Bien. Me quedan dos grupos por atender."
+	return "¡No damos abasto! Hay %d grupos esperando." % waiting
 
 
 ## Cómo de cara ve un cliente la carta en general.

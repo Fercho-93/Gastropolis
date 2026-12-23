@@ -27,7 +27,7 @@ func _ready() -> void:
 	world.setup(Game.sim)
 	add_child(day_light)
 	day_light.setup(sun, $Fill, ($Environment as WorldEnvironment).environment, world)
-	camera.fit_layout(Game.sim.layout.size)
+	_frame_service()
 	hud.show_info("Toca: suelo = ir · persona = hablar · a ti = trabajar")
 	hud.toasts.pressed.connect(func(cell: Vector2i): camera.focus(Vector3(cell.x, 0, cell.y)))
 	add_child(build)
@@ -38,7 +38,7 @@ func _ready() -> void:
 	# obliga a verlo desde lejos).
 	hud.build_panel.done.connect(func():
 		build.exit()
-		camera.fit_layout(Game.sim.layout.size))
+		_frame_service())
 	# Desde el ordenador se puede ir directo a comprar algo (mesas, equipo de cocina...).
 	hud.computer.build_requested.connect(func(tab: String):
 		_enter_build()
@@ -197,6 +197,43 @@ func _drag_to_draw(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+## En un bar sin mesas, el centro del solar puede estar vacío y dejar a los
+## clientes ocultos por los controles superiores. Encuadra el mostrador.
+func _frame_service() -> void:
+	var sim := Game.sim
+	camera.fit_layout(sim.layout.size)
+	if not sim.layout.tables.is_empty() or not sim.has_counter_service():
+		return
+	var seats := sim.layout.counter_seats()
+	var area := Rect2(Vector2(seats[0]), Vector2.ZERO)
+	for seat in seats:
+		area = area.expand(Vector2(seat)).expand(Vector2(sim.layout.counter_target(seat)))
+	var center := area.get_center()
+	camera.size = minf(camera.size, IsoCamera.view_height(Vector2i(area.size) + Vector2i(4, 4)))
+	camera.focus(Vector3(center.x, 0.8, center.y))
+
+
+## El personal detrás de la vitrina puede quedar bajo el mismo punto de
+## pantalla. Se da prioridad a lo que se ve en primer plano.
+func _tapped_counter(screen_pos: Vector2, bot: Bot) -> bool:
+	var ray := camera.project_ray_origin(screen_pos)
+	var direction := camera.project_ray_normal(screen_pos)
+	for item in Game.sim.layout.furniture:
+		if item["tipo"] not in ["barra_bar", "fogoncillo_bar"]:
+			continue
+		var pos: Vector2i = item["celda"]
+		var counter := AABB(Vector3(pos.x - 0.5, 0, pos.y - 0.5), Vector3(1, 1.2, 1))
+		var hit = counter.intersects_ray(ray, direction)
+		if hit == null:
+			continue
+		if bot == null:
+			return true
+		var center := bot.global_position + Vector3.UP * 0.4 * bot.scale.y
+		if direction.dot(center - hit) > 0.3 * bot.scale.y:
+			return true
+	return false
+
+
 ## Un toque en el mundo: el ordenador se usa, las personas se consultan y el suelo es
 ## adonde va el gestor.
 func _on_tap(screen_pos: Vector2) -> void:
@@ -208,17 +245,20 @@ func _on_tap(screen_pos: Vector2) -> void:
 	var sim := Game.sim
 	var object_id: String = world.object_at(camera, screen_pos)
 	var bot: Bot = world.person_at(camera, screen_pos)
-	if bot != null and object_id == "":
+	if object_id != "":
+		sim.order_manager_use(object_id)
+		hud.follow_manager()
+		return
+	if _tapped_counter(screen_pos, bot):
+		hud.open_bar()
+		return
+	if bot != null:
 		if bot.role == Bot.Role.GESTOR:
 			hud.open_self_dialogue()
 		else:
 			sim.order_manager_talk(bot.entity, bot.member_index)
 			sim.manager.talk_name = _short_name(bot)
 			hud.follow_manager()
-		return
-	if object_id != "":
-		sim.order_manager_use(object_id)
-		hud.follow_manager()
 		return
 	var ground := camera.screen_to_ground(screen_pos)
 	var cell := Vector2i(roundi(ground.x), roundi(ground.z))

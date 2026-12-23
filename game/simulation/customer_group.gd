@@ -23,7 +23,7 @@ enum State {
 
 const STATE_NAMES := {
 	State.LLEGANDO: "Llegando",
-	State.EN_COLA: "Esperando mesa",
+	State.EN_COLA: "Esperando sitio",
 	State.YENDO_A_MESA: "Sentándose",
 	State.ESPERANDO_PEDIR: "Quiere pedir",
 	State.ESPERANDO_COMIDA: "Esperando la comida",

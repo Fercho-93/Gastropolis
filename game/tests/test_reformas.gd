@@ -8,6 +8,7 @@ static func run(t) -> void:
 	var start: Dictionary = data.sim_data("universitario", "mediano")
 	data.free()
 	_resize(t, start)
+	_restore_ground(t, start)
 	_terraces(t, start)
 	_furniture(t, start)
 	_shared_walls(t, start)
@@ -43,6 +44,27 @@ static func _resize(t, start: Dictionary) -> void:
 	t.check(shrink["problema"] == "" and layout.room_at(large.end - Vector2i.ONE).is_empty() and not layout.walls.has(Vector2i(15, 6)), "Reducir devuelve espacio a la sala")
 	sim.restore(before)
 	t.check(before == sim.snapshot(), "Deshacer recupera acabados y caja")
+
+
+static func _restore_ground(t, start: Dictionary) -> void:
+	var sim := RestaurantSim.new(start, 720, 5)
+	var layout := sim.layout
+	var room := Rect2i(3, 3, 4, 3)
+	var small := Rect2i(3, 3, 3, 3)
+	var corner := room.end - Vector2i.ONE
+	sim.paint_floor([room.position], "damero")
+	var original := layout.floors.duplicate()
+	t.check(LotBuilder.build_room(sim, room) == "", "Habitación con muros sobre césped y una baldosa previa")
+	var id: int = layout.room_at(room.position)["id"]
+	var before := sim.snapshot()
+	t.check(RoomRemodel.plan(sim, id, small, "comedor").problema == "" and sim.snapshot() == before,
+			"El plano de reducción mantiene intactos el suelo y la caja")
+	t.check(RoomRemodel.plan(sim, id, small, "comedor", RoomDoor.NONE, true).problema == ""
+			and layout.floors[corner] == LotPlan.GRASS, "Reducir una habitación devuelve el césped de la franja liberada")
+	t.check(RoomRemodel.plan(sim, id, room, "comedor", RoomDoor.NONE, true).problema == ""
+			and layout.floors[corner] == LotPlan.SLAB, "Ampliar vuelve a cubrir la franja")
+	t.check(sim.remove_room_at(room.position) == "" and layout.floors == original,
+			"Derribar tras reformar devuelve el césped y respeta la baldosa")
 
 
 static func _terraces(t, start: Dictionary) -> void:

@@ -46,7 +46,7 @@ static func _buy(t, sim: RestaurantSim, preset: Dictionary, rect: Rect2i, turns:
 			items.append({ "tipo": f["tipo"], "celda": f["celda"], "rot": f["rot"] })
 			cost += sim.furniture_price(f["tipo"])
 			t.check(sim.resale_value(f["uid"]) == sim.furniture_price(f["tipo"]), name + " devuelve el precio de compra en esta reforma")
-		for c in room["suelo_obra"]:
+		for c in room["suelo_anterior"]:
 			cost += layout.floor_catalog[layout.floors[c]]["precio"]
 		t.check(items == plan["equipo"], name + " muestra también los adornos que se pagan")
 		t.check(cost == plan["coste"] and is_equal_approx(before["money"] - sim.finances.money, cost), name + " cobra lo presupuestado")
@@ -54,6 +54,7 @@ static func _buy(t, sim: RestaurantSim, preset: Dictionary, rect: Rect2i, turns:
 			t.check(RoomDoor.existing(layout, rect) == [plan["puerta"]] and RoomDoor.has_access(layout, rect), name + " tiene la puerta prevista y se puede entrar")
 		elif preset["uso"] == "terraza" and rect.position == Vector2i.ZERO:
 			t.check(plan["bordes"].size() == rect.size.x + rect.size.y and plan["bordes"].all(func(e): return layout.walls[e].get("barandilla", false)), name + " completa la barandilla de la esquina")
+		t.check(sim.remove_room_at(rect.position) == "" and layout.floors == before["floors"], name + " devuelve el suelo original al derribar")
 	sim.restore(before)
 
 

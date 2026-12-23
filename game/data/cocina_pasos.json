@@ -60,6 +60,12 @@
 			{ "hasta": 0.6, "sitio": "encimera", "actividad": "cortar", "texto": "Cortando el pan" },
 			{ "hasta": 1.0, "sitio": "pase", "actividad": "alinar", "texto": "Añadiendo el aceite" }
 		],
+		"aceitunas": [
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "servir", "texto": "Sirviendo las aceitunas" }
+		],
+		"frutos_secos": [
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "servir", "texto": "Llenando un cuenco de frutos secos" }
+		],
 		"patatas_bravas": [
 			{ "hasta": 0.1, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo el tomate y el pimentón" },
 			{ "hasta": 0.32, "sitio": "encimera", "actividad": "cortar", "texto": "Cortando las patatas" },

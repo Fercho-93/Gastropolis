@@ -15,10 +15,11 @@ extends RefCounted
 ## el edificio ya estaba hecho: se le ponen las paredes de la derecha y de abajo al cargar.
 ## 4: la entrada de un solar es una puerta de una casilla.
 ## 5: baños con cabinas individuales; los inodoros sueltos de unos baños con varios pasan a cabina.
+## 6: cada habitación guarda el suelo que cubrió su obra, casilla a casilla.
 ## La IA de clientes, barrio y personal (vínculos, recuerdos de oídas, rasgos, necesidades,
 ## momentos y relaciones) no sube la versión: lo que falte en una partida antigua se crea
 ## al cargar (vínculos nuevos, rasgos fijos por el nombre de cada empleado, sin roces).
-const VERSION := 5
+const VERSION := 6
 
 
 ## La partida en un diccionario guardable (solo tipos básicos de Godot).
@@ -162,6 +163,8 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 					layout.walls[e] = WallPlan.segment("pared", RestaurantLayout.RAW_WALL)
 	if int(state.get("version", 1)) < 5:
 		Bathrooms.enclose_old_toilets(layout)
+	if int(state.get("version", 1)) < 6:
+		_restore_old_room_floors(layout)
 	layout.entrance_door = plan.get("puerta_entrada", "")
 	layout._next_uid = int(plan["siguiente_mueble"])
 	layout._next_room_id = int(plan["siguiente_habitacion"])
@@ -276,6 +279,30 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	if sim.competition != null:
 		sim._update_market(true)
 	return sim
+
+
+## Las partidas antiguas solo guardaban el acabado puesto por la obra. Si falta
+## suelo o parte del perímetro, suponemos que se construyó sobre hierba.
+## En un edificio terminado conservamos la solera para no impedir que abra.
+static func _restore_old_room_floors(layout: RestaurantLayout) -> void:
+	var grass := layout.floor_catalog.has(LotPlan.GRASS) and not LotPlan.missing(layout).is_empty()
+	for room in layout.rooms:
+		var previous := {}
+		var standard: String = layout.room_types.get(room["tipo"], {}).get("suelo", "")
+		var rect: Rect2i = room["rect"]
+		for x in range(rect.position.x, rect.end.x):
+			for y in range(rect.position.y, rect.end.y):
+				var c := Vector2i(x, y)
+				var current: String = layout.floors.get(c, "")
+				var own: String = room["suelo_obra"].get(c, "") if room.has("suelo_obra") else standard
+				# Las zonas libres no anotaban la solera que ponían sobre el césped.
+				if current == "" or (current != own and not (grass and current == LotPlan.SLAB)):
+					continue
+				var base := LotPlan.GRASS if grass else layout.base_floor(c)
+				if base != "" and base != current:
+					previous[c] = base
+		room["suelo_anterior"] = previous
+		room.erase("suelo_obra")
 
 
 ## La partida en bytes para el archivo, y al revés ({} si no es una partida que se pueda

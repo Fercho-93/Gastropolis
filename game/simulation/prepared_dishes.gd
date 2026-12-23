@@ -129,9 +129,9 @@ func request_batch(recipe_id: String) -> String:
 	if not sim.can_cook(recipe_id):
 		return "Falta equipo en la cocina"
 	if not sim.inventory.can_make(sim.recipes[recipe_id]):
-		return "No hay ingredientes: pídelos en Despensa"
+		return "Faltan ingredientes. Pídelos en Pedidos." if sim.pantry.plan()["barra"] else "Faltan ingredientes. Pídelos en Despensa."
 	if free_room() - _sum(requests) <= 0:
-		return "No caben más platos hechos: hace falta otra nevera"
+		return "No caben más raciones. Amplía la barra o añade una nevera."
 	requests[recipe_id] = int(requests.get(recipe_id, 0)) + int(batch_data(recipe_id)["raciones"])
 	return ""
 
@@ -163,6 +163,11 @@ func suggest(recipe_id: String) -> int:
 	if not can_prepare(recipe_id):
 		return 0
 	return ceili(float(sold[recipe_id])) if sold.has(recipe_id) else int(batch_data(recipe_id)["raciones"])
+
+
+## Al añadir una tapa, respeta el espacio reservado para las otras tandas.
+func suggest_for_bar(recipe_id: String) -> void:
+	set_target(recipe_id, mini(suggest(recipe_id), capacity() - _sum(targets)))
 
 
 ## Pone de objetivo lo recomendado en toda la carta. Si no cabe todo, se reparte el sitio.
@@ -237,7 +242,7 @@ func portions_in_stock(recipe_id: String) -> int:
 	var n := 999
 	var parts: Dictionary = sim.recipes[recipe_id]["ingredientes"]
 	for ingredient_id in parts:
-		n = mini(n, floori(sim.inventory.amount(ingredient_id) / float(parts[ingredient_id]) + 0.0001))
+		n = mini(n, floori((sim.inventory.amount(ingredient_id) + Inventory.EPSILON) / float(parts[ingredient_id])))
 	return n
 
 

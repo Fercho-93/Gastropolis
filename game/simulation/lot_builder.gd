@@ -143,11 +143,11 @@ static func build_room(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = Restau
 	if plan["problema"] != "":
 		return plan["problema"]
 	WallPlan.build_border(sim.layout, plan)
-	LotPlan.slab_rect(sim.layout, rect)
+	var room := {}
 	if rect.size != sim.layout.size:
 		sim.layout.add_room(RoomUsage.DEFAULT, rect, true)
-		# La obra solo añade solera. El suelo que ya se había pagado se queda al derribar.
-		sim.layout.room_at(rect.position)["suelo_obra"] = {}
+		room = sim.layout.room_at(rect.position)
+	sim.layout.set_floor(plan["suelo"], LotPlan.SLAB, room)
 	_pay(sim, plan["coste"])
 	return ""
 

@@ -55,7 +55,7 @@ static func plan(sim: RestaurantSim, id: int, rect: Rect2i, tipo: String, wish :
 		out["retirados"].append(e)
 	var changed := room_by_id(layout, id)
 	if id == 0:
-		changed = { "id": layout._next_room_id, "rect": rect, "tipo": tipo }
+		changed = { "id": layout._next_room_id, "rect": rect, "tipo": tipo, "suelo_anterior": {} }
 		layout.rooms.append(changed)
 	else:
 		changed["rect"] = rect
@@ -254,13 +254,11 @@ static func _floor(sim: RestaurantSim, room: Dictionary, changed: Dictionary, ou
 	var material: String = layout.room_types[changed["tipo"]]["suelo"]
 	# Solo se retira lo que puso la obra, aunque la terraza se haya acristalado
 	# y su suelo original ya no coincida con el que trae una galería nueva.
-	var fitted := {}
-	if old.has_area():
-		for c in RoomDemolition.floor_reset(layout, room):
-			if not rect.has_point(c):
-				layout.floors[c] = layout.base_floor(c)
-			else:
-				fitted[c] = layout.floors[c]
+	var previous: Dictionary = changed["suelo_anterior"]
+	for c in room.get("suelo_anterior", {}):
+		if not rect.has_point(c):
+			layout.floors[c] = previous[c]
+			previous.erase(c)
 	for x in range(rect.position.x, rect.end.x):
 		for y in range(rect.position.y, rect.end.y):
 			var c := Vector2i(x, y)
@@ -275,6 +273,5 @@ static func _floor(sim: RestaurantSim, room: Dictionary, changed: Dictionary, ou
 					use = material
 			if layout.floors.get(c, "") != use and layout.floor_catalog.has(use):
 				out["suelos"] += float(layout.floor_catalog[use]["precio"])
+				previous[c] = layout.floors[c]
 				layout.floors[c] = use
-				fitted[c] = use
-	changed["suelo_obra"] = fitted

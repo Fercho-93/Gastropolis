@@ -26,8 +26,8 @@ static func _bar(t, sim: RestaurantSim) -> void:
 	var uid: int = layout.furniture_at(Vector2i(3, 1))["uid"]
 	t.check(sim.sell_furniture(uid) == "", "Se puede quitar un tramo intermedio")
 	styles = RoomModels.bar_styles(layout)
-	t.check(styles.get(Vector2i(2, 1)) == "barra_tapas" and not styles.has(Vector2i(4, 1)),
-			"Al separar la barra se reparten de nuevo los accesorios")
+	t.check(styles.get(Vector2i(2, 1)) == "barra_tapas" and styles.get(Vector2i(4, 1)) == "barra_corta",
+			"Al separar la barra el tramo suelto tiene tirador y vitrina")
 	t.check(layout.catalog["barra_bar"]["estilo"] == "barra_bar", "No se altera el modelo del catálogo")
 
 
@@ -70,11 +70,14 @@ static func _cold_island(t, sim: RestaurantSim) -> void:
 ## altura, también al pasar a la mesa normal. El plato de los niños sigue apoyado.
 static func _service(t, sim: RestaurantSim) -> void:
 	t.check(sim.buy_furniture("mesa_alta_2", Vector2i(4, 6), 0) == "", "Se instala una mesa alta para el servicio")
+	t.check(sim.buy_furniture("taburete", Vector2i(3, 1), 0) == "", "Cabe un taburete de costado entre los dos tramos")
 	var world = load("res://scenes/world3d/restaurant_world.gd").new()
 	world.sim = sim
 	world._furniture_root = Node3D.new()
 	world.add_child(world._furniture_root)
 	world._rebuild_placed_furniture()
+	_display(t, sim, world._bar_slots)
+	_counter_service(t, sim, world)
 	var bot := Bot.new()
 	bot.setup(Bot.Role.CLIENTE, 1)
 	var group := CustomerGroup.new()
@@ -101,3 +104,91 @@ static func _service(t, sim: RestaurantSim) -> void:
 	t.check((bot.scale * bot._table_plate.position).is_equal_approx(Bot.TABLE_PLATE), "La vajilla del niño no baja del tablero")
 	bot.free()
 	world.free()
+
+
+## Dos comensales de la fila y otro en un lateral. Cada tapa y cada vaso se
+## quedan sobre la encimera de su comensal, también si se levanta o es un niño.
+static func _counter_service(t, sim: RestaurantSim, world) -> void:
+	var group := CustomerGroup.new()
+	group.size = 3
+	group.child_member = 1
+	group.table = RestaurantLayout.Table.new()
+	group.table.counter = true
+	group.table.seats = [Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 1)]
+	for seat in group.table.seats:
+		group.members.append(Mover.new(seat))
+		group.table.counter_cells.append(sim.layout.counter_target(seat))
+	group.table.cell = group.table.counter_cells[0]
+	sim.groups.append(group)
+	sim.customers.ai.ensure(group)
+	group.items = [{"quien": 0, "receta": "croquetas"}, {"quien": 0, "receta": "cana"},
+			{"quien": 1, "receta": "aceitunas"}, {"quien": 2, "receta": "agua_mineral"}]
+	var view := KitchenView.new()
+	view.setup(sim)
+	group.set_state(CustomerGroup.State.ESPERANDO_COMIDA)
+	view.refresh()
+	t.check(view.shown.is_empty(), "Las consumiciones pendientes aún no están en la encimera")
+	group.set_state(CustomerGroup.State.COMIENDO)
+	for i in group.size:
+		var mind := group.mind_of(i)
+		mind.drink_left = 1.0 if i != 1 else 0.0
+		mind.eat_left = 5.0 if i != 2 else 0.0
+		mind.eat_kind = "plato" if i != 2 else ""
+		var bot := Bot.new()
+		bot.setup(Bot.Role.CLIENTE, i)
+		world._sync_customer(bot, group, i)
+		bot._animate()
+		var seat := group.table.seats[i]
+		var to_counter := group.table.counter_cells[i] - seat
+		var wanted := Vector3(seat.x, RoomModels.STOOL_RISE, seat.y) + Vector3(to_counter.x, 0, to_counter.y) * RoomModels.STOOL_INSET
+		t.check(bot.pose == Bot.Pose.SENTADO and bot.position.is_equal_approx(wanted)
+				and is_equal_approx(bot._target_yaw, atan2(-to_counter.x, -to_counter.y)),
+				"El cliente %d mira a su propio tramo y está a la altura de su taburete" % i)
+		t.check(bot.eating == (i != 2) and not bot._table_plate.visible, "Sin vajilla duplicada en el cliente de barra")
+		bot.free()
+	view.refresh()
+	var positions: Array[Vector3] = []
+	for spot in view.shown.values():
+		positions.append(spot.transform * spot.get_child(0).position)
+	t.check(positions.size() == 4 and positions.has(Vector3(1, 0.945, 1.34)) and positions.has(Vector3(2, 0.945, 1.34))
+			and positions.has(Vector3(1.19, 0.945, 1.34)), "Dos tapas y dos bebidas se apoyan delante de sus taburetes")
+	var side := group.table.counter_cells[2]
+	var origin := Vector3(side.x, 0, side.y)
+	t.check(positions.any(func(p: Vector3): return (p - origin).abs().is_equal_approx(Vector3(0.34, 0.945, 0.19))),
+			"La bebida del lateral queda en su lado del mostrador")
+	group.minds[0].eat_left = 0.0
+	group.minds[2].drink_left = 0.0
+	view.refresh()
+	t.check(view.shown.size() == 2, "Se retiran solo las consumiciones terminadas")
+	group.table = null
+	view.refresh()
+	t.check(view.shown.is_empty(), "Después de pagar el mostrador queda libre")
+	sim.groups.erase(group)
+	view.free()
+
+
+static func _display(t, sim: RestaurantSim, slots: Array[Node3D]) -> void:
+	var view := KitchenView.new()
+	sim.add_dish("aceitunas")
+	sim.add_dish("croquetas")
+	sim.inventory.stock["aceitunas"] = 2.0 * float(sim.recipes["aceitunas"]["ingredientes"]["aceitunas"])
+	sim.prepared.add("croquetas", 1, 80.0)
+	view.setup(sim, slots)
+	var full := func(slot: Node3D): return slot.get_child_count() == 1
+	var stocked := slots.filter(full)
+	t.check(slots.size() == 12 and stocked.size() == 3, "Las dos vitrinas se reparten las tres tapas sin duplicarlas")
+	if stocked.size() == 3:
+		var first: Node = stocked[0].get_child(0)
+		view.refresh()
+		t.check(first.get_meta("receta") == "croquetas" and stocked[0].get_child(0) == first,
+				"Se exponen las tapas cocinadas sin volver a crear sus mallas en cada refresco")
+	sim.inventory.consume(sim.recipes["aceitunas"])
+	sim.prepared.take("croquetas")
+	view.refresh()
+	stocked = slots.filter(full)
+	t.check(stocked.size() == 1 and stocked[0].get_child(0).get_meta("receta") == "aceitunas",
+			"Al servir una de cada quedan solo las últimas aceitunas")
+	sim.inventory.consume(sim.recipes["aceitunas"])
+	view.refresh()
+	t.check(not slots.any(full), "Las vitrinas quedan vacías cuando se agotan las tapas")
+	view.free()

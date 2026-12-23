@@ -78,17 +78,3 @@ static func raise_building(layout: RestaurantLayout) -> void:
 		layout.floors[c] = SLAB
 	layout._rebuild()
 	layout._recompute_finish_effects()
-
-
-## Pone solera en las casillas de césped de este rectángulo (la herramienta de habitación).
-static func slab_rect(layout: RestaurantLayout, rect: Rect2i) -> int:
-	var n := 0
-	for x in range(rect.position.x, rect.end.x):
-		for y in range(rect.position.y, rect.end.y):
-			var c := Vector2i(x, y)
-			if layout.floors.get(c, "") == GRASS:
-				layout.floors[c] = SLAB
-				n += 1
-	if n > 0:
-		layout._recompute_finish_effects()
-	return n

@@ -17,13 +17,70 @@ func _init(screen: ComputerScreen) -> void:
 func build() -> void:
 	var sim := Game.sim
 	if sim.menu.is_empty():
-		ui._card("Aún no hay nada que cocinar", "", "chef")
-		ui._line("Elige primero los platos de tu carta y pide el género: aquí verás los que hay hechos y los que faltan.", 22, ComputerScreen.WARN)
+		ui._card("Prepara la carta del bar" if ui.at_bar() else "Aún no hay nada que cocinar", "", "chef")
+		ui._line("Elige la carta y pide el género para ver aquí cuántas raciones puedes servir.", 22, ComputerScreen.WARN)
 		ui._row().add_child(ui._button("Ir a la carta", "primario", ui._show.bind("carta"), Vector2(240, 60)))
 		return
+	if ui.at_bar():
+		_bar_card()
+		if not sim.layout.bar_stove() and not sim.layout.kitchen_works():
+			ui._card("¿Quieres cocinar tapas?", "Coloca un fogoncillo en la barra para hacer tortilla, croquetas y bravas.", "chef")
+			ui._card_action("Ver equipo", "hammer", ui._go_build.bind("equipo"))
+			return
 	_dishes_card()
 	_kitchen_card()
-	_fresh_card()
+	if not ui.at_bar():
+		_fresh_card()
+
+
+## Con el panel abierto, las cifras se actualizan al tomar cada comanda.
+## Dos recetas pueden compartir ingredientes, por eso no se suman sus raciones.
+func _bar_card() -> void:
+	var sim := Game.sim
+	var orders := sim.customers.orders
+	var drinks: Array[String] = []
+	var snacks: Array[String] = []
+	for id in sim.menu:
+		if orders.poured(id):
+			drinks.append(id)
+		elif orders.bar_snack(id):
+			snacks.append(id)
+	ui._card("Existencias de barra", "Las bebidas y tapas frías se cuentan según el género disponible. De las calientes solo se cuentan las raciones ya hechas.", "cloche")
+	ui._card_action("Reponer género", "cart", ui._show.bind("pedidos"))
+	var columns := ui._row(36)
+	_stock_column(columns, "Bebidas", drinks)
+	_stock_column(columns, "Tapas y raciones", snacks)
+	var waiting := floori(sim.inventory.amount("bebidas"))
+	if waiting > 0 or sim.stock_targets.get("bebidas", 0) > 0:
+		ui._line("Copas reservadas para la espera · %d disponibles" % waiting, 19, ComputerScreen.DIM if waiting > 0 else ComputerScreen.WARN)
+
+
+func _stock_column(parent: Container, title: String, ids: Array[String]) -> void:
+	var column := GridContainer.new()
+	column.columns = 3
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("v_separation", 6)
+	parent.add_child(column)
+	var name := ui._label(title, 21, ComputerScreen.ACCENT, false)
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_child(name)
+	for text in ["Listas", "Salidas hoy"]:
+		var heading := ui._fixed_label(text, 17, ComputerScreen.DIM, 108)
+		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		column.add_child(heading)
+	if ids.is_empty():
+		column.add_child(ui._label("Sin opciones en la carta", 19, ComputerScreen.MUTED))
+		return
+	var sim := Game.sim
+	for id in ids:
+		column.add_child(ui._label(sim.recipes[id]["nombre"], 21, ComputerScreen.TEXT))
+		var left := sim.customers.orders.display_portions(id)
+		var available := ui._label(str(left), 22, ComputerScreen.GOOD if left > 0 else ComputerScreen.WARN, false)
+		available.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		column.add_child(available)
+		var sold := ui._label(str(sim.day_stats["platos"].get(id, 0)), 21, ComputerScreen.MUTED, false)
+		sold.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		column.add_child(sold)
 
 
 # --- Inventario de platos ---------------------------------------------------------------------
@@ -36,8 +93,13 @@ func _dishes_card() -> void:
 	for id in made.ready:
 		if not ids.has(id):
 			ids.append(id)
-	ui._card("Platos hechos · %d de %d raciones en la nevera" % [made.total(), made.capacity()],
-			"Adelanta platos en los ratos tranquilos: al pedirlos salen en un momento. Lo que no se venda a tiempo, se tira.", "cloche")
+	if ui.at_bar() and ids.is_empty():
+		ui._card("Tandas de tapas", "Añade tortilla, croquetas o bravas a la carta para preparar tandas.", "chef")
+		ui._card_action("Ver carta", "cloche", ui._show.bind("carta"))
+		return
+	var title := "Vitrina · %d de %d raciones" if ui.at_bar() else "Platos hechos · %d de %d raciones en la nevera"
+	ui._card(title % [made.total(), made.capacity()],
+			"Elige cuántas raciones quieres tener listas. Cuando baje la reserva y no queden comandas, se preparará otra tanda.", "cloche")
 	if ids.is_empty():
 		ui._line("Ningún plato de tu carta se puede dejar hecho: se cocinan todos al momento.", 22, ComputerScreen.MUTED)
 		return
@@ -75,7 +137,7 @@ func _dish_row(id: String) -> void:
 
 	var cooking := made.cooking(id)
 	var ordered := made.ordered(id)
-	row.add_child(_cell(str(cooking) if cooking > 0 else "—", "%d para mesas" % ordered if ordered > 0 else "", COLUMNS[2][1],
+	row.add_child(_cell(str(cooking) if cooking > 0 else "—", "%d en comanda" % ordered if ordered > 0 else "", COLUMNS[2][1],
 			ComputerScreen.BLUE if cooking > 0 else ComputerScreen.FAINT))
 
 	if not on_menu:
@@ -102,7 +164,7 @@ func _dish_row(id: String) -> void:
 				made.set_target(id, target + step)
 				ui._show("cocina"), made.capacity() > 0))
 
-	var missing := sim.layout.missing_equipment(recipe.get("equipo", []))
+	var missing := sim.kitchen.missing_for(id)
 	if not missing.is_empty():
 		row.add_child(ui._chip("Falta " + ", ".join(missing), ComputerScreen.WARN))
 	elif made.requests.has(id):
@@ -146,12 +208,19 @@ static func someone_cooks() -> bool:
 
 func _kitchen_card() -> void:
 	var sim := Game.sim
-	ui._card("Ahora en la cocina", "Primero salen las comandas de las mesas; con la cola vacía, se adelantan platos.", "chef")
+	if ui.at_bar():
+		ui._card("Quién cocina", "Elige Hacer de todo para cocinar y atender a los clientes. Si alguien más atiende, puedes dedicarte a cocinar.", "chef")
+	else:
+		ui._card("Ahora en la cocina", "Primero salen las comandas. Cuando no quedan pedidos pendientes, se adelantan platos.", "chef")
 	if not someone_cooks():
 		var row := ui._row()
 		var info := ui._label("Nadie está cocinando. Contrata a un cocinero o ponte tú.", 22, ComputerScreen.WARN)
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(info)
+		if ui.at_bar():
+			row.add_child(ui._button("Hacer de todo", "secundario", func():
+				ui.close()
+				sim.set_manager_covering("todo"), Vector2(220, 60)))
 		row.add_child(ui._button("Ponerme a cocinar", "primario", func():
 			ui.close()
 			sim.set_manager_covering("cocina"), Vector2(280, 60)))
@@ -164,7 +233,7 @@ func _kitchen_card() -> void:
 		_cook_row("Tú", mine, "Pendiente de la cocina")
 	var waiting := sim.kitchen_queue.size()
 	if waiting > 0:
-		ui._line("En cola: %d plato(s) de las mesas." % waiting, 20, ComputerScreen.WARN if sim.kitchen.is_swamped() else ComputerScreen.DIM)
+		ui._line("Platos en cola · %d" % waiting, 20, ComputerScreen.WARN if sim.kitchen.is_swamped() else ComputerScreen.DIM)
 
 
 func _cook_row(who: String, tickets: Array, idle: String) -> void:
@@ -198,4 +267,4 @@ func _fresh_card() -> void:
 				ComputerScreen.MUTED if portions > 0 else ComputerScreen.WARN, 240))
 		var ordered := sim.prepared.ordered(id)
 		if ordered > 0:
-			row.add_child(ui._chip("%d para mesas" % ordered, ComputerScreen.BLUE))
+			row.add_child(ui._chip("%d en comanda" % ordered, ComputerScreen.BLUE))

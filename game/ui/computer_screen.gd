@@ -22,6 +22,12 @@ const MODULES := {
 	"barrio": ["Barrio", "Licencia, competencia y clientela de la zona."],
 	"finanzas": ["Finanzas", "Ingresos, gastos y cómo van los últimos días."],
 }
+## El mostrador da acceso a las gestiones del servicio sin mandar al gestor al despacho.
+const BAR_MODULES := {
+	"carta": ["Carta y precios", "Con la carta de bar, los clientes pueden comer y beber en los taburetes del mostrador."],
+	"pedidos": ["Pedidos", "Compra género y consulta el espacio que queda bajo la barra."],
+	"cocina": ["Vitrina y tandas", "Consulta las existencias durante el servicio y prepara más raciones."],
+}
 ## Secciones que cambian solas con el tiempo y se refrescan mientras se miran.
 const LIVE_MODULES := ["resumen", "pedidos", "cocina", "finanzas"]
 
@@ -45,6 +51,10 @@ const MODULE_ICONS := {
 
 var _tabs := {}
 var _badges := {}
+var _sections := MODULES
+var _heading: Label
+var _office_chip: PanelContainer
+var _keys: Label
 var _content: VBoxContainer
 ## Dónde se añaden las líneas: el contenido o la tarjeta abierta.
 var _target: Container
@@ -86,8 +96,10 @@ func _ready() -> void:
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 14)
 	heading.add_child(title_row)
-	title_row.add_child(UiStyle.label("Oficina", 42, TEXT, 900))
-	title_row.add_child(UiStyle.chip("Sede de gestión", UiStyle.BLUE_DARK, "", 20, UiStyle.BLUE_SOFT))
+	_heading = UiStyle.label("Oficina", 42, TEXT, 900)
+	title_row.add_child(_heading)
+	_office_chip = UiStyle.chip("Sede de gestión", UiStyle.BLUE_DARK, "", 20, UiStyle.BLUE_SOFT)
+	title_row.add_child(_office_chip)
 	_time_hint = UiStyle.label("", 20, DIM, 700)
 	heading.add_child(_time_hint)
 	_pause = _button("Pausar", "secundario", func(): Game.clock.toggle_pause(), Vector2(190, 68), 24)
@@ -139,10 +151,10 @@ func _ready() -> void:
 		menu.add_child(b)
 		_tabs[id] = b
 		_badges[id] = badge
-	var keys := UiStyle.label("Teclas 1-8: secciones\nEsc: volver al local", 18, FAINT, 700)
-	keys.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	keys.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	menu.add_child(keys)
+	_keys = UiStyle.label("", 18, FAINT, 700)
+	_keys.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_keys.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	menu.add_child(_keys)
 
 	# Contenido: título de la sección, para qué sirve y lo que tiene.
 	var right := VBoxContainer.new()
@@ -177,7 +189,7 @@ func _ready() -> void:
 
 ## Abre una sección concreta (desde la barra de abajo del juego).
 func show_module(id: String) -> void:
-	if MODULES.has(id):
+	if _sections.has(id):
 		_show(id)
 
 
@@ -186,11 +198,27 @@ func pending_count() -> int:
 	return _todo_items().filter(func(i: Dictionary): return i["nivel"] != "info").size()
 
 
-func open() -> void:
+func open(id := "", from_bar := false) -> void:
+	if at_bar() != from_bar:
+		_scroll.scroll_vertical = 0
+	_sections = BAR_MODULES if from_bar else MODULES
+	_heading.text = "Barra" if from_bar else "Oficina"
+	_office_chip.visible = not from_bar
+	_keys.text = "1–%d  Cambiar de sección\nEsc  Volver al local" % _sections.size()
+	for key in _tabs:
+		_tabs[key].visible = _sections.has(key)
+		if _sections.has(key):
+			_tabs[key].text = _sections[key][0]
 	_sliding = false
 	show()
 	_message.text = ""
-	_show(_current)
+	if not _sections.has(id):
+		id = _current if _sections.has(_current) else _sections.keys()[0]
+	_show(id)
+
+
+func at_bar() -> bool:
+	return _sections == BAR_MODULES
 
 
 func close() -> void:
@@ -207,8 +235,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	var index: int = event.keycode - KEY_1
-	if index >= 0 and index < MODULES.size():
-		_show(MODULES.keys()[index])
+	if index >= 0 and index < _sections.size():
+		_show(_sections.keys()[index])
 		get_viewport().set_input_as_handled()
 
 
@@ -231,8 +259,8 @@ func _show(id: String) -> void:
 	var saved := _scroll.scroll_vertical if id == _current else 0
 	_current = id
 	_tabs[id].button_pressed = true
-	_title.text = MODULES[id][0]
-	_subtitle.text = MODULES[id][1]
+	_title.text = _sections[id][0]
+	_subtitle.text = _sections[id][1]
 	for child in _content.get_children():
 		_content.remove_child(child)
 		child.queue_free()
@@ -260,7 +288,7 @@ func _update_header() -> void:
 	_pause.text = "Reanudar" if paused else "Pausar"
 	_pause.icon = UiStyle.icon("play" if paused else "pause")
 	_time_hint.text = "%s · %02d:%02d · %s" % [Calendar.short_text(Game.clock.get_day() - 1), Game.clock.get_hour(), Game.clock.get_minute(),
-			"tiempo en pausa" if paused else "el tiempo sigue corriendo mientras usas el ordenador"]
+			"tiempo en pausa" if paused else "el tiempo sigue corriendo"]
 	_time_hint.add_theme_color_override("font_color", ACCENT if paused else DIM)
 
 
@@ -328,13 +356,21 @@ func _todo_items() -> Array[Dictionary]:
 		items.append(_todo("urgente", "Completa el local", "En Construir → Muros elige Edificio entero o Patio al aire libre para completar el perímetro y el suelo.",
 				"", "Ir a Construir", _go_build.bind("tabiques")))
 	var to_build := sim.missing_essentials().filter(func(t: String): return not building.has(t))
+	var bar_menu := sim.menu.is_empty() or sim.customers.orders.bar_service(true)
 	if not to_build.is_empty():
-		items.append(_todo("urgente", "Te falta construir: %s" % ", ".join(to_build), "En Construir › Habitaciones encontrarás la despensa y la cocina. Para bebidas y tapas frías basta una barra equipada en lugar de la cocina.",
-				"", "Ir a Construir", _go_build.bind("habitaciones")))
+		var tip := "El restaurante necesita una despensa equipada y una cocina con fogón y pase."
+		if bar_menu:
+			tip = "Para abrir un bar sin mesas, coloca un taburete junto al mostrador y deja espacio para servir."
+		var tab := "equipo" if bar_menu and sim.pantry.plan()["barra"] else "habitaciones"
+		items.append(_todo("urgente", "Te falta construir: %s" % ", ".join(to_build), tip,
+				"", "Ir a Construir", _go_build.bind(tab)))
 	if sim.menu.is_empty():
-		items.append(_todo("urgente", "Haz la carta", "Sin ningún plato en la carta no puedes abrir.", "carta", "Elegir platos", _show.bind("carta")))
-	if sim.layout.tables.is_empty():
-		items.append(_todo("urgente", "Pon mesas en el comedor", "Sin mesas no se puede sentar nadie.", "", "Ir a Construir", _go_build.bind("mesas")))
+		items.append(_todo("urgente", "Haz la carta", "Elige al menos una bebida o un plato para abrir.", "carta", "Elegir carta", _show.bind("carta")))
+	elif sim.layout.tables.is_empty() and not sim.has_counter_service():
+		if not bar_menu:
+			items.append(_todo("urgente", "Pon una mesa en el comedor", "Necesitas una mesa para servir esta carta de restaurante.", "", "Ir a Construir", _go_build.bind("mesas")))
+		elif to_build.is_empty():
+			items.append(_todo("urgente", "Prepara sitio para los clientes", "Pon un taburete junto al mostrador o añade una mesa.", "", "Ir a Construir", _go_build.bind("equipo")))
 	var blocked := sim.dishes_without_equipment()
 	if not blocked.is_empty():
 		var missing: Array[String] = []
@@ -342,8 +378,11 @@ func _todo_items() -> Array[Dictionary]:
 			for tag in entry["falta"]:
 				if not missing.has(tag):
 					missing.append(tag)
-		items.append(_todo("aviso", "Falta equipo de cocina para %d plato(s)" % blocked.size(), "Necesitas: %s." % ", ".join(missing),
-				"carta", "Comprar equipo", _go_build.bind("cocina")))
+		var hot_bar: bool = sim.pantry.plan()["barra"] and not sim.layout.kitchen_works() \
+				and blocked.all(func(d): return sim.customers.orders.hot_snack(d["receta"]))
+		var detail := "Coloca un fogoncillo en la barra." if hot_bar else "Necesitas: %s." % ", ".join(missing)
+		items.append(_todo("aviso", "Falta equipo para %d plato(s)" % blocked.size(), detail,
+				"carta", "Comprar equipo", _go_build.bind("equipo" if hot_bar else "cocina")))
 	if sim.needs_order():
 		var level := "urgente" if not sim.dishes_without_stock().is_empty() else "aviso"
 		items.append(_todo(level, "Haz el pedido a los proveedores", "Unos %d €. Llega %s." % [roundi(sim.order_cost()), sim.next_delivery_text()],
@@ -672,19 +711,38 @@ func _menu_module() -> void:
 	var on_menu: Array = sim.recipes.keys().filter(func(id: String): return sim.menu.has(id))
 	var others: Array = sim.recipes.keys().filter(func(id: String): return not sim.menu.has(id))
 
-	var service := "Restaurante" if sim.customers.orders.has_mains() else "Tapeo con cocina"
-	if sim.customers.orders.bar_service():
-		service = "Bebidas y tapas frías"
+	var orders := sim.customers.orders
+	var service := "Restaurante" if orders.has_mains() else "Tapeo con cocina"
+	if orders.bar_service():
+		service = "Bar de tapas" if on_menu.any(orders.hot_snack) else "Bebidas y tapas frías"
 	if sim.menu.is_empty():
 		service = "Elige el servicio"
-	_card("Tu carta · %d %s · %s" % [on_menu.size(), "opción" if on_menu.size() == 1 else "opciones", service], "Cambia el precio con − y +. El margen descuenta los ingredientes. Sin fogones puedes servir bebidas y tapas frías con barra, despensa y mesas.", "fork_knife")
-	if not sim.customers.orders.bar_service() or on_menu.size() < sim.customers.orders.bar_menu().size():
+	var detail := "Cambia los precios con − y +. El margen descuenta los ingredientes."
+	if at_bar() or not sim.layout.kitchen_works():
+		detail = "La barra guarda las bebidas y las tapas. Para servir tortilla, croquetas o bravas, añade un fogoncillo en Decorar → Equipo."
+		if orders.can_heat_tapas():
+			detail = "Puedes cocinar tortilla, croquetas y bravas por tandas. Ajusta las raciones en la vitrina."
+	if at_bar() and (sim.menu.is_empty() or orders.bar_service(true)):
+		var seats := sim.layout.counter_seats().size()
+		if seats == 0:
+			detail = "Para servir en la barra, coloca un taburete pegado al mostrador y deja espacio para atender."
+		else:
+			detail = ("1 plaza en barra. " if seats == 1 else "%d plazas en barra. " % seats) + detail
+	_card("Tu carta · %d %s · %s" % [on_menu.size(), "opción" if on_menu.size() == 1 else "opciones", service], detail, "fork_knife")
+	if at_bar():
+		_card_action("Pedir género", "cart", _show.bind("pedidos"))
+	if not orders.bar_service() or on_menu.size() < orders.bar_menu().size():
 		var quick := _row()
 		var launch := _button("Carta de bar", "secundario", func(): _confirm_bar_menu(quick), Vector2(214, 54))
 		quick.add_child(launch)
-		quick.add_child(_label("Bebidas, café, pincho de queso y pan con aceite", 20, DIM, false))
+		var list := "Bebidas, café, pinchos, aceitunas y frutos secos"
+		if orders.can_heat_tapas():
+			list += ", con tortilla, croquetas y bravas"
+		var offer := _label(list, 20, DIM)
+		offer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		quick.add_child(offer)
 	if on_menu.is_empty():
-		_line("Aún no tienes platos: añade alguno de la lista de abajo. Sin carta no puedes abrir.", 22, WARN)
+		_line("Elige al menos una bebida o un plato para abrir.", 22, WARN)
 	else:
 		var head := _row()
 		for col in [["Plato", 320], ["Precio", 230], ["Coste", 100], ["Margen", 170], ["Estado", 0]]:
@@ -698,6 +756,10 @@ func _menu_module() -> void:
 	for id in others:
 		_new_dish_row(id)
 
+	if at_bar() and not sim.layout.kitchen_works():
+		_card("Equipo de barra", "Amplía el mostrador para guardar más género o coloca un fogoncillo para cocinar tapas.", "chef")
+		_card_action("Ver equipo", "hammer", _go_build.bind("equipo"))
+		return
 	_card("Equipo de cocina", "Cada plato necesita su equipo (fuego, horno, plancha, nevera). Más equipo = más platos a la vez y más rápido.", "chef")
 	var tags: PackedStringArray = []
 	for tag in sim.layout.kitchen_tags:
@@ -736,7 +798,7 @@ func _dish_row(id: String) -> void:
 	var margin := _fixed_label("%s € · %d %%" % [_euros(price - cost), roundi((1.0 - ratio) * 100.0)], 22, margin_color, 170)
 	margin.tooltip_text = "Te queda un %d %% del precio" % roundi((1.0 - ratio) * 100.0)
 	row.add_child(margin)
-	var missing := sim.layout.missing_equipment(recipe.get("equipo", []))
+	var missing := sim.kitchen.missing_for(id)
 	var status: Label
 	if not missing.is_empty():
 		status = _chip("Falta " + ", ".join(missing), WARN)
@@ -744,6 +806,8 @@ func _dish_row(id: String) -> void:
 		status = _chip("%d hecho(s)" % sim.prepared.count(id), GOOD)
 	elif not sim.inventory.can_make(recipe):
 		status = _chip("Sin ingredientes", WARN)
+	elif sim.customers.orders.hot_snack(id) and not sim.customers.orders.available(id):
+		status = _chip("Nadie cocina", WARN)
 	else:
 		status = _chip("Listo", GOOD)
 	var holder := HBoxContainer.new()
@@ -757,24 +821,23 @@ func _dish_row(id: String) -> void:
 
 
 func _confirm_bar_menu(row: HBoxContainer) -> void:
+	if Game.sim.menu.is_empty() or Game.sim.customers.orders.bar_service():
+		_use_bar_menu()
+		return
 	for child in row.get_children():
 		row.remove_child(child)
 		child.queue_free()
-	var note := _label("Se quitarán los platos de cocina y sus objetivos de preparación.", 20, WARN)
+	var note := _label("Se retirarán las recetas que no puedes servir en la barra y sus objetivos de preparación.", 20, WARN)
 	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(note)
-	row.add_child(_button("Usar carta de bar", "primario", func():
-		var sim := Game.sim
-		var dishes := sim.customers.orders.bar_menu()
-		for id in dishes:
-			if not sim.menu.has(id):
-				sim.add_dish(id)
-		for id in sim.menu.keys():
-			if not dishes.has(id):
-				sim.remove_dish(id)
-		_notify("Carta de bar lista. Revisa las existencias en la despensa.")
-		_show("carta")))
+	row.add_child(_button("Usar carta de bar", "primario", _use_bar_menu))
 	row.add_child(_button("Cancelar", "secundario", _show.bind("carta")))
+
+
+func _use_bar_menu() -> void:
+	Game.sim.use_bar_menu()
+	_notify("Carta de bar lista. Revisa las existencias en Pedidos." if at_bar() else "Carta de bar lista. Revisa las existencias en la despensa.")
+	_show("carta")
 
 
 func _new_dish_row(id: String) -> void:
@@ -787,13 +850,15 @@ func _new_dish_row(id: String) -> void:
 	name.add_child(_label(recipe["nombre"], 24, MUTED, false))
 	var needs: Array = recipe.get("equipo", [])
 	var equipment := "Se sirve en barra" if sim.customers.orders.direct(id) else ("Necesita " + (", ".join(needs) if not needs.is_empty() else "cocina"))
+	if sim.customers.orders.hot_snack(id):
+		equipment = "Fogoncillo o cocina"
 	name.add_child(_label(equipment + (" · se puede adelantar" if sim.prepared.can_prepare(id) else ""), 17, FAINT, false))
 	row.add_child(name)
 	row.add_child(_fixed_label("se suele cobrar %s €" % _euros(_fair_price(id)), 20, DIM, 230))
 	row.add_child(_fixed_label("coste %s €" % _euros(sim.suppliers.dish_cost(recipe)), 20, DIM, 170))
 	var holder := HBoxContainer.new()
 	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var missing := sim.layout.missing_equipment(needs)
+	var missing := sim.kitchen.missing_for(id)
 	if not missing.is_empty():
 		holder.add_child(_chip("Te falta " + ", ".join(missing), WARN))
 	row.add_child(holder)
@@ -1254,4 +1319,7 @@ static func _euros(value: float) -> String:
 
 
 static func _amount(value: float) -> String:
-	return str(int(value)) if is_equal_approx(value, roundf(value)) else ("%.1f" % value).replace(".", ",")
+	if is_equal_approx(value, roundf(value)):
+		return str(roundi(value))
+	# Una ración de frutos secos pesa 0,04 kg.
+	return ("%.2f" % value).trim_suffix("0").replace(".", ",")

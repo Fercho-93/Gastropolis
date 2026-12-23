@@ -91,8 +91,8 @@ static func _positions(t, start: Dictionary, kind: String) -> void:
 			if next == "galeria":
 				t.check(RoomReview.gaps(layout, r).is_empty() and RoomDoor.has_access(layout, r), label + " · mirador practicable")
 			t.check(sim.remove_room_at(r.position) == "" and layout.room_at(r.position).is_empty() and layout.floors[paid] == "damero"
-					and layout.floors[tile] == "madera_natural" and layout.floors[r.position] == LotPlan.SLAB,
-					label + " · derribar conserva los dos acabados y retira el suelo aportado")
+					and layout.floors[tile] == "madera_natural" and layout.floors[r.position] == LotPlan.GRASS,
+					label + " · derribar conserva los dos acabados y recupera el césped")
 
 
 static func _partitions(t, start: Dictionary) -> void:

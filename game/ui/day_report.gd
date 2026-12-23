@@ -16,7 +16,7 @@ const CATEGORY_NAMES := {
 	"venta_muebles": "Venta de muebles",
 	"suelos": "Suelos",
 	"obras": "Obras de habitaciones",
-	"barra": "Ventas de barra",
+	"barra": "Copas de espera",
 	"paredes": "Paredes y ventanas",
 	"multas": "Multas",
 }

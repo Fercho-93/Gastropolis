@@ -234,7 +234,7 @@ func fast_forward_to(hour: float) -> void:
 ## carta ni género (el camino de la comida desde el principio); "cocina_completa": local nuevo con
 ## la cocina hecha más grande y el gestor solo; "cocinas_tu": el montado, sin cocineros y con toda
 ## la carta; "habitaciones": un salón con todas las habitaciones hechas y el despacho estropeado;
-## "bar_tapas": bar con terraza, mirador y servicio sin cocina.
+## "bar_tapas" y "bar_fogoncillo": bar con terraza y mirador, con o sin tapas calientes.
 ## "comida" y "cena": el montado, ya en hora
 ## punta; "quiebra": el montado, casi sin dinero; "oficinistas": distrito de oficinas un
 ## martes a la hora de comer; "familias": barrio acomodado un domingo a mediodía.
@@ -243,10 +243,19 @@ func start_scenario(scenario: String) -> void:
 	if scenario == "vacio":
 		start(barrio_id, GameData.locales.keys()[0])
 		return
-	if scenario == "bar_tapas":
+	if scenario == "solo_barra":
+		start(barrio_id, "pequeno")
+		resume_build = {}
+		DebugActions.counter_bar(_sim)
+		fast_forward_to(12.0)
+		for size in [2, 1]:
+			DebugActions.spawn_group(_sim, size)
+		fast_forward(20.0)
+		return
+	if scenario in ["bar_tapas", "bar_fogoncillo"]:
 		start(barrio_id, "mediano")
 		resume_build = {}
-		DebugActions.tapas_bar(_sim)
+		DebugActions.tapas_bar(_sim, scenario == "bar_fogoncillo")
 		fast_forward_to(12.0)
 		for size in [2, 4, 2]:
 			DebugActions.spawn_group(_sim, size)

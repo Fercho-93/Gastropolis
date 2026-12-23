@@ -3,8 +3,8 @@ extends CanvasLayer
 ## HUD con la estética del juego: arriba, píldoras blancas (fecha y hora, velocidad,
 ## dinero, reputación, energía); debajo, el estado del servicio y lo que hace el gestor;
 ## abajo, la barra de navegación (Construir, Personal, Carta, Oficina, Barrio).
-## Personal, Carta, Oficina y Barrio mandan al gestor al ordenador del despacho y abren
-## esa sección al llegar (las gestiones se hacen en persona).
+## En un bar, la carta, los pedidos y la vitrina se gestionan desde el mostrador.
+## Para las demás gestiones el gestor se acerca al ordenador del despacho.
 
 @onready var time_label: Label = %TimeLabel
 @onready var money_label: Label = %MoneyLabel
@@ -44,6 +44,8 @@ var _status_row: HBoxContainer
 var _service_chip: PanelContainer
 var _manager_pill: PanelContainer
 var _nav_buttons := {}
+var _kitchen_label: Label
+var _bar_navigation := false
 var _office_badge: Label
 ## Sección del ordenador que se abrirá cuando el gestor llegue a él.
 var _pending_module := ""
@@ -58,6 +60,8 @@ func _ready() -> void:
 	_build_top_row()
 	_build_status_row()
 	_build_nav()
+	Game.sim.layout_changed.connect(_refresh_bar_navigation)
+	_refresh_bar_navigation()
 	for speed in speed_buttons:
 		speed_buttons[speed].pressed.connect(Game.clock.set_speed.bind(speed))
 	Game.clock.speed_changed.connect(_on_speed_changed)
@@ -275,6 +279,8 @@ func _build_nav() -> void:
 		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(tile)
 		var label := UiStyle.label(entry[1], 20, UiStyle.NAVY, 800)
+		if entry[0] == "cocina":
+			_kitchen_label = label
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		column.add_child(label)
@@ -322,6 +328,9 @@ func _open_office(module: String) -> void:
 	if computer.visible:
 		computer.show_module(module)
 		return
+	if _bar_navigation and ComputerScreen.BAR_MODULES.has(module):
+		open_bar(module)
+		return
 	dialogue.close()
 	if not Game.sim.layout.objects.has("ordenador"):
 		# El aviso de gestión debe verse en el editor, donde los avisos flotantes se ocultan.
@@ -337,6 +346,15 @@ func _open_office(module: String) -> void:
 	_pending_module = module
 	Game.sim.order_manager_use("ordenador")
 	show_info("Yendo al despacho…")
+
+
+## Consultar el mostrador no interrumpe una tanda ni la atención a una mesa.
+func open_bar(module := "cocina") -> void:
+	dialogue.close()
+	if Game.sim.manager.target_object == "ordenador":
+		Game.sim.stop_manager()
+	_pending_module = ""
+	computer.open(module, true)
 
 
 ## Conecta el modo construcción (lo crea la escena principal).
@@ -358,6 +376,14 @@ func _on_build_changed() -> void:
 		show_info("Modo construcción · el tiempo está parado")
 	else:
 		follow_manager()
+
+
+## Se puede encargar el género desde que hay mostrador, incluso antes de poner taburetes.
+func _refresh_bar_navigation() -> void:
+	var sim := Game.sim
+	_bar_navigation = sim.pantry.plan()["barra"] and (not sim.layout.kitchen_works() or not sim.layout.objects.has("ordenador"))
+	_kitchen_label.text = "Barra" if _bar_navigation else "Cocina"
+	_nav_buttons["cocina"].tooltip_text = _kitchen_label.text
 
 
 func _process(delta: float) -> void:
@@ -391,13 +417,18 @@ func _process(delta: float) -> void:
 	elif idle and (not missing.is_empty() or sim.menu.is_empty()):
 		if sim.menu.is_empty():
 			if missing.has("Cocina"):
-				missing[missing.find("Cocina")] = "Cocina o barra equipada"
+				missing.erase("Despensa")
+				missing[missing.find("Cocina")] = "Barra con taburete o cocina con despensa"
 			missing.append("Carta")
 		stats_label.text = "Para abrir · " + " · ".join(missing)
 	else:
-		stats_label.text = "En sala %d · Atendidos %d · Perdidos %d · En cocina %d" % [
-			sim.customers_inside(), sim.day_stats["clientes_servidos"], sim.day_stats["grupos_perdidos"],
-			sim.kitchen_queue.size() + _dishes_cooking()]
+		var stats := "En el local %d · Atendidos %d · Perdidos %d" % [
+			sim.customers_inside(), sim.day_stats["clientes_servidos"], sim.day_stats["grupos_perdidos"]]
+		if not _bar_navigation:
+			stats += " · En cocina %d" % (sim.kitchen_queue.size() + _dishes_cooking())
+		elif sim.layout.bar_stove():
+			stats += " · En vitrina %d" % sim.prepared.total()
+		stats_label.text = stats
 	# Las cosas pendientes del ordenador, en la Oficina de la barra de abajo.
 	_badge_left -= delta
 	if _badge_left <= 0.0:
@@ -452,7 +483,8 @@ func _on_manager_started_talking(target: Dictionary) -> void:
 
 
 func _on_panel_closed() -> void:
-	Game.sim.stop_manager()
+	if Game.sim.manager.using == "ordenador":
+		Game.sim.stop_manager()
 	follow_manager()
 
 
@@ -471,10 +503,8 @@ func open_self_dialogue() -> void:
 
 func _on_manager_started_using(object_id: String) -> void:
 	if object_id == "ordenador":
-		computer.open()
-		if _pending_module != "":
-			computer.show_module(_pending_module)
-			_pending_module = ""
+		computer.open(_pending_module)
+		_pending_module = ""
 		follow_manager()
 
 

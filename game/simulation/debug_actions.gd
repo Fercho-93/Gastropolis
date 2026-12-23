@@ -62,16 +62,46 @@ static func new_kitchen(sim: RestaurantSim) -> String:
 	return "Local montado: falta elegir la carta y comprar" if problems.is_empty() else ", ".join(problems)
 
 
-## Bar de tapas para el solar mediano (16 × 13). La terraza da a la calle y
-## el mirador al patio trasero. El personal trabaja sin cocineros ni fogones.
-static func tapas_bar(sim: RestaurantSim) -> String:
+## Un bar pequeño donde todos comen y beben en los cuatro taburetes.
+static func counter_bar(sim: RestaurantSim) -> String:
+	var layout := sim.layout
+	sim.free_build = true
+	var problems: Array[String] = [LotBuilder.raise_building(sim)]
+	layout.set_floor(layout.floors.keys(), "tarima")
+	problems.append(RoomPresets.place(sim, "barra", Vector2i(1, 0)))
+	problems.append(sim.buy_furniture("fogoncillo_bar", Vector2i(2, 0), 3))
+	for e in layout.walls:
+		layout.walls[e]["estilo"] = "lino"
+	for x in range(1, 6):
+		layout.walls[WallPlan.back_edge(x)]["estilo"] = "vidriado"
+	layout.walls[WallPlan.back_edge(3)]["adorno"] = "estante_plantas"
+	for item in [["barril_vino", 0, 0], ["olivo", 7, 0], ["olivo", 7, 6]]:
+		problems.append(sim.buy_furniture(item[0], Vector2i(item[1], item[2]), 0))
+	sim.notify_layout_changed()
+	sim.free_build = false
+	sim.use_bar_menu()
+	sim.inventory.restock_to(sim.stock_targets, sim.ingredients)
+	sim.refresh_candidates()
+	for role in ["barra", "cocina"]:
+		var error := sim.hire(0)
+		problems.append(sim.set_role(sim.staff.back(), role) if error == "" else error)
+	sim.assign_homes(true)
+	sim.manager.mover = Mover.new(layout.manager_home)
+	sim.set_manager_covering("")
+	problems.append_array(sim.missing_essentials())
+	return ", ".join(problems.filter(func(p): return p != ""))
+
+
+## Bar de tapas sin despensa. La segunda variante añade un cocinero que
+## prepara tandas en la propia barra, sin cuarto de cocina ni pase.
+static func tapas_bar(sim: RestaurantSim, hot := false) -> String:
 	var layout := sim.layout
 	var problems: Array[String] = []
 	sim.free_build = true
 	LotBuilder.raise_building(sim)
 	layout.set_floor(layout.floors.keys(), "tarima")
 	for room in [
-		["barra", 5, 0, 0], ["despensa", 10, 0, 0], ["despacho", 14, 0, 0],
+		["barra", 5, 0, 0], ["despacho", 14, 0, 0],
 		["patio", 0, 0, 0], ["patio", 0, 3, 0], ["patio", 0, 6, 0],
 		["banos_mujeres", 13, 3, 1], ["banos_hombres", 13, 8, 1],
 		["mirador", 7, 9, 2], ["altas", 5, 4, 0],
@@ -88,10 +118,13 @@ static func tapas_bar(sim: RestaurantSim) -> String:
 		var error := sim.buy_furniture(item[0], Vector2i(item[1], item[2]), 0)
 		if error != "":
 			problems.append("%s (%s)" % [item[0], error])
+	if hot:
+		var error := sim.buy_furniture("fogoncillo_bar", Vector2i(6, 0), 3)
+		if error != "":
+			problems.append(error)
 	_dress_tapas_bar(sim)
 	sim.free_build = false
-	for recipe in sim.customers.orders.bar_menu():
-		sim.add_dish(recipe)
+	sim.use_bar_menu()
 	sim.set_portions(FULL_PANTRY_PORTIONS)
 	sim.stock_targets["bebidas"] = FULL_PANTRY_PORTIONS
 	sim.inventory.restock_to(sim.stock_targets, sim.ingredients)
@@ -99,6 +132,11 @@ static func tapas_bar(sim: RestaurantSim) -> String:
 	for i in 3:
 		sim.hire(0)
 	sim.set_role(sim.staff.back(), "barra")
+	if hot:
+		sim.hire(0)
+		var error := sim.set_role(sim.staff.back(), "cocina")
+		if error != "":
+			problems.append(error)
 	sim.assign_homes(true)
 	sim.manager.mover = Mover.new(layout.manager_home)
 	sim.set_manager_covering("")
@@ -266,7 +304,7 @@ static func stats(sim: RestaurantSim) -> Array[String]:
 			queue += 1
 	var lines: Array[String] = []
 	lines.append("Dinero: %.0f € · reputación %.0f %% · estrellas %.1f" % [sim.finances.money, sim.reputation * 100.0, sim.average_stars()])
-	lines.append("Clientes dentro: %d · grupos sin mesa: %d · cocina pendiente: %d" % [sim.customers_inside(), queue, sim.kitchen_queue.size()])
+	lines.append("Clientes dentro: %d · grupos sin asiento: %d · cocina pendiente: %d" % [sim.customers_inside(), queue, sim.kitchen_queue.size()])
 	lines.append("Limpieza: %.0f %% · manchas: %d · energía del gestor: %.0f %%" % [sim.cleanliness(), sim.stains.size(), sim.manager.energy])
 	lines.append("Hoy: %d grupos servidos, %d perdidos" % [int(sim.day_stats.get("grupos_servidos", 0)), int(sim.day_stats.get("grupos_perdidos", 0))])
 	return lines

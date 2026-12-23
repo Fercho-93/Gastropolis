@@ -3,6 +3,9 @@ extends RefCounted
 ## Existencias de materias primas (cantidad por ingrediente, en su unidad).
 
 var stock: Dictionary = {}
+## Al restar muchas raciones pequeñas puede quedar una fracción de gramo
+## de diferencia. El contador de raciones y el servicio usan el mismo margen.
+const EPSILON := 0.0000001
 
 
 func amount(ingredient_id: String) -> float:
@@ -12,7 +15,7 @@ func amount(ingredient_id: String) -> float:
 func can_make(recipe: Dictionary) -> bool:
 	var parts: Dictionary = recipe["ingredientes"]
 	for ingredient_id in parts:
-		if amount(ingredient_id) < float(parts[ingredient_id]):
+		if amount(ingredient_id) + EPSILON < float(parts[ingredient_id]):
 			return false
 	return true
 
@@ -20,7 +23,8 @@ func can_make(recipe: Dictionary) -> bool:
 func consume(recipe: Dictionary) -> void:
 	var parts: Dictionary = recipe["ingredientes"]
 	for ingredient_id in parts:
-		stock[ingredient_id] = amount(ingredient_id) - float(parts[ingredient_id])
+		var left := amount(ingredient_id) - float(parts[ingredient_id])
+		stock[ingredient_id] = 0.0 if absf(left) < EPSILON else left
 
 
 ## Lo que costaría completar las existencias hasta las cantidades objetivo.

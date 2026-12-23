@@ -19,6 +19,9 @@ class Table:
 	var uid: int
 	var cell: Vector2i
 	var seats: Array[Vector2i] = []
+	## En una reserva de barra, cada taburete tiene su propia encimera.
+	var counter := false
+	var counter_cells: Array[Vector2i] = []
 	## Celda desde la que el camarero atiende la mesa.
 	var service_cell: Vector2i
 	## Grupo sentado (o reservado para sentarse): CustomerGroup o null si está libre.
@@ -57,6 +60,8 @@ var manager_home: Vector2i
 ## Objetos que el gestor puede usar: id -> {nombre, celda: Vector2i, uso: Vector2i}
 var objects: Dictionary = {}
 var cook_stations: Array[Vector2i] = []
+var _kitchen_stoves := 0
+var _bar_stations: Array[Vector2i] = []
 var counter_cells: Array[Vector2i] = []
 ## Muebles que no se pueden atravesar (fogones, estanterías, plantas...).
 var obstacles: Array[Vector2i] = []
@@ -112,6 +117,7 @@ var _fixed_kitchen_buildable := {}
 var _fixed_objects := {}
 ## Taburetes colocados.
 var stools: Array[Vector2i] = []
+var counter_seating := CounterSeating.new()
 ## Asientos para esperar mesa (bancos, sofás) y casilla de la estación de camareros.
 var waiting_seats := 0
 var _station := NONE
@@ -415,7 +421,9 @@ func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int,
 			# Las cafeteras de los locales antiguos podían abrirse hacia el comedor.
 			if tipo != "cafetera" or room.get("libre", false):
 				return "Gíralo para poder usarlo desde dentro de la habitación"
-		if def.get("puesto", false) and cook_stations.has(spot) and spot != old_station:
+		# El fogoncillo reserva su puesto incluso antes de completar la barra.
+		if def.get("puesto", false) and spot != old_station \
+				and (cook_stations.has(spot) or (tipo == "fogoncillo_bar" and in_use.has(spot))):
 			return "Cada cocinero necesita un puesto distinto"
 		if taken.has(spot):
 			return "Delante tiene que quedar sitio libre"
@@ -593,6 +601,7 @@ func _rebuild() -> void:
 	RoomUsage.refresh(self)
 	_update_kitchen_cells()
 	cook_stations = _fixed_cook_stations.duplicate()
+	_bar_stations.clear()
 	pass_cell = _fixed_pass
 	# Las ventanillas pertenecen al pase. Si se mueve o vende, el paño antiguo
 	# queda libre para una puerta o una ventana y conserva su pintura.
@@ -618,8 +627,14 @@ func _rebuild() -> void:
 					"uso": f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"]), "sentado": def.get("sentado", true) }
 		# Un fogón en la cocina es el puesto de un cocinero; el mostrador de pase, donde se
 		# recogen los platos.
-		if def.get("puesto", false) and not f.get("auxiliar", false) and kitchen_buildable.has(f["celda"]):
-			cook_stations.append(f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"]))
+		if def.get("puesto", false) and not f.get("auxiliar", false):
+			var spot := RoomReview.use_cell(self, f["tipo"], f["celda"], f["rot"])
+			if kitchen_buildable.has(f["celda"]):
+				cook_stations.append(spot)
+			elif f["tipo"] == "fogoncillo_bar":
+				var bar := room_at(f["celda"])
+				if bar.get("tipo") == "barra" and room_ready(bar):
+					_bar_stations.append(spot)
 		if def.get("pase", false) and pass_cell == NONE and kitchen_buildable.has(f["celda"]):
 			pass_cell = f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"])
 		# Si la pared se levanta después que el pase, también lleva su ventanilla.
@@ -635,11 +650,17 @@ func _rebuild() -> void:
 			tables.append(table)
 		else:
 			obstacles.append_array(fp["solid"])
+	# Una cocina completa se encarga de los platos de restaurante. Sin ella,
+	# los cocineros preparan las tapas junto a la barra y el camarero recoge allí.
+	_kitchen_stoves = cook_stations.size()
+	if not kitchen_works() and bar_stove():
+		cook_stations = _bar_stations.duplicate()
 	# Donde se pone el cocinero no se puede poner nada más.
 	for c in cook_stations:
 		kitchen_buildable.erase(c)
 	_build_navigation()
 	_find_posts()
+	counter_seating.rebuild(self)
 	_recompute_finish_effects()
 	for t in tables:
 		t.service_cell = _service_cell_for(t)
@@ -713,7 +734,11 @@ func _free_cells_near(anchor: Vector2i, count: int, skip: Array) -> Array[Vector
 
 ## ¿Funciona la cocina? (hay al menos un puesto de cocinero y un sitio donde recoger los platos)
 func kitchen_works() -> bool:
-	return not cook_stations.is_empty() and pass_cell != NONE
+	return _kitchen_stoves > 0 and pass_cell != NONE
+
+
+func bar_stove() -> bool:
+	return not _bar_stations.is_empty()
 
 
 ## Lo que falta construir para poder abrir (vacío si nada).
@@ -725,12 +750,13 @@ func missing_essentials(bar_service := false) -> Array[String]:
 	if bar_service:
 		if bar_posts().is_empty():
 			out.append("barra con mostrador, taburete y sitio para servir")
-		if tables.is_empty():
-			out.append("una mesa para servir")
-	elif rooms_of("cocina").is_empty():
+		elif tables.is_empty() and counter_seating.seats.is_empty():
+			out.append("un taburete junto al mostrador o una mesa")
+		return out
+	if rooms_of("cocina").is_empty():
 		out.append("Cocina")
 	else:
-		if cook_stations.is_empty():
+		if _kitchen_stoves == 0:
 			out.append("un fogón en la cocina")
 		if pass_cell == NONE:
 			out.append("un mostrador de pase en la cocina")
@@ -1003,8 +1029,7 @@ func _strip_finishes() -> void:
 			walls[key] = WallPlan.segment("pared", RAW_WALL)
 
 
-## El suelo con el que viene de serie esta casilla: la solera en un local comprado (en
-## bruto) y, en el de siempre, el de su zona (comedor, cocina...). "" si no tiene suelo.
+## Acabado básico del edificio levantado. El del solar sin construir es césped.
 func base_floor(cell: Vector2i) -> String:
 	if not floors.has(cell):
 		return ""
@@ -1027,11 +1052,18 @@ func floor_paintable(cell: Vector2i) -> bool:
 	return false
 
 
-## Cambia el suelo de estas casillas (las no pintables se ignoran). Devuelve cuántas cambian.
-func set_floor(cells: Array, material: String) -> int:
+## Una habitación recuerda solo las casillas que cubre su obra. Si el jugador
+## vuelve a pintar una de ellas, ese acabado se conserva al derribar o reducir.
+func set_floor(cells: Array, material: String, room: Dictionary = {}) -> int:
 	var changed := 0
 	for c in cells:
 		if floor_paintable(c) and floors[c] != material:
+			if not room.is_empty():
+				room["suelo_anterior"][c] = floors[c]
+			else:
+				var owner := room_at(c)
+				if not owner.is_empty():
+					owner["suelo_anterior"].erase(c)
 			floors[c] = material
 			changed += 1
 	if changed > 0:
@@ -1292,7 +1324,7 @@ func _init_rooms() -> void:
 		return
 	for zone in zones:
 		if zone["nombre"] == "Despacho":
-			rooms.append({ "id": _next_room_id, "tipo": "despacho", "rect": zone["rect"] })
+			rooms.append({ "id": _next_room_id, "tipo": "despacho", "rect": zone["rect"], "suelo_anterior": {} })
 			_next_room_id += 1
 
 
@@ -1426,7 +1458,7 @@ func room_problem(tipo: String, rect: Rect2i, libre := false, open_zone := false
 func add_room(tipo: String, rect: Rect2i, libre: bool = false) -> int:
 	var id := _next_room_id
 	_next_room_id += 1
-	var room := { "id": id, "tipo": tipo, "rect": rect }
+	var room := { "id": id, "tipo": tipo, "rect": rect, "suelo_anterior": {} }
 	if libre:
 		room["libre"] = true
 	rooms.append(room)
@@ -1461,7 +1493,16 @@ func stall_cells(room: Dictionary) -> Array[Vector2i]:
 	return out
 
 
-## Taburetes de las barras que funcionan (tienen mostrador).
+## Plazas disponibles en el plano para comer y beber en la barra.
+func counter_seats() -> Array[Vector2i]:
+	return counter_seating.seats
+
+
+func counter_target(stool: Vector2i) -> Vector2i:
+	return counter_seating.target_for(stool)
+
+
+## Para esperar mesa se puede usar también un taburete apartado del mostrador.
 func bar_stools() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for room in rooms_of("barra"):
@@ -1497,7 +1538,7 @@ func bar_posts() -> Array[Vector2i]:
 		for x in range(r.position.x, r.end.x):
 			for y in range(r.position.y, r.end.y):
 				var c := Vector2i(x, y)
-				if not can_stand(c) or reserved.has(c) or _sittable.has(c):
+				if not can_stand(c) or reserved.has(c) or _sittable.has(c) or _bar_stations.has(c):
 					continue
 				for f in counters:
 					if absi(f["celda"].x - c.x) <= 1 and absi(f["celda"].y - c.y) <= 1:

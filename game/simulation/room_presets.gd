@@ -194,13 +194,10 @@ static func _try(sim: RestaurantSim, id: String, origin: Vector2i, turns: int, d
 			for y in range(rect.position.y, rect.end.y):
 				cells.append(Vector2i(x, y))
 		var material: String = preset.get("suelo", layout.room_types.get(tipo, {}).get("suelo", ""))
-		room["suelo_obra"] = {}
 		if layout.floor_catalog.has(material):
 			var changes := layout.floor_changes(cells, material)
 			cost["suelos"] = sim.floor_paint_cost(changes, material)
-			layout.set_floor(changes, material)
-			for c in changes:
-				room["suelo_obra"][c] = material
+			layout.set_floor(changes, material, room)
 		var budget: float = INF if sim.free_build else sim.finances.money - (cost["obras"] + cost["suelos"] + cost["muebles"])
 		cost["muebles"] += _add_extras(sim, preset, room, out, budget, people)
 	var total: float = 0.0 if sim.free_build else cost["obras"] + cost["suelos"] + cost["muebles"]

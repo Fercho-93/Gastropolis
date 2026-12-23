@@ -3083,6 +3083,42 @@ func test_save_and_load() -> void:
 	check(again.layout.size == sim.layout.size and again.layout.furniture.size() == sim.layout.furniture.size(), "el local ampliado y sus muebles")
 	check(again.staff.size() == sim.staff.size() and again.menu[dish] == 13.5, "personal y carta")
 	check(not again.schedule.is_open(6), "el horario de la semana")
+	# Un mismo cuarto puede cubrir tanto césped como un suelo anterior del jugador.
+	var lot: Dictionary = data.sim_data("universitario", "mediano")
+	var work := RestaurantSim.new(lot, 720, 3)
+	var at := Vector2i(4, 3)
+	work.paint_floor([at], "damero")
+	var ground := work.layout.floors.duplicate()
+	check(work.create_room("despacho", at, at + Vector2i.ONE, { "suelo": true }) == ""
+			and work.layout.floors[at] != "damero", "El despacho cubre el suelo previo")
+	var painted := at + Vector2i.RIGHT
+	work.paint_floor([painted], "tarima")
+	ground[painted] = "tarima"
+	var saved := SaveGame.from_bytes(SaveGame.to_bytes(SaveGame.serialize(work, work.minutes)))
+	var restored := SaveGame.restore(lot, saved)
+	check(restored.remove_room_at(at) == "" and restored.layout.floors == ground,
+			"Tras cargar, el derribo recupera la baldosa y el césped y conserva la tarima posterior")
+	# Antes las habitaciones libres guardaban un diccionario vacío incluso al poner solera.
+	for scenario in ["solar", "perímetro parcial", "edificio"]:
+		work = RestaurantSim.new(lot, 720, 3)
+		var area := Rect2i(at, Vector2i(3, 3))
+		if scenario == "edificio":
+			built(work)
+		elif scenario == "perímetro parcial":
+			area = Rect2i(Vector2i.ZERO, work.layout.size)
+			work.build_inner([WallPlan.back_edge(2)], "pared")
+		ground = work.layout.floors.duplicate()
+		check(work.plan_open_room(area, true).problema == "", "Zona abierta para una partida antigua con " + scenario)
+		work.paint_floor([painted], "tarima")
+		ground[painted] = "tarima"
+		saved = SaveGame.serialize(work, work.minutes)
+		saved["version"] = 5
+		var old_room: Dictionary = saved["plano"]["habitaciones"][0]
+		old_room.erase("suelo_anterior")
+		old_room["suelo_obra"] = {}
+		restored = SaveGame.restore(lot, saved)
+		check(restored.remove_room_at(at) == "" and restored.layout.floors == ground,
+				"Al derribar una zona antigua se recupera el suelo original en " + scenario)
 	# Una partida de cuando los locales medían menos (9×8) sigue con su local, no crece sola.
 	var before: Dictionary = data.sim_data("alternativo", local_id)
 	before["start"]["local"] = LocalFactory.build(5, 8)
@@ -3320,7 +3356,7 @@ func test_raw_local() -> void:
 	var money := bought.finances.money
 	check(bought.change_wall(key, "estilo", "crema") == "" and bought.change_wall(key, "abertura", "ventana") == "", "se pinta un tramo y se le abre una ventana")
 	check(bought.finances.money < money, "pagando la ventana")
-	check(layout.base_floor(cells[0]) == RestaurantLayout.RAW_FLOOR, "lo de serie, al derribar, es la solera")
+	check(layout.base_floor(cells[0]) == RestaurantLayout.RAW_FLOOR, "la base del edificio es la solera")
 
 
 ## Toldo y cartel: un local comprado viene sin ellos; ponerlos cuesta y hace que se fije
@@ -3473,8 +3509,10 @@ func test_expand_manual() -> void:
 			and wider.walls.get(door + Vector2i(0, 4), {}).get("tipo") == "puerta" and not wider.walls.has(door),
 			"Al crecer el solar el mirador conserva la pared lateral y traslada la puerta")
 	var floor := wider.room_at(deck.position)
-	check(floor.get("suelo_obra", {}).size() == 24 and RoomDemolition.floor_reset(wider, floor).size() == 24,
-			"Al ampliar la terraza se conserva el suelo de obra y se prolonga el dibujo")
+	var previous: Dictionary = floor["suelo_anterior"]
+	check(previous.size() == 24 and previous[deck.position] == LotPlan.GRASS
+			and previous[Vector2i(3, seam)] == LotPlan.SLAB and previous[Vector2i(3, seam + 2)] == LotPlan.GRASS,
+			"Al ampliar se conserva el césped original y solo las filas nuevas del edificio llevan solera")
 	check(wider.accessibility_problem() == "", "Tras la ampliación se llega a todo el local")
 
 
@@ -3555,8 +3593,7 @@ func test_room_demolition() -> void:
 	check(is_equal_approx(sim.finances.money, money + float(plan["devuelve"])), "se recupera lo anunciado (%d €)" % int(plan["devuelve"]))
 	check(not sim.layout.room_at(Vector2i(w - 2, 3)).is_empty(), "la despensa sigue en pie")
 	check(not (plan["suelo"] as Dictionary).is_empty(), "el plan devuelve el suelo de serie")
-	var base := RoomDemolition.default_floor(sim.layout, Vector2i(w - 2, 0))
-	check(base != "" and sim.layout.floors[Vector2i(w - 2, 0)] == base, "y el suelo de los baños vuelve al de serie (%s)" % base)
+	check(sim.layout.floors[Vector2i(w - 2, 0)] == LotPlan.SLAB, "los baños recuperan la solera del edificio")
 	# Un despacho con una casilla pintada a mano: esa se queda como está.
 	check(sim.create_room("despacho", Vector2i(w - 3, 0), Vector2i(w - 2, 1), all) == "", "se hace un despacho con su suelo")
 	var own: String = sim.layout.room_types["despacho"]["suelo"]
@@ -3564,5 +3601,5 @@ func test_room_demolition() -> void:
 	sim.paint_floor([Vector2i(w - 3, 0)], painted)
 	check(sim.remove_room_at(Vector2i(w - 2, 1)) == "", "se derriba el despacho")
 	check(sim.layout.floors[Vector2i(w - 3, 0)] == painted, "la casilla pintada a mano se queda")
-	check(sim.layout.floors[Vector2i(w - 2, 1)] == RoomDemolition.default_floor(sim.layout, Vector2i(w - 2, 1)), "el resto vuelve al de serie")
+	check(sim.layout.floors[Vector2i(w - 2, 1)] == LotPlan.SLAB, "el resto vuelve a la solera")
 	check(RoomDemolition.plan(sim, Vector2i(0, 0))["problema"] != "", "donde no hay habitación no se derriba nada")

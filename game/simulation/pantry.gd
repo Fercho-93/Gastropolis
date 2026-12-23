@@ -34,6 +34,15 @@ static func kind_of(ingredient: Dictionary) -> String:
 	return "frio" if ingredient.get("almacenaje", "seco") == "refrigerado" else "seco"
 
 
+## Las botellas se enfrían en la barra si la hay. Ocupan sitio en la nevera,
+## pero su caducidad sigue siendo la de una bebida que se conserva en seco.
+func storage_kind(ingredient_id: String) -> String:
+	var ingredient: Dictionary = sim.ingredients[ingredient_id]
+	if ingredient.get("frio_en_barra", false) and plan()["barra"]:
+		return "frio"
+	return kind_of(ingredient)
+
+
 ## Lo que ocupa una unidad de este ingrediente (kg o litros de almacén).
 func volume_of(ingredient_id: String) -> float:
 	return float(sim.ingredients[ingredient_id].get("ocupa", 1.0))
@@ -140,7 +149,7 @@ func close_day() -> void:
 			continue
 		var spoiled := {}
 		for ingredient_id in sim.inventory.stock:
-			if kind_of(sim.ingredients[ingredient_id]) == kind:
+			if storage_kind(ingredient_id) == kind:
 				spoiled[ingredient_id] = sim.inventory.amount(ingredient_id) * excess / stored
 		_throw(spoiled)
 
@@ -168,9 +177,11 @@ func plan() -> Dictionary:
 	_plan_furniture = layout.furniture.size()
 	var base: Dictionary = cfg.get("capacidad_base", {})
 	var out := { "frio": float(base.get("frio", INF)), "seco": float(base.get("seco", INF)),
-			"platos": int(base.get("platos", 0)), "conserva": 0 }
+			"platos": int(base.get("platos", 0)), "conserva": 0, "barra": false }
 	for f in layout.furniture:
 		var def: Dictionary = layout.catalog.get(f["tipo"], {})
+		if f["tipo"] == "barra_bar":
+			out["barra"] = true
 		out["frio"] += float(def.get("guarda_frio", 0.0))
 		out["seco"] += float(def.get("guarda_seco", 0.0))
 		out["platos"] += int(def.get("guarda_platos", 0))
@@ -188,7 +199,7 @@ func capacity(kind: String) -> float:
 func used(kind: String) -> float:
 	var total := 0.0
 	for ingredient_id in sim.inventory.stock:
-		if kind_of(sim.ingredients[ingredient_id]) == kind:
+		if storage_kind(ingredient_id) == kind:
 			total += sim.inventory.amount(ingredient_id) * volume_of(ingredient_id)
 	return total
 
@@ -197,7 +208,7 @@ func used(kind: String) -> float:
 func used_when_full(kind: String) -> float:
 	var total := 0.0
 	for ingredient_id in sim.ingredients:
-		if kind_of(sim.ingredients[ingredient_id]) == kind:
+		if storage_kind(ingredient_id) == kind:
 			total += maxf(sim.inventory.amount(ingredient_id), float(sim.stock_targets.get(ingredient_id, 0.0))) * volume_of(ingredient_id)
 	return total
 
@@ -229,10 +240,10 @@ func leave_boxes(order: Dictionary) -> void:
 	boxes.clear()
 	var volume := { "frio": 0.0, "seco": 0.0 }
 	for ingredient_id in order:
-		volume[kind_of(sim.ingredients[ingredient_id])] += float(order[ingredient_id]) * volume_of(ingredient_id)
+		volume[storage_kind(ingredient_id)] += float(order[ingredient_id]) * volume_of(ingredient_id)
 	var size := maxf(float(box_cfg.get("volumen", 18.0)), (volume["frio"] + volume["seco"]) / maxf(1.0, limit - 1.0))
 	for kind in ["frio", "seco"]:
-		var mine := order.keys().filter(func(i: String): return kind_of(sim.ingredients[i]) == kind)
+		var mine := order.keys().filter(func(i: String): return storage_kind(i) == kind)
 		var count := mini(ceili(volume[kind] / size), mine.size())
 		for i in count:
 			var box := { "llegada": sim.minutes, "frio": kind == "frio", "productos": {}, "quien": null, "avisada": false }
@@ -290,8 +301,10 @@ func update_boxes() -> void:
 		if not b["frio"] or b["avisada"] or sim.minutes - float(b["llegada"]) < limit:
 			continue
 		b["avisada"] = true
-		warm = true
 		for ingredient_id in b["productos"]:
+			if kind_of(sim.ingredients[ingredient_id]) != "frio":
+				continue
+			warm = true
 			_sync_one(ingredient_id)
 			for lot in lots[ingredient_id]:
 				if int(lot["dia"]) == sim.day():
@@ -330,7 +343,7 @@ func _find_boxes_cell() -> Vector2i:
 	return best
 
 
-## Dónde se guardan: en el almacén o junto a la nevera (y si no hay nada de eso, en el pase).
+## Dónde se guardan las cajas del pedido según el equipo instalado.
 func storage_cell(cold: bool) -> Vector2i:
 	var p := plan()
 	var key := "guardar_frio" if cold else "guardar_seco"
@@ -340,15 +353,29 @@ func storage_cell(cold: bool) -> Vector2i:
 
 
 func _find_storage_cell(cold: bool) -> Vector2i:
+	var layout := sim.layout
+	var storage := _storage_cells()
 	var fridges: Array[Vector2i] = []
-	for f in sim.layout.furniture:
-		if sim.layout.catalog.get(f["tipo"], {}).has("guarda_frio"):
-			fridges.append_array(sim.layout.footprint(f["tipo"], f["celda"], f["rot"])["solid"])
-	for cells in ([fridges, _storage_cells()] if cold else [_storage_cells(), fridges]):
+	for f in layout.furniture:
+		if f["tipo"] != "barra_bar" and layout.catalog.get(f["tipo"], {}).has("guarda_frio"):
+			fridges.append_array(layout.footprint(f["tipo"], f["celda"], f["rot"])["solid"])
+	if storage.is_empty() or (cold and fridges.is_empty()):
+		# El personal de barra suele estar en el primer puesto. Se descarga
+		# por el otro extremo, sin pasar por delante del fogoncillo.
+		var posts := layout.bar_posts()
+		posts.reverse()
+		for c in posts:
+			if not layout.cook_stations.has(c) and not layout.find_path(layout.reception_cell, c, layout.cook_stations).is_empty():
+				return c
+		# En una barra estrecha el único camino puede cruzar el puesto de cocina.
+		for c in posts:
+			if layout.reachable_floor(c):
+				return c
+	for cells in ([fridges, storage] if cold else [storage, fridges]):
 		var spot := _reachable_near(cells)
 		if spot != RestaurantLayout.NONE:
 			return spot
-	return sim.layout.pass_cell
+	return layout.pass_cell
 
 
 ## La casilla más cercana a la recepción, de estas o pegada a ellas, a la que se puede llegar

@@ -302,14 +302,23 @@ func _minutes_for(base: float, velocidad: float) -> float:
 
 ## ¿Hay en la cocina el equipo que pide este plato?
 func can_cook(recipe_id: String) -> bool:
-	return sim.layout.has_equipment(sim.recipes[recipe_id].get("equipo", []))
+	return missing_for(recipe_id).is_empty()
+
+
+## El fogoncillo solo sustituye al fuego para las tapas que admite la barra.
+func missing_for(recipe_id: String) -> Array:
+	if not sim.layout.kitchen_works() and not sim.customers.orders.direct(recipe_id):
+		if sim.customers.orders.hot_snack(recipe_id) and not sim.layout.rooms_of("barra").is_empty():
+			return [] if sim.layout.bar_stove() else ["fogoncillo de barra"]
+		return ["cocina"]
+	return sim.layout.missing_equipment(sim.recipes[recipe_id].get("equipo", []))
 
 
 ## Platos de la carta que no se pueden hacer por falta de equipo: [{receta, falta}].
 func dishes_without_equipment() -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	for recipe_id in sim.menu:
-		var missing := sim.layout.missing_equipment(sim.recipes[recipe_id].get("equipo", []))
+		var missing := missing_for(recipe_id)
 		if not missing.is_empty():
 			list.append({ "receta": recipe_id, "falta": missing })
 	return list

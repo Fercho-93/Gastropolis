@@ -702,7 +702,14 @@ func _show_tab(tab: String) -> void:
 				var def: Dictionary = layout.catalog[id]
 				if def.get("categoria", "") == "equipo":
 					var where: String = layout.room_types.get(def["solo_en"], {}).get("nombre", "")
-					_add_card("m:" + id, def["nombre"], "%d € · en %s" % [int(def["precio"]), where.to_lower()], _catalog_thumb(def, _thumbnail(def)), build.choose.bind(id))
+					var info := "en " + where.to_lower()
+					if id == "barra_bar":
+						info = "Nevera y vitrina"
+					elif id == "taburete":
+						info = "Junto al mostrador"
+					elif id == "fogoncillo_bar":
+						info = "Tapas calientes"
+					_add_card("m:" + id, def["nombre"], "%d € · %s" % [int(def["precio"]), info], _catalog_thumb(def, _thumbnail(def)), build.choose.bind(id))
 		_:
 			for id in layout.catalog:
 				var def: Dictionary = layout.catalog[id]
@@ -725,8 +732,11 @@ func _preset_card(preset: Dictionary) -> void:
 	icon.badge = "%d×%d" % [size.x, size.y]
 	var seats := 0
 	for item in preset["equipo"]:
-		seats += int(layout.catalog[item[0]].get("plazas", 0))
+		var def: Dictionary = layout.catalog[item[0]]
+		seats += 1 if def.get("taburete", false) else int(def.get("plazas", 0))
 	var info := "%d plazas · con mesas" % seats if seats else "Con su equipo"
+	if preset["uso"] == "barra":
+		info = "%d plazas · nevera y vitrina" % seats
 	_add_card("hh:" + preset["id"], preset["nombre"], info, icon, build.choose_preset.bind(preset["id"]))
 
 

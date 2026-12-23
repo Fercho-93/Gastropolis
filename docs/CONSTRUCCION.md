@@ -1,9 +1,14 @@
 # Reformar y dar servicio en Gastrópolis
 
-Para verlo en marcha, abre **Pruebas → Bar de tapas con terraza** en una versión local
-o de prueba. Hay veladores junto a la calle, mesas altas en el centro y un mirador al
-fondo. Deja correr el reloj para seguir a un grupo desde que entra hasta que paga.
-El personal sirve desde la barra y el contador de cocina se mantiene a cero.
+En la versión local o de prueba, abre **Pruebas → Solo barra**. Deja correr el reloj
+para ver cómo los clientes se sientan en los taburetes, piden, comen o beben y pagan
+sin pasar por una mesa. Cuando se levantan, otros clientes pueden ocupar sus plazas.
+
+![Tres clientes comen y beben en una barra de cuatro plazas sin mesas](captura_solo_barra.png)
+
+**Pruebas → Bar de tapas con terraza** añade veladores junto a la calle, mesas altas en el
+centro y un mirador al fondo. En **Pruebas → Bar con fogoncillo** también puedes ver
+cómo el cocinero repone la vitrina.
 
 ![Bar en servicio con terraza delantera y mirador al fondo](captura_bar_terraza.png)
 
@@ -17,8 +22,9 @@ terraza, puedes dibujarla desde **Sala y terrazas**. **Listo** sale del editor.
 
 ![Zona abierta de cuatro por tres junto a la entrada, con el precio de 60 euros antes de aplicar](captura_zona_entrada.png)
 
-Puedes construir sin despacho. Si entras en **Oficina** o **Carta** antes de
-tener ordenador, el juego te guía para instalarlo. Dibuja otra zona fuera del
+Puedes construir sin despacho. Cuando tengas una barra, podrás abrir **Carta** y
+**Pedidos** desde el mostrador. Si entras en **Oficina** antes de tener ordenador,
+el juego te guía para instalarlo. Dibuja otra zona fuera del
 acceso y elige **Decorar → Equipo → Escritorio con ordenador**. Deja sitio para
 la silla. La cocina, la despensa y los aseos también necesitan zonas separadas.
 
@@ -105,7 +111,9 @@ godot --headless --path game -s res://tests/run_tests.gd -- --catalogo-completo
    la sesión de construcción.
 5. Para eliminar una zona, selecciona **Derribar** y comprueba la devolución antes de
    confirmar. Se venden los equipos propios del cuarto. Las mesas, la decoración
-   independiente y los muros compartidos permanecen.
+   independiente y los muros compartidos permanecen. Al derribar o reducir una zona,
+   vuelve el césped o el suelo que había antes de construirla. Si pintaste alguna
+   casilla después, conserva el acabado que elegiste.
 
 En esta reforma se añade una columna de tres casillas a una terraza de 4×3.
 El presupuesto incluye la superficie nueva y el suelo que continúa el dibujo del borde.
@@ -118,27 +126,57 @@ El presupuesto incluye la superficie nueva y el suelo que continúa el dibujo de
 | --- | --- | --- |
 | Restaurante de menú, sin barra | **Comedor familiar** de 6×4 con seis plazas, cocina básica y despensa | El pase da a la sala y los camareros llegan a las dos mesas. |
 | Restaurante grande | Cocina completa de 5×4, despensa, varios comedores, ropero y baños | Hay espacio de trabajo ante cada fogón y paso hacia los aseos incluso con clientes sentados. |
-| Bar de tapas frías | **Barra de bar** de 5×3, despensa y **Rincón de tapeo** de 4×3 con cuatro plazas | Queda libre el puesto tras el mostrador y hay paso entre las dos mesas altas. |
-| Cafetería o bar de bebidas | Barra, despensa y veladores de dos plazas cerca de la entrada | La carta puede limitarse a bebidas o café. Comprueba las existencias antes de abrir. |
+| Bar sin mesas | Un tramo de barra y un taburete, o la plantilla **Barra de bar** de 5×3 con cuatro plazas | Pega cada taburete al mostrador y deja libre el puesto de servicio. |
+| Bar de tapas con mesas | **Barra de bar** de 5×3 y **Rincón de tapeo** de 4×3 con cuatro plazas adicionales | Hay paso hasta los taburetes y entre las dos mesas altas. |
+| Bar de tapas calientes | Barra equipada y fogoncillo | Deja una casilla libre para cocinar y otra para servir. |
+| Cafetería o bar de bebidas | Barra y veladores de dos plazas cerca de la entrada | La carta puede limitarse a bebidas o café. Comprueba las existencias antes de abrir. |
 | Terraza delantera o patio trasero | **Terraza con parasol** de 4×3 con dos plazas | La barandilla aparece en el borde del solar. La cola de entrada y el camino hasta la mesa quedan libres. |
 | Comedor acristalado | **Mirador acristalado** de 5×4 con cuatro plazas | Sube las paredes para ver los ventanales. La puerta debe comunicar con la sala. |
 
-En un solar, completa el perímetro, pavimenta el interior y equipa la despensa. Añade
-un despacho para gestionar el negocio desde el ordenador. En **Pruebas → Todas las
+En un solar, completa el perímetro y pavimenta el interior. Para un restaurante, equipa
+también la cocina y la despensa. El despacho da acceso a las demás gestiones. En **Pruebas → Todas las
 habitaciones** puedes comparar los tamaños de las catorce plantillas.
 
-### Abrir sin fogones
+### Abrir un bar sin mesas ni despensa
 
-Con barra equipada y al menos una mesa, ve a **Carta → Carta de bar**. Al confirmar
-**Usar carta de bar** se quitan los platos de cocina y sus objetivos de preparación.
-Se conservan los precios de los productos que continúan. Revisa **Oficina → Despensa**
-y pide el género. Puedes quitar opciones para especializarte en desayunos o bebidas.
+En **Decorar → Equipo** coloca un tramo de barra y un taburete en la casilla de delante.
+Deja una casilla libre para atender y un camino hasta el asiento. Cada taburete pegado al
+mostrador da una plaza para comer y beber. Si añades varios tramos, pon los taburetes
+seguidos para que un grupo pueda sentarse junto. Dos grupos pueden compartir la barra.
 
-El pincho de queso y el pan con aceite salen de la barra. Para añadir bravas o
-croquetas hace falta una cocina operativa. Una persona de barra puede atender
-también las mesas si no hay personal de sala. Los taburetes sueltos del mostrador
-sirven para tomar algo mientras se espera. Las comandas completas se sirven en mesas,
-incluidas las altas y los veladores.
+Toca el mostrador y elige **Carta y precios → Carta de bar**. En la cabecera puedes
+comprobar cuántas plazas de barra has montado. Si hay platos que no puedes servir, el juego te pedirá
+confirmación antes de retirarlos junto con sus objetivos de preparación. Se conservan los
+precios de los productos que continúan. Puedes dejar solo bebidas o café.
+
+Compra el género en **Pedidos**. Cada tramo añade 18 litros de frío, 12 kg de espacio
+para productos secos y sitio para 6 raciones preparadas. Las puertas del frigorífico
+quedan del lado de quien atiende la barra.
+
+![Barra de un tramo con frigorífico bajo el tirador y vitrina con aperitivos](captura_nevera_bar.png)
+
+Las aceitunas, los frutos secos, el pincho de queso y el pan con aceite salen directamente
+de la barra. En **Vitrina y tandas** puedes seguir las raciones disponibles y las salidas
+del día mientras atiendes a la clientela.
+
+![Existencias de barra tras servir dos pinchos de tortilla, unas bravas y una ración de croquetas](captura_vitrina_bar.png)
+
+Para cocinar, coloca un **Fogoncillo de barra** (280 €) en **Decorar → Equipo**. Añade
+tortilla, croquetas o bravas a la carta y pide los ingredientes. Asigna un cocinero o
+elige **Hacer de todo** para encargarte tú. Ajusta las raciones que quieres tener listas
+en **Vitrina y tandas**. Cuando se agotan, puedes prepararlas al momento. Cada tanda
+gasta los ingredientes al cocinarla. Al pedir una tapa ya hecha se descuenta una ración
+de la vitrina.
+Si ya tienes una cocina con fogón y pase, puedes aprovecharla para las tapas sin comprar
+el fogoncillo ni construir una despensa.
+
+![Bar de tapas con el fogoncillo tras el mostrador y la vitrina en el extremo derecho](captura_fogoncillo_bar.png)
+
+Las mesas son opcionales para la carta de bar. Quien llega solo prefiere la barra.
+Los grupos eligen una mesa libre en la que quepan o se sientan en taburetes contiguos.
+En un bar sin personal de sala, quien atiende la barra también se encarga de las mesas.
+En un restaurante, los clientes pueden seguir tomando una copa en la barra mientras
+esperan mesa.
 
 ## Mobiliario y acabados
 

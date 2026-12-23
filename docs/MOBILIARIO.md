@@ -7,8 +7,8 @@ Complementa al GDD (§5.3 Distribución y decoración).
 
 **Sala y terrazas**. Los veladores y mesas altas de dos y cuatro plazas incluyen sus asientos.
 Ocupan 3×1 y 3×3 casillas respectivamente y necesitan paso hasta las sillas y el punto de
-servicio. El giro se aplica a la mesa completa. Los taburetes de una barra independiente son
-para la espera. Los tramos consecutivos orientados igual reparten el tirador, la vajilla
+servicio. El giro se aplica a la mesa completa. En un bar, cada taburete pegado al mostrador
+da una plaza para comer y beber. Los tramos consecutivos orientados igual reparten el tirador, la vajilla
 y las tapas. La isla refrigerada de 2×1 combina encimera y nevera y aporta capacidad para
 20 kg en frío y 12 platos preparados. [Distribuciones y guía de prueba](CONSTRUCCION.md).
 
@@ -388,18 +388,22 @@ Fichas:
 
 ### 4.3 Barra de bar
 
-**Papel**: hoy la barra deja tomar algo a quien espera mesa. Ampliar con **equipo de barra**
-que permite vender bebidas y cafés y acelera al barman.
+Con carta de bar se puede abrir sin mesas. Los clientes piden, comen, beben y pagan
+en los taburetes del mostrador. Para los grupos se reservan plazas contiguas. Deja
+libre un puesto para atender. En un restaurante la barra también sirve para tomar
+algo mientras se espera mesa. Cada tramo amplía el almacenamiento. La vitrina refleja
+las existencias durante el servicio.
 
 **Reglas**: los módulos de barra van en la habitación «Barra de bar»; los objetos de encimera
 encima de un módulo; el **botellero** contra la pared detrás.
 
 | Estado | id | Nombre | Gama | Huella | Precio | Efectos |
 |---|---|---|---|---|---|---|
-| ✅🔁 | `barra_bar` | Módulo de barra recto | E | 1 | 260 | Encimera; obligatorio |
+| ✅ | `barra_bar` | Módulo de barra recto | B | 1 | 260 | Nevera de 18 l, armario de 12 kg y 6 raciones más en la vitrina |
+| ✅ | `fogoncillo_bar` | Fogoncillo de barra | B | 1 | 280 | Un puesto para tortilla, bravas y croquetas. Necesita una casilla libre delante |
 | 🆕 | `barra_esquina` | Módulo de esquina | E | 1 | 300 | Gira 90° la barra |
 | 🆕 | `barra_extremo` | Remate redondeado | E | 1 | 280 | Amb 1 R1 |
-| ✅ | `taburete` | Taburete | B | 1 | 60 | Com 40; obligatorio |
+| ✅ | `taburete` | Taburete | B | 1 | 60 | Una plaza para comer y beber si está pegado al mostrador |
 | 🆕 | `taburete_respaldo` | Taburete con respaldo | E | 1 | 120 | Com 62 |
 | 🆕 | `botellero` | Botellero iluminado | E | 2 (pared) | 520 | Amb 4 R3 · Luz 15 · +10 % precio de las bebidas |
 | 🆕 | `cafetera_espresso` | Cafetera de barra | E | encimera | 1.200 | Vende **cafés** (nuevo producto de margen alto); el gestor también recupera energía |

@@ -53,7 +53,7 @@ static func _front_and_back(t, start: Dictionary) -> void:
 	t.check(closed["problema"] == "" and closed["suelos"] == 0.0, "Acristalar conserva el solado")
 	var loaded := SaveGame.restore(start, SaveGame.serialize(sim, sim.minutes))
 	t.check(loaded.remove_room_at(back.position) == "", "Se puede derribar el mirador tras guardar y cargar")
-	t.check(loaded.layout.floors[back.position] == LotPlan.SLAB, "Al derribar se retira el suelo propio aunque haya cambiado el cerramiento")
+	t.check(loaded.layout.floors[back.position] == LotPlan.GRASS, "Al derribar vuelve el césped aunque haya cambiado el cerramiento")
 	t.check(loaded.layout.floors[tile_a] == "damero" and loaded.layout.floors[tile_b] == "barro" and loaded.layout.floors[custom] == "madera_natural", "Se conserva la pintura anterior y posterior a la obra, aunque tuviera el mismo material")
 
 

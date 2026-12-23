@@ -46,6 +46,7 @@ static func build(old: RestaurantLayout, dw: int, dh: int, door_row := -1) -> Re
 	var cw := old.size.x - LocalFactory.BACK_WIDTH
 	var h := old.size.y
 	var op := old.open_plan
+	var built := op and LotPlan.missing(old).is_empty()
 	var finishes := { "suelos": old.floor_catalog, "paredes": old.wall_catalog, "habitaciones": old.room_types, "colecciones": old.collections }
 	if door_row < 0:
 		door_row = move_cell(old.reception_cell, cw, h, dw, dh, op).y
@@ -76,11 +77,10 @@ static func build(old: RestaurantLayout, dw: int, dh: int, door_row := -1) -> Re
 		var b := move_cell(rect.end - Vector2i.ONE, cw, h, dw, dh, op)
 		var moved_room: Dictionary = r.duplicate(true)
 		moved_room["rect"] = RestaurantLayout.rect_between(a, b)
-		if r.has("suelo_obra"):
-			var fitted := {}
-			for cell in r["suelo_obra"]:
-				fitted[move_cell(cell, cw, h, dw, dh, op)] = r["suelo_obra"][cell]
-			moved_room["suelo_obra"] = fitted
+		var previous := {}
+		for cell in r["suelo_anterior"]:
+			previous[move_cell(cell, cw, h, dw, dh, op)] = r["suelo_anterior"][cell]
+		moved_room["suelo_anterior"] = previous
 		if op and not r.get("abierta", false) and r["tipo"] != "terraza" and RoomReview.is_walled(old, rect):
 			for edge in EdgeGrid.rect_border(rect):
 				enclosed_edges[edge] = true
@@ -90,9 +90,10 @@ static func build(old: RestaurantLayout, dw: int, dh: int, door_row := -1) -> Re
 				var material: String = old.floors[Vector2i(x, seam - 1)]
 				for k in dh:
 					var cell := Vector2i(x, seam + k)
+					var base: String = LotPlan.SLAB if built else fresh.floors[cell]
+					if material != base:
+						previous[cell] = base
 					fresh.floors[cell] = material
-					if moved_room.has("suelo_obra"):
-						moved_room["suelo_obra"][cell] = material
 		fresh.rooms.append(moved_room)
 	fresh._next_room_id = old._next_room_id
 	# Paredes: cada una sigue a sus dos casillas. Las de la carcasa del local nuevo ya están
@@ -151,7 +152,7 @@ static func build(old: RestaurantLayout, dw: int, dh: int, door_row := -1) -> Re
 			fresh.walls[WallPlan.front_edge(old.reception_cell.y)] = old.walls[target].duplicate(true)
 	# Si el edificio ya estaba levantado, la obra lo deja cerrado: tapia el hueco viejo de la
 	# puerta y levanta las paredes y la solera de lo ampliado.
-	if op and LotPlan.missing_walls(old).is_empty() and LotPlan.grass_cells(old).is_empty():
+	if built:
 		var gaps := LotPlan.missing_walls(fresh)
 		LotPlan.raise_building(fresh)
 		for e in gaps:

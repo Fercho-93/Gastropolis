@@ -43,6 +43,8 @@ var _dirty_marks := {}
 ## Desnivel de las mesas altas, por identificador. Se actualiza al reformar el local.
 var _table_lifts := {}
 var _stool_targets := {}
+## KitchenView comparte esta lista para que las tapas acompañen a su mueble al girarlo.
+var _bar_slots: Array[Node3D] = []
 ## Manchas del suelo: celda -> MeshInstance3D
 var _stain_marks := {}
 ## Muebles colocados (mesas y decoración): se rehacen al reformar el local.
@@ -79,7 +81,7 @@ func setup(restaurant_sim: RestaurantSim) -> void:
 	BotCooking.catalog = sim.layout.catalog
 	var cooking := KitchenView.new()
 	add_child(cooking)
-	cooking.setup(sim)
+	cooking.setup(sim, _bar_slots)
 	# Efectos visuales (vapor, humo, confeti...): escuchan a la simulación.
 	fx = FxStage.new()
 	add_child(fx)
@@ -157,18 +159,26 @@ func _sync_customer(bot: Bot, g: CustomerGroup, member_index: int) -> void:
 	var m := g.members[member_index]
 	var moving := m.is_moving() and not m.blocked
 	var seated := m.arrived() and g.table != null and m.last_cell in g.table.seats
-	var at_bar := g.at_bar and m.arrived() and m.last_cell in g.bar_cells and _stool_targets.has(m.last_cell)
+	bot.at_counter = seated and g.table.counter
+	var waiting := g.at_bar and m.arrived() and m.last_cell in g.bar_cells and _stool_targets.has(m.last_cell)
+	var at_bar := bot.at_counter or waiting
 	bot.entity = g
 	bot.position = to_world(m.pos if seated or at_bar else m.pos + m.jitter)
 	if at_bar:
+		var counter: Vector2i = g.table.counter_cells[member_index] if bot.at_counter else _stool_targets[m.last_cell]
+		bot.position += to_world(Vector2(counter - m.last_cell).normalized() * RoomModels.STOOL_INSET)
 		bot.position.y += RoomModels.STOOL_RISE
+		bot.face_direction(to_world(Vector2(counter)) - bot.position)
 	elif seated:
 		bot.position += to_world(Vector2(g.table.cell - m.last_cell) * TableModels.CHAIR_INSET)
 		bot.position.y += _table_lifts.get(g.table.uid, 0.0)
+		bot.face_direction(to_world(Vector2(g.table.cell)) - bot.position)
+	elif moving:
+		bot.face_direction(to_world(m.facing))
 	bot.pose = Bot.Pose.SENTADO if seated or at_bar else (Bot.Pose.ANDANDO if moving else Bot.Pose.DE_PIE)
 	var mind := g.mind_of(member_index)
 	bot.eating = seated and g.state == CustomerGroup.State.COMIENDO
-	if bot.eating:
+	if bot.eating and not bot.at_counter:
 		bot.set_dish(_dish_of(g, member_index))
 	if mind != null:
 		# Come de verdad mientras le queda plato; con el café o una bebida, bebe.
@@ -178,12 +188,6 @@ func _sync_customer(bot: Bot, g: CustomerGroup, member_index: int) -> void:
 			gesture = "beber"
 		bot.activity = gesture if gesture != "" else "reposo"
 	_sync_ai_label(bot, g, member_index)
-	if at_bar:
-		bot.face_direction(to_world(Vector2(_stool_targets[m.last_cell])) - bot.position)
-	elif seated:
-		bot.face_direction(to_world(Vector2(g.table.cell)) - bot.position)
-	elif moving:
-		bot.face_direction(to_world(m.facing))
 	var in_bathroom := BathroomView.pose(bot, sim.layout, g, member_index)
 	var mood := g.mood()
 	if g.left_angry or mood < 0.35:
@@ -381,6 +385,7 @@ func _rebuild_placed_furniture() -> void:
 	for child in _furniture_root.get_children():
 		child.queue_free()
 	_table_lifts.clear()
+	_bar_slots.clear()
 	_stool_targets = RoomModels.stool_targets(sim.layout)
 	var bar_styles := RoomModels.bar_styles(sim.layout)
 	for f in sim.layout.furniture:
@@ -390,7 +395,13 @@ func _rebuild_placed_furniture() -> void:
 		elif bar_styles.has(f["celda"]) and f["tipo"] == "barra_bar":
 			def = def.merged({"estilo": bar_styles[f["celda"]]}, true)
 		var model := FurnitureModels.build(def, f["rot"], false, f.get("variante", ""), true)
+		if f["tipo"] == "barra_bar" and model.has_node("Encimera/Vitrina"):
+			for slot in model.get_node("Encimera/Vitrina").get_children():
+				_bar_slots.append(slot)
 		model.position = Vector3(f["celda"].x, 0, f["celda"].y)
+		if f["tipo"] == "taburete" and _stool_targets.has(f["celda"]):
+			var toward := Vector2(_stool_targets[f["celda"]] - f["celda"]).normalized()
+			model.position += to_world(toward * RoomModels.STOOL_INSET)
 		model.set_meta("uid", f["uid"])
 		model.visible = f["uid"] != _hidden_uid
 		_furniture_root.add_child(model)

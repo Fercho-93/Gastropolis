@@ -10,9 +10,9 @@ const ROLE_COOK := "cocinero"
 ## Lo que puede hacer cada empleado, a elección del gestor: id -> [nombre, qué hace].
 const ROLES := {
 	"cocina": ["Cocina", "Prepara los platos."],
-	"sala": ["Sala", "Toma nota, sirve y cobra en las mesas."],
-	"barra": ["Barra", "Sirve las copas de la barra y la mantiene limpia."],
-	"acomodador": ["Acompañar", "Recibe a los clientes y los lleva a su mesa."],
+	"sala": ["Sala", "Toma nota, sirve y cobra en las mesas y en la barra."],
+	"barra": ["Barra", "Toma nota, sirve, cobra y limpia la barra. En un bar sin personal de sala también atiende las mesas."],
+	"acomodador": ["Acompañar", "Recibe a los clientes y los lleva a su sitio."],
 	"limpieza": ["Limpieza", "Recoge las mesas, friega el suelo, limpia la barra y guarda el pedido."],
 	"compras": ["Compras", "Hace el pedido a los proveedores cada día, negocia mejores precios y lo guarda en su sitio."],
 }
@@ -256,7 +256,7 @@ func describe_task() -> String:
 		return "Cocinando %d plato(s)%s" % [tickets.size(), " · " + where if where != "" else ""]
 	match task.get("tipo", ""):
 		"pedido": return "Tomando nota"
-		"servir": return "Sirviendo platos"
+		"servir": return "Sirviendo una comanda"
 		"cobrar": return "Cobrando"
 		"acomodar": return "Acompañando a unos clientes"
 		"recoger_mesa": return "Recogiendo una mesa"

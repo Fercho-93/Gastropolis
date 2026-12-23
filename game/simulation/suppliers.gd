@@ -79,7 +79,7 @@ func needed() -> Dictionary:
 		var missing := float(sim.stock_targets[ingredient_id]) - sim.inventory.amount(ingredient_id)
 		if missing > MIN_AMOUNT:
 			out[ingredient_id] = missing
-			volume[Pantry.kind_of(sim.ingredients[ingredient_id])] += missing * sim.pantry.volume_of(ingredient_id)
+			volume[sim.pantry.storage_kind(ingredient_id)] += missing * sim.pantry.volume_of(ingredient_id)
 	if not sim.ordering_automatic():
 		return out
 	for kind in volume:
@@ -87,7 +87,7 @@ func needed() -> Dictionary:
 		if volume[kind] <= room:
 			continue
 		for ingredient_id in out:
-			if Pantry.kind_of(sim.ingredients[ingredient_id]) == kind:
+			if sim.pantry.storage_kind(ingredient_id) == kind:
 				out[ingredient_id] *= room / volume[kind]
 	return out
 

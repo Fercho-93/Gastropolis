@@ -89,6 +89,15 @@ static func served(recipe_id: String) -> Node3D:
 				var tube := FurnitureModels._cyl(root, 0.009, 0.009, 0.035, Vector3(-0.06 + (k % 4) * 0.04, 0.058, -0.025 + (k / 4) * 0.05), color(["f6d782", "e9a83a"][k % 2]), false)
 				tube.rotation = Vector3(PI / 2.0, k * 0.9, 0)
 			_scatter(root, Vector3(0, 0.057, 0), 0.06, 4, 0.01, ["b5651f"])
+		"aceitunas":
+			_bowl(root, 0.095, color("c46a3c"))
+			_scatter(root, Vector3(0, 0.05, 0), 0.061, 10, 0.021, ["879934", "645d2a", "aabb46", "493b40"])
+			_scatter(root, Vector3(0, 0.074, 0), 0.04, 4, 0.018, ["73892d", "88a03b"])
+			FurnitureModels._rod(root, Vector3(0, 0.064, 0), Vector3(0.055, 0.145, 0), 0.003, color("e2bc88"), false)
+		"frutos_secos":
+			_bowl(root, 0.095, PLATE)
+			_scatter(root, Vector3(0, 0.053, 0), 0.065, 14, 0.018, ["bb763d", "eab65d", "934f2c", "f8d49a"])
+			_scatter(root, Vector3(0, 0.07, 0), 0.045, 7, 0.014, ["e6b96b", "8f4628", "d99739"])
 		"pan_aceite", "pincho_queso":
 			_plate(root)
 			for side in [-1, 1]:

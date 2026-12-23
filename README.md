@@ -66,12 +66,18 @@ toca una sala, arrastra las flechas azules y comprueba el importe antes de aplic
 En **Decorar → Suelos** puedes pintar un rectángulo y en **Paredes**, un cuarto completo.
 **Deshacer** y **Rehacer** recuperan también el dinero.
 
-Para probar un bar sin fogones, abre **Pruebas → Bar de tapas con terraza** en la versión
-local o de prueba. En tu propio solar monta una barra equipada, una despensa, un despacho
-y mesas. Elige **Carta → Carta de bar** y pide el género. Para añadir tapas calientes
-necesitarás cocina. [Guía de distribución y servicio](docs/CONSTRUCCION.md).
+Puedes montar **un bar sin mesas**. Coloca un tramo de barra, pega un taburete al
+mostrador y deja una casilla libre para servir. Toca la barra, elige **Carta y precios →
+Carta de bar** y compra el género en **Pedidos**. Los clientes pueden pedir, comer,
+beber y pagar en el mismo taburete. Añade varios seguidos para atender a grupos.
 
-Para dar de comer: elige los platos en **Carta**, mira qué falta y a qué proveedor se lo
+La barra tiene nevera, armario y vitrina. Puedes abrir sin cocina, despensa ni despacho.
+Para preparar tortilla, croquetas y bravas, añade un **Fogoncillo de barra** en
+**Decorar → Equipo**. En la versión local puedes probar **Pruebas → Solo barra**,
+**Pruebas → Bar de tapas con terraza** o **Pruebas → Bar con fogoncillo**.
+[Guía de distribución y servicio](docs/CONSTRUCCION.md).
+
+Si montas un restaurante, elige los platos en **Carta**, mira qué falta y a qué proveedor se lo
 compras en **Oficina → Despensa**, guarda las cajas cuando lleguen y, si quieres, adelanta
 platos en **Cocina**: ahí se ve cuántos hay hechos y cuántos faltan.
 

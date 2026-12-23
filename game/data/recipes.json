@@ -6,7 +6,7 @@
 		"tanda": { "raciones": 4, "acabado_min": 1, "dura_dias": 1 }
 	},
 	{
-		"id": "tortilla_patatas", "nombre": "Tortilla de patatas", "tipo_cocina": "mediterranea", "categoria": "principal",
+		"id": "tortilla_patatas", "nombre": "Tortilla de patatas", "tipo_cocina": "mediterranea", "categoria": "principal", "tapa_caliente": true,
 		"ingredientes": { "patata": 0.25, "huevo": 3, "cebolla": 0.05, "aceite_oliva": 0.05 },
 		"equipo": ["fuego"], "tiempo_prep_min": 15, "dificultad": 2, "precio_sugerido": 9.0, "minutos_comer": 16,
 		"tanda": { "raciones": 6, "acabado_min": 1.5, "dura_dias": 2 }
@@ -76,13 +76,23 @@
 		"en_barra": true, "tiempo_prep_min": 0.5, "dificultad": 0, "precio_sugerido": 2.5, "minutos_comer": 5
 	},
 	{
-		"id": "patatas_bravas", "nombre": "Patatas bravas", "tipo_cocina": "mediterranea", "categoria": "entrante",
+		"id": "aceitunas", "nombre": "Aceitunas aliñadas", "tipo_cocina": "mediterranea", "categoria": "entrante",
+		"ingredientes": { "aceitunas": 0.05 },
+		"en_barra": true, "tiempo_prep_min": 0.5, "dificultad": 0, "precio_sugerido": 1.8, "minutos_comer": 4
+	},
+	{
+		"id": "frutos_secos", "nombre": "Frutos secos", "tipo_cocina": "mediterranea", "categoria": "entrante",
+		"ingredientes": { "frutos_secos": 0.04 },
+		"en_barra": true, "tiempo_prep_min": 0.5, "dificultad": 0, "precio_sugerido": 2.0, "minutos_comer": 4
+	},
+	{
+		"id": "patatas_bravas", "nombre": "Patatas bravas", "tipo_cocina": "mediterranea", "categoria": "entrante", "tapa_caliente": true,
 		"ingredientes": { "patata": 0.25, "tomate": 0.03, "aceite_oliva": 0.04 },
 		"equipo": ["fuego"], "tiempo_prep_min": 8, "dificultad": 1, "precio_sugerido": 6.5, "minutos_comer": 5,
 		"tanda": { "raciones": 4, "acabado_min": 3, "dura_dias": 1 }
 	},
 	{
-		"id": "croquetas", "nombre": "Croquetas caseras", "tipo_cocina": "mediterranea", "categoria": "entrante",
+		"id": "croquetas", "nombre": "Croquetas caseras", "tipo_cocina": "mediterranea", "categoria": "entrante", "tapa_caliente": true,
 		"ingredientes": { "leche": 0.15, "harina": 0.05, "huevo": 1, "aceite_oliva": 0.05 },
 		"equipo": ["fuego"], "tiempo_prep_min": 10, "dificultad": 2, "precio_sugerido": 7.5, "minutos_comer": 5,
 		"tanda": { "raciones": 10, "acabado_min": 3, "dura_dias": 3 }

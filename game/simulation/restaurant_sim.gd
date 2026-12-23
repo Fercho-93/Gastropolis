@@ -306,12 +306,33 @@ func is_open_for_new_customers() -> bool:
 			and missing_essentials().is_empty()
 
 
-## Con cocina completa se puede ofrecer cualquier tipo de carta sin montar barra.
-## Antes de elegir la carta, reconoce también un local preparado como bar.
+## Plazas para pedir de la carta. No dependen de que haya copas de espera,
+## un empleado dedicado a la barra o algún asiento libre en este instante.
+func has_counter_service() -> bool:
+	return not layout.counter_seats().is_empty() and customers.orders.bar_service()
+
+
+## El grupo tiene que caber junto, aunque de momento tenga que esperar.
+func bar_group_limit() -> int:
+	var limit := layout.counter_seating.largest
+	for table in layout.tables:
+		limit = maxi(limit, table.capacity())
+	return limit
+
+
+## En un bar, los bajos del mostrador y la vitrina hacen de despensa.
+## La cocina de restaurante sigue necesitando su almacén para una carta completa.
 func missing_essentials() -> Array[String]:
-	var use_bar := not layout.kitchen_works() and (customers.orders.bar_service() \
-			or (menu.is_empty() and not layout.rooms_of("barra").is_empty()))
-	return layout.missing_essentials(use_bar)
+	var orders := customers.orders
+	var ready := orders.bar_service()
+	if layout.kitchen_works():
+		return layout.missing_essentials(ready and not layout.bar_posts().is_empty())
+	var has_bar := not layout.rooms_of("barra").is_empty()
+	var use_bar := ready or (has_bar and (menu.is_empty() or orders.bar_service(true)))
+	var missing := layout.missing_essentials(use_bar)
+	if use_bar and not menu.is_empty() and not ready:
+		missing.append("fogoncillo de barra para las tapas calientes")
+	return missing
 
 
 ## Pone en marcha el horario de hoy según el planificador.
@@ -805,7 +826,7 @@ func _manager_tasks() -> Array:
 			return ["guardar"]
 		"todo":
 			return ["servir", "cobrar", "acomodar", "pedido", "cocinar", "barra", "guardar"] + CLEANING_TASKS
-	return ["servir", "cobrar", "acomodar", "pedido"]
+	return ["servir", "cobrar", "acomodar", "pedido", "limpiar_barra"]
 
 
 func _end_talk() -> void:
@@ -872,10 +893,13 @@ func buy_furniture(tipo: String, cell: Vector2i, rot: int, variant: String = "")
 ## Un mueble que no se puede tocar ahora mismo (una mesa con gente...): el motivo, o "".
 func furniture_locked(uid: int) -> String:
 	var def: Dictionary = layout.catalog.get(layout.furniture_by_uid(uid).get("tipo", ""), {})
+	if def.get("solo_en", "") == "barra" and layout.bar_stove() and not layout.kitchen_works() and prepared.cooking() > 0:
+		return "Espera a que termine la tanda de tapas"
 	if (def.get("puesto", false) or def.get("pase", false)) and (not groups.is_empty() or not kitchen_queue.is_empty()):
 		return "No se puede tocar la cocina con clientes dentro"
-	if def.get("solo_en", "") == "barra" and not groups.is_empty() and not layout.kitchen_works():
-		return "La barra hace de pase mientras hay clientes dentro"
+	if def.get("solo_en", "") == "barra" and not groups.is_empty() and (not layout.kitchen_works() \
+			or groups.any(func(g: CustomerGroup): return g.at_bar or (g.table != null and g.table.counter))):
+		return "La barra está en uso. Espera a que se marchen los clientes"
 	var t := layout.table_for(uid)
 	if t != null:
 		if t.group != null:
@@ -924,7 +948,8 @@ func sell_problem(uid: int) -> String:
 	if f.is_empty():
 		return "Ese mueble ya no está"
 	if layout.catalog[f["tipo"]].get("tipo", "") == "mesa" and layout.tables.size() <= 1:
-		return "Necesitas al menos una mesa"
+		if layout.counter_seats().is_empty() or (not menu.is_empty() and not customers.orders.bar_service()):
+			return "Necesitas al menos una mesa"
 	return ""
 
 
@@ -948,7 +973,7 @@ func floor_paint_cost(cells: Array, material: String) -> float:
 
 
 ## Pinta el suelo. Devuelve {problema, casillas, coste}; sin problema, ya está hecho.
-func paint_floor(cells: Array, material: String) -> Dictionary:
+func paint_floor(cells: Array, material: String, room: Dictionary = {}) -> Dictionary:
 	if not layout.floor_catalog.has(material):
 		return { "problema": "Material desconocido", "casillas": 0, "coste": 0.0 }
 	var changes := layout.floor_changes(cells, material)
@@ -959,7 +984,7 @@ func paint_floor(cells: Array, material: String) -> Dictionary:
 		return { "problema": "No hay dinero suficiente (cuesta %d €)" % int(cost), "casillas": 0, "coste": cost }
 	if cost > 0.0:
 		finances.spend("suelos", cost)
-	layout.set_floor(changes, material)
+	layout.set_floor(changes, material, room)
 	finishes_changed.emit()
 	return { "problema": "", "casillas": changes.size(), "coste": cost }
 
@@ -1048,6 +1073,8 @@ func _allowed_for(w) -> Array:
 			tasks.append("acomodar")
 		if not _has_role("limpieza"):
 			tasks.append_array(["recoger_mesa", "fregar", "limpiar_bano"])
+			if not _has_role("barra") and has_counter_service():
+				tasks.append("limpiar_barra")
 	if tasks.is_empty():
 		tasks = ["__ninguna__"]
 	return tasks
@@ -1226,8 +1253,7 @@ func plan_open_room(rect: Rect2i, commit := false) -> Dictionary:
 		layout.add_room(RoomUsage.DEFAULT, rect, true)
 		var room := layout.room_at(rect.position)
 		room["abierta"] = true
-		room["suelo_obra"] = {}  # Los acabados que ya había pertenecen al local.
-		LotPlan.slab_rect(layout, rect)
+		layout.set_floor(cells, LotPlan.SLAB, room)
 		if plan["coste"] > 0.0:
 			finances.spend("obras", plan["coste"])
 		notify_layout_changed()
@@ -1303,7 +1329,7 @@ func create_room(tipo: String, a: Vector2i, b: Vector2i, options: Dictionary = {
 		for x in range(rect.position.x, rect.end.x):
 			for y in range(rect.position.y, rect.end.y):
 				cells.append(Vector2i(x, y))
-		paint_floor(cells, layout.room_types[tipo].get("suelo", "vinilico"))
+		paint_floor(cells, layout.room_types[tipo].get("suelo", "vinilico"), room)
 	if options.get("equipo", false):
 		var left := _equip_room(room)
 		if left > 0:
@@ -1885,7 +1911,7 @@ func _spawn_customers(dt: float) -> void:
 	var multiplier := (0.5 + reputation) * demand.calendar_factor(day(), hour())
 	if population == null:
 		for i in demand.arrivals(hour(), dt, multiplier, rng):
-			_add_group(demand.random_size(rng), [])
+			_add_group(_arrival_size(), [])
 		return
 	_update_market()
 	var near: Dictionary = market["vecinos"]
@@ -1894,14 +1920,25 @@ func _spawn_customers(dt: float) -> void:
 	for i in demand.arrivals(hour(), dt, neighbor_rate, rng):
 		# Quien viene son vecinos de verdad (si a nadie le apetece venir, no viene nadie): los
 		# que a esta hora suelen salir, casi siempre con su pareja, su familia o sus amigos.
-		var outing := population.form_group(demand.random_size(rng), day(), hour(), rng, near["accept"])
-		if not outing["personas"].is_empty():
+		var outing := population.form_group(_arrival_size(), day(), hour(), rng, near["accept"])
+		if not outing["personas"].is_empty() and _fits_party(outing["personas"].size()):
 			_add_group(outing["personas"].size(), outing["personas"], outing)
 	var far: Dictionary = market["de_paso"]
 	for i in demand.arrivals(hour(), dt, multiplier * visitor_rate() * float(far["rate"]), rng):
-		var visitors := population.visitor_group(demand.random_size(rng), rng, far["accept"], day(), hour())
+		var visitors := population.visitor_group(_arrival_size(), rng, far["accept"], day(), hour())
 		if not visitors.is_empty():
 			_add_group(visitors.size(), visitors)
+
+
+## Un local de una sola plaza atrae visitas individuales. No se separan
+## familias ni grupos ya formados que se acercan desde la calle.
+func _arrival_size() -> int:
+	var size := demand.random_size(rng)
+	return mini(size, bar_group_limit()) if has_counter_service() else size
+
+
+func _fits_party(size: int) -> bool:
+	return not has_counter_service() or size <= bar_group_limit()
 
 
 ## Parte de la clientela que en un local normal viene de fuera del barrio.
@@ -2034,7 +2071,7 @@ func consider_entering(people: Array) -> bool:
 ## Entran en el local unos vecinos que pasaban por la calle (por la misma vía que el resto
 ## de grupos). false si está cerrado o no hay nadie.
 func walk_in(people: Array) -> bool:
-	if people.is_empty() or not is_open_for_new_customers():
+	if people.is_empty() or not is_open_for_new_customers() or not _fits_party(people.size()):
 		return false
 	_add_group(people.size(), people)
 	day_stats["de_la_calle"] = int(day_stats.get("de_la_calle", 0)) + 1
@@ -2073,8 +2110,11 @@ func _update_queue_positions() -> void:
 	customers.update_queue_positions()
 
 
-## Mesa libre, limpia y del tamaño justo para el grupo (o null si no hay).
+## Quien llega solo prefiere la barra. Los grupos se sientan en una mesa
+## si hay sitio y, si no, en tantos taburetes juntos como necesiten.
 func free_table_for(g: CustomerGroup) -> RestaurantLayout.Table:
+	if g.table != null and g.table.counter and g.state == CustomerGroup.State.EN_COLA:
+		return g.table
 	var best: RestaurantLayout.Table = null
 	for table in layout.tables:
 		if table.group == null and not table.dirty and table.capacity() >= g.size:
@@ -2082,6 +2122,10 @@ func free_table_for(g: CustomerGroup) -> RestaurantLayout.Table:
 			if best == null or table.capacity() < best.capacity() \
 					or (table.capacity() == best.capacity() and table.ambience > best.ambience + 0.5):
 				best = table
+	if (best == null or g.size == 1) and has_counter_service():
+		var place := layout.counter_seating.find_place(self, g)
+		if place != null:
+			return place
 	return best
 
 
@@ -2279,9 +2323,7 @@ func _cooking_time(recipe: Dictionary, velocidad: float) -> float:
 
 ## ¿Hay en la cocina el equipo que pide este plato?
 func can_cook(recipe_id: String) -> bool:
-	# Una receta sin equipo específico (ensalada) aún necesita una cocina
-	# donde hacer las tandas. En barra solo salen las de servicio directo.
-	return (layout.kitchen_works() or customers.orders.direct(recipe_id)) and kitchen.can_cook(recipe_id)
+	return kitchen.can_cook(recipe_id)
 
 
 ## Platos de la carta que no se pueden hacer por falta de equipo: [{receta, falta}].
@@ -2379,6 +2421,23 @@ func cancel_order() -> void:
 const DEFAULT_PORTIONS := 20
 
 
+## La carta rápida cuenta juntos los ingredientes que comparten varias tapas.
+## Conserva el precio y las cantidades que el jugador ya había ajustado a mano.
+func use_bar_menu() -> void:
+	var previous := _menu_targets()
+	var dishes := customers.orders.bar_menu()
+	for id in dishes:
+		if not menu.has(id):
+			add_dish(id)
+	for id in menu.keys():
+		if not dishes.has(id):
+			remove_dish(id)
+	var suggested := _menu_targets()
+	for id in suggested:
+		if not previous.has(id) or is_equal_approx(stock_targets.get(id, previous[id]), previous[id]):
+			stock_targets[id] = suggested[id]
+
+
 ## Pone un plato en la carta (al precio recomendado) y añade a la lista de la compra los
 ## ingredientes que aún no se pedían. Devuelve "" o el motivo de que no se pueda.
 func add_dish(recipe_id: String, price: float = -1.0) -> String:
@@ -2387,6 +2446,8 @@ func add_dish(recipe_id: String, price: float = -1.0) -> String:
 	if menu.has(recipe_id):
 		return "Ya está en la carta"
 	menu[recipe_id] = price if price > 0.0 else roundf(float(recipes[recipe_id]["precio_sugerido"]) * price_level * 2.0) / 2.0
+	if customers.orders.hot_snack(recipe_id) and pantry.plan()["barra"] and customers.orders.bar_service(true):
+		prepared.suggest_for_bar(recipe_id)
 	var parts: Dictionary = recipes[recipe_id]["ingredientes"]
 	for ingredient_id in parts:
 		if not stock_targets.has(ingredient_id):
@@ -2452,13 +2513,18 @@ func _suggested_target(ingredient_id: String, amount: float) -> float:
 ## de los ingredientes de la carta (las bebidas no cambian).
 func set_portions(amount: int) -> void:
 	portions = clampi(amount, 5, 200)
+	stock_targets.merge(_menu_targets(), true)
+
+
+func _menu_targets() -> Dictionary:
 	var needed := {}
 	for recipe_id in menu:
 		var parts: Dictionary = recipes[recipe_id]["ingredientes"]
 		for ingredient_id in parts:
 			needed[ingredient_id] = float(needed.get(ingredient_id, 0.0)) + float(parts[ingredient_id]) * portions
 	for ingredient_id in needed:
-		stock_targets[ingredient_id] = _suggested_target(ingredient_id, needed[ingredient_id])
+		needed[ingredient_id] = _suggested_target(ingredient_id, needed[ingredient_id])
+	return needed
 
 
 ## ¿Hace falta pedir? (los pedidos son manuales, no está hecho y falta género)

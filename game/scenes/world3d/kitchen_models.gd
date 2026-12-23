@@ -29,6 +29,8 @@ static func build(root: Node3D, style: String, ghost: bool) -> bool:
 			for x in [-0.21, 0.21]:
 				_burner(root, Vector3(x, TOP + 0.004, 0.04), 0.135, ghost)
 			_back_shelf(root, ghost)
+		"fogoncillo_bar":
+			_bar_stove(root, ghost)
 		"fogon_4":
 			_stove_body(root, 4, ghost)
 			for x in [-0.21, 0.21]:
@@ -288,10 +290,14 @@ static func _cold_island(root: Node3D, ghost: bool) -> void:
 	_spice_row(root, Vector3(1.05, TOP + 0.025, -0.31), 5, ghost)
 
 
-static func _fridge_front(root: Node3D, center: float, ghost: bool) -> void:
+static func _fridge_doors(root: Node3D, center: float, ghost: bool) -> void:
 	for x in [-0.215, 0.215]:
 		Shapes.panel(root, Vector3(0.41, 0.6, 0.04), 0.06, 0.016, Vector3(center + x, 0.38, 0.452), _enamel(BRIGHT, 0.07), ghost, 0.006)
 		_handle(root, Vector3(center + x * 0.3, 0.42, 0.468), 0.26, false, ghost)
+
+
+static func _fridge_front(root: Node3D, center: float, ghost: bool) -> void:
+	_fridge_doors(root, center, ghost)
 	for k in 4:
 		FurnitureModels._box(root, Vector3(0.44, 0.009, 0.01), Vector3(center - 0.12, 0.735 + k * 0.02, 0.452), BLACK, ghost)
 	Shapes.panel(root, Vector3(0.15, 0.06, 0.015), 0.02, 0.005, Vector3(center + 0.28, 0.765, 0.455), BLACK, ghost)
@@ -320,6 +326,29 @@ static func _enamel(steel: Color = STEEL, lighter: float = 0.0) -> Color:
 static func _worktop(root: Node3D, color: Color, ghost: bool) -> void:
 	Shapes.pad(root, Vector3(0.98, 0.05, 0.94), 0.05, 0.016, Vector3(0, TOP - 0.025, 0), color, ghost)
 	Shapes.pad(root, Vector3(0.98, 0.09, 0.035), 0.012, 0.008, Vector3(0, TOP + 0.04, -0.452), STEEL, ghost)
+
+
+## Placa de barra sobre una cajonera. La sartén de repuesto cuelga del fondo
+## para dejar las zonas de cocción libres para los utensilios de KitchenView.
+static func _bar_stove(root: Node3D, ghost: bool) -> void:
+	_body(root, TOP - 0.03, _enamel(DARK), ghost)
+	_worktop(root, MARBLE, ghost)
+	for y in [0.24, 0.53]:
+		Shapes.panel(root, Vector3(0.81, 0.27, 0.025), 0.04, 0.01, Vector3(0, y, 0.45), _enamel(STEEL, 0.08), ghost)
+		_handle(root, Vector3(0, y + 0.055, 0.458), 0.33, true, ghost)
+	Shapes.pad(root, Vector3(0.84, 0.012, 0.5), 0.05, 0.004, Vector3(0, TOP + 0.005, 0.04), BLACK, ghost)
+	for x in [-0.21, 0.21]:
+		FurnitureModels._ring(root, 0.157, 0.006, Vector3(x, TOP + 0.013, 0.04), HANDLE, ghost)
+		_knob(root, Vector3(x, 0.76, 0.455), 0.04, ghost)
+	_condiments(root, Vector3(0.19, TOP, -0.34), ghost)
+	Shapes.tube(root, [Vector3(-0.4, TOP, -0.435), Vector3(-0.4, 1.37, -0.435),
+			Vector3(0.04, 1.37, -0.435), Vector3(0.04, TOP, -0.435)], 0.013, BRASS, ghost, false)
+	var pan := Shapes.lathe(root, [[0.106, 0.0], [0.14, 0.031], [0.14, 0.04], [0.129, 0.04],
+			[0.104, 0.011], [0.0, 0.011]], Vector3(-0.18, 1.09, -0.41), BLACK, ghost)
+	pan.rotation.x = PI / 2.0
+	FurnitureModels._rod(root, Vector3(-0.18, 1.214, -0.383), Vector3(-0.18, 1.36, -0.383), 0.018, FurnitureModels.WOOD, ghost)
+	Shapes.tube(root, [Vector3(-0.18, 1.35, -0.383), Vector3(-0.18, 1.404, -0.395),
+			Vector3(-0.18, 1.394, -0.452), Vector3(-0.18, 1.35, -0.46)], 0.008, CHROME, ghost)
 
 
 ## Fogón: cuerpo, encimera de acero, puerta de horno pequeña y un mando por fuego.

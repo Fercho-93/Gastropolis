@@ -211,6 +211,10 @@ func reserved_use_cells() -> Dictionary:
 			taken[g.coat_cell] = true
 		for c in g.bar_cells:
 			taken[c] = true
+		if g.table != null and g.table.counter:
+			# Desde que les reciben y también si se levantan para ir al baño.
+			for c in g.table.seats:
+				taken[c] = true
 	return taken
 
 
@@ -219,7 +223,7 @@ func reserved_use_cells() -> Dictionary:
 ## Esperan mesa: si hay una barra con sitio para todos (y a alguien le apetece), se sientan a
 ## tomar algo.
 func update_bar(g: CustomerGroup, _dt: float) -> void:
-	if g.at_bar:
+	if g.at_bar or g.table != null or sim.has_counter_service():
 		return
 	# Solo van a la barra si no hay mesa para ellos todavía.
 	if g.state_time < 0.5 or sim.free_table_for(g) != null or not sim.bar_open():
@@ -283,7 +287,7 @@ func serve_bar(g: CustomerGroup) -> void:
 func seat(g: CustomerGroup) -> void:
 	ai.ensure(g)
 	if g.birthday:
-		sim.announcement.emit("¡Hay un cumpleaños en una mesa!", g.table.cell)
+		sim.announcement.emit("¡Hay un cumpleaños en la barra!" if g.table.counter else "¡Hay un cumpleaños en una mesa!", g.table.cell)
 	g.at_bar = false
 	g.waiting_seated = false
 	g.bar_cells.clear()
@@ -657,12 +661,14 @@ func take_order(g: CustomerGroup) -> void:
 		else:
 			for mind in g.minds:
 				mind.spent += price / g.minds.size()
-		if orders.direct(recipe_id):
-			# Las tapas frías se valoran por el servicio y el género. Las bebidas
-			# no alteran la calidad media de los platos de la mesa.
+		if orders.direct(recipe_id) or orders.from_display(it):
+			# La ración de la vitrina se descontó de su tanda al reservarla.
+			# Conserva la calidad de quien la cocinó y sale sin esperar al fuego.
 			g.dishes_ready += 1
 			if orders.poured(recipe_id):
 				g.poured += 1
+			elif it.has("calidad"):
+				g.food_quality_sum += float(it["calidad"])
 			else:
 				g.food_quality_sum += clampf(_service(g) + float(it.get("genero", 0.0)), 0.0, 100.0)
 			sim.day_stats["platos"][recipe_id] = sim.day_stats["platos"].get(recipe_id, 0) + 1
@@ -814,7 +820,7 @@ func _service(g: CustomerGroup) -> float:
 
 func fed_up_reason(g: CustomerGroup) -> String:
 	match g.state:
-		CustomerGroup.State.EN_COLA: return "No había mesa"
+		CustomerGroup.State.EN_COLA: return "No había sitio" if sim.has_counter_service() else "No había mesa"
 		CustomerGroup.State.ESPERANDO_PEDIR: return "Nadie les tomó nota"
 		CustomerGroup.State.ESPERANDO_COMIDA: return "La comida tardó demasiado"
 		CustomerGroup.State.ESPERANDO_CUENTA: return "Se fueron sin pagar"
@@ -845,7 +851,10 @@ func leave(g: CustomerGroup) -> void:
 	if g.table != null:
 		# Si han llegado a tomar algo, dejan la mesa con platos sucios (y a veces alguna mancha).
 		if not g.dishes.is_empty() or g.served_any:
-			g.table.dirty = true
+			if g.table.counter:
+				sim.bar_dirty += g.size
+			else:
+				g.table.dirty = true
 			if sim.rng.randf() < 0.25:
 				sim._add_stain_near(g.table.cell)
 		g.table.group = null
