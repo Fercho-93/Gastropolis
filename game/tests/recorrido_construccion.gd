@@ -56,6 +56,21 @@ func tap(pos: Vector2) -> void:
 	finger(pos, false)
 
 
+## En el móvil Godot traduce el toque de la interfaz a una pulsación de ratón.
+## En las pruebas sin ventana se entrega al botón la misma secuencia.
+func press_button(button: Button) -> void:
+	var at := button.get_global_rect().get_center()
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		event.position = at
+		event.global_position = at
+		event.pressed = down
+		root.push_input(event, true)
+		await process_frame
+
+
 func slide(p: Vector2, q: Vector2) -> void:
 	for j in [0.5, 1.0]:
 		var move := InputEventScreenDrag.new()
@@ -152,7 +167,9 @@ func place(id: String, x: int, y: int, rot := 0) -> void:
 	check(build.cell == Vector2i(x, y) and build.problem == "", "Colocar %s en (%d,%d)" % [id, x, y])
 	if build.cell == Vector2i(x, y) and build.problem == "":
 		var n := sim.layout.furniture.size()
-		build.confirm()
+		await process_frame
+		await process_frame
+		await press_button(panel._float.get_child(2))
 		check(sim.layout.furniture.size() == n + 1 and sim.layout.furniture.back().tipo == id
 				and sim.layout.furniture.back().celda == Vector2i(x, y), "Comprar " + id)
 	await process_frame

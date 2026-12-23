@@ -298,7 +298,9 @@ func _round(icon_name: String, bg: Color, fg: Color, action: Callable, size: flo
 	for key in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 		b.add_theme_color_override(key, fg)
 	b.add_theme_color_override("icon_disabled_color", Color(fg, 0.7))
-	b.pressed.connect(action)
+	# La acción reconstruye la fila y retira el botón. Godot aún lo necesita
+	# para terminar de propagar la suelta del dedo en la interfaz.
+	b.pressed.connect(action, CONNECT_DEFERRED)
 	_float.add_child(b)
 	return b
 
@@ -1858,7 +1860,7 @@ func _variant_swatches() -> void:
 		for state in ["normal", "focus", "hover", "pressed"]:
 			var style := UiStyle.box(main, 30, 0, false, INK if chosen else Color.WHITE, 6 if chosen else 4)
 			b.add_theme_stylebox_override(state, style)
-		b.pressed.connect(build.set_variant.bind(v["id"]))
+		b.pressed.connect(build.set_variant.bind(v["id"]), CONNECT_DEFERRED)
 		_buttons.add_child(b)
 
 
@@ -1887,7 +1889,8 @@ func _room_sizes() -> void:
 	for n in [0] + RoomStamp.SIZES:
 		var on: bool = build.room_size == n
 		var b := UiStyle.button("Libre" if n == 0 else "%d×%d" % [n, n], "azul" if on else "claro",
-				build.set_room_size.bind(n), Vector2(84 if n == 0 else 76, 64), 21)
+				Callable(), Vector2(84 if n == 0 else 76, 64), 21)
+		b.pressed.connect(build.set_room_size.bind(n), CONNECT_DEFERRED)
 		b.disabled = n > 0 and not RoomStamp.size_fits(build.sim.layout, build.room_type, n)
 		_size_row.add_child(b)
 
@@ -1961,7 +1964,7 @@ func _button(text: String, bg: Color, fg: Color, action: Callable, icon_name: St
 		b.add_theme_constant_override("icon_max_width", 28)
 		b.add_theme_constant_override("h_separation", 10)
 	_style(b, bg, fg)
-	b.pressed.connect(action)
+	b.pressed.connect(action, CONNECT_DEFERRED)
 	_buttons.add_child(b)
 	return b
 

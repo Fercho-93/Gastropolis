@@ -28,6 +28,13 @@ almacén y baños sirven para anticipar problemas durante el turno.
 
 ## Qué cambia entre un bar y un restaurante
 
+Con el perímetro y el suelo terminados, coloca **Barra del bar** directamente
+en la sala y añade un taburete pegado al mostrador. No hace falta dibujar
+una habitación. En esta prueba hay agua y aceitunas para servir, con una
+plaza en barra y ninguna mesa. El baño aparece como mejora de comodidad.
+
+![Bar de una plaza con las dos opciones de la carta disponibles](captura_montaje_bar.png)
+
 | Si quieres servir… | Prepara | Comprueba en una visita |
 | --- | --- | --- |
 | Bebidas, aceitunas o frutos secos en la barra | Mostrador, taburete pegado y hueco para atender. | El cliente pide, consume y paga en su sitio. Se descuenta el género al pedir. |
