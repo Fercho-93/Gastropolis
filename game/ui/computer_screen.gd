@@ -360,8 +360,8 @@ func _todo_items() -> Array[Dictionary]:
 	if not to_build.is_empty():
 		var tip := "El restaurante necesita una despensa equipada y una cocina con fogón y pase."
 		if bar_menu:
-			tip = "Para abrir un bar sin mesas, coloca un taburete junto al mostrador y deja espacio para servir."
-		var tab := "equipo" if bar_menu and sim.pantry.plan()["barra"] else "habitaciones"
+			tip = "En Decorar → Equipo, coloca una barra en la sala, pega un taburete y deja sitio para servir."
+		var tab := "equipo" if bar_menu else "habitaciones"
 		items.append(_todo("urgente", "Te falta construir: %s" % ", ".join(to_build), tip,
 				"", "Ir a Construir", _go_build.bind(tab)))
 	if sim.menu.is_empty():

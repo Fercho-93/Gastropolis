@@ -49,6 +49,9 @@ static func conversion(layout: RestaurantLayout, tipo: String, solid: Array, ign
 	var room := layout.room_at(solid[0])
 	if room.is_empty() or not room.get("libre", false) or room["tipo"] == want:
 		return {}
+	# La barra comparte la sala con las mesas, la entrada y la recogida del pase.
+	if want == "barra" and room["tipo"] == DEFAULT:
+		return {}
 	if room["rect"].has_point(layout.reception_cell) and layout.room_cell_problem(want, layout.reception_cell) != "":
 		return { "problema": "Esta zona incluye la entrada. Dibuja otra zona para %s" % _name(layout, want).to_lower() }
 	for c in layout.reserved:

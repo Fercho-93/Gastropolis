@@ -327,8 +327,7 @@ func missing_essentials() -> Array[String]:
 	var ready := orders.bar_service()
 	if layout.kitchen_works():
 		return layout.missing_essentials(ready and not layout.bar_posts().is_empty())
-	var has_bar := not layout.rooms_of("barra").is_empty()
-	var use_bar := ready or (has_bar and (menu.is_empty() or orders.bar_service(true)))
+	var use_bar := ready or (layout.has_bar() and (menu.is_empty() or orders.bar_service(true)))
 	var missing := layout.missing_essentials(use_bar)
 	if use_bar and not menu.is_empty() and not ready:
 		missing.append("fogoncillo de barra para las tapas calientes")

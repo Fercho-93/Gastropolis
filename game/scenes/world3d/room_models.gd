@@ -42,16 +42,14 @@ static func bar_styles(layout: RestaurantLayout) -> Dictionary:
 ## En los taburetes de espera sin encimera contigua se mira al tramo más cercano.
 static func stool_targets(layout: RestaurantLayout) -> Dictionary:
 	var targets := {}
-	for room in layout.rooms_of("barra"):
-		var counters := layout.furniture_in(room, "barra_bar")
-		for stool in layout.furniture_in(room, "taburete"):
-			var cell: Vector2i = stool["celda"]
+	for area in layout.counter_seating.areas:
+		for cell in area.stools:
 			var target := layout.counter_target(cell)
 			if target != RestaurantLayout.NONE:
 				targets[cell] = target
 				continue
 			var best := INF
-			for counter in counters:
+			for counter in area.counters:
 				var distance := cell.distance_to(counter["celda"])
 				if distance < best:
 					best = distance

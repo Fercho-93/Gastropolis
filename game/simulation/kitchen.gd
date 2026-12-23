@@ -308,7 +308,7 @@ func can_cook(recipe_id: String) -> bool:
 ## El fogoncillo solo sustituye al fuego para las tapas que admite la barra.
 func missing_for(recipe_id: String) -> Array:
 	if not sim.layout.kitchen_works() and not sim.customers.orders.direct(recipe_id):
-		if sim.customers.orders.hot_snack(recipe_id) and not sim.layout.rooms_of("barra").is_empty():
+		if sim.customers.orders.hot_snack(recipe_id) and sim.layout.has_bar():
 			return [] if sim.layout.bar_stove() else ["fogoncillo de barra"]
 		return ["cocina"]
 	return sim.layout.missing_equipment(sim.recipes[recipe_id].get("equipo", []))

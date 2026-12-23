@@ -160,11 +160,12 @@ static func _check(sim: RestaurantSim, room: Dictionary, id: int, rect: Rect2i, 
 		var inside := rect.has_point(f["celda"])
 		var belonged := not room.is_empty() and (room["rect"] as Rect2i).has_point(f["celda"])
 		var reason := "Mueve antes %s" % String(def["nombre"]).to_lower()
-		if belonged and not inside and (tipo not in DINING or RoomUsage.purpose(layout, f["tipo"]) != ""):
+		var exclusive := RoomUsage.purpose(layout, f["tipo"]) not in ["", "barra"]
+		if belonged and not inside and (tipo not in DINING or exclusive):
 			return reason
 		if inside and not belonged and tipo not in DINING:
 			return reason
-		if inside and tipo in DINING and RoomUsage.purpose(layout, f["tipo"]) != "":
+		if inside and tipo in DINING and exclusive:
 			return reason
 		for c in parts:
 			if rect.has_point(c) != inside:

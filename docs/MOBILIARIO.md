@@ -394,8 +394,9 @@ libre un puesto para atender. En un restaurante la barra también sirve para tom
 algo mientras se espera mesa. Cada tramo amplía el almacenamiento. La vitrina refleja
 las existencias durante el servicio.
 
-**Reglas**: los módulos de barra van en la habitación «Barra de bar»; los objetos de encimera
-encima de un módulo; el **botellero** contra la pared detrás.
+El mostrador, los taburetes y el fogoncillo se pueden colocar directamente en la sala,
+en la terraza o en una zona sin marcar. La plantilla **Barra de bar** es opcional.
+Los objetos de encimera van sobre un módulo y el **botellero** contra la pared de detrás.
 
 | Estado | id | Nombre | Gama | Huella | Precio | Efectos |
 |---|---|---|---|---|---|---|

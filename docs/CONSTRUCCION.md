@@ -139,7 +139,9 @@ habitaciones** puedes comparar los tamaños de las catorce plantillas.
 
 ### Abrir un bar sin mesas ni despensa
 
-En **Decorar → Equipo** coloca un tramo de barra y un taburete en la casilla de delante.
+En **Decorar → Equipo** coloca un tramo de barra directamente en la sala o en la terraza.
+Puedes hacerlo incluso sobre el césped, sin marcar una habitación. Antes de abrir al público
+completa el suelo y el perímetro del local. Pon un taburete en la casilla de delante.
 Deja una casilla libre para atender y un camino hasta el asiento. Cada taburete pegado al
 mostrador da una plaza para comer y beber. Si añades varios tramos, pon los taburetes
 seguidos para que un grupo pueda sentarse junto. Dos grupos pueden compartir la barra.

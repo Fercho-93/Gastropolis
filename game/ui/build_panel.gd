@@ -1636,8 +1636,13 @@ func _refresh() -> void:
 					var value := build.removal_value()
 					text = "%s · arrastra para moverlo · ✓ dejarlo · ✗ venderlo%s" % [build.display_name(), "" if value <= 0.0 else " (+%d €)" % int(value)]
 				else:
-					text = "%s · %s · arrastra o toca el suelo" % [build.display_name(), "%d €" % int(price) if price > 0.0 else "gratis"]
-				var reach := build.reach_summary()
+					var hint := "arrastra o toca el suelo"
+					match build.tipo:
+						"barra_bar": hint = "pega un taburete y deja sitio para servir"
+						"taburete": hint = "junto al mostrador para comer y beber"
+						"fogoncillo_bar": hint = "deja libre la casilla de delante para cocinar"
+					text = "%s · %s · %s" % [build.display_name(), "%d €" % int(price) if price > 0.0 else "gratis", hint]
+				var reach := "" if build.tipo == "barra_bar" else build.reach_summary()
 				if reach != "":
 					text += " · " + reach
 				if moving:

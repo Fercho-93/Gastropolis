@@ -250,9 +250,9 @@ Plan por pasos:
      macetero. De noche el cielo se oscurece, los cristales también y las luces cobran
      protagonismo.
    - ✅ **Habitaciones**: se dibujan en el suelo (dos esquinas) y cuestan por casilla:
-     cocina, despensa, baños, ropero, barra de bar y despacho. Cada una necesita su equipo,
-     que solo se puede colocar dentro de ella (fogón y mostrador de pase, estantería,
-     inodoro y lavabo, perchero, mostrador y taburetes, escritorio con ordenador).
+     cocina, despensa, baños, ropero, barra de bar y despacho. El equipo de barra
+     también se puede colocar directamente en el espacio libre, en el comedor o en
+     la terraza, sin delimitar una habitación y sin retirar las mesas.
      En la **cocina** cada fogón es el puesto de un cocinero (trabaja delante) y el pase va en
      el borde, donde los camareros recogen los platos por el otro lado. Con un taburete
      junto al mostrador y espacio para servir, el bar puede abrir sin mesas, despensa ni

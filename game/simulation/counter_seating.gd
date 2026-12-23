@@ -1,7 +1,21 @@
 class_name CounterSeating
 extends RefCounted
-## Las plazas de la barra se reparten entre grupos. El plano solo guarda qué
-## taburetes tienen mostrador y cuáles están juntos. La reserva vive en el grupo.
+## El equipo de barra funciona tanto en una barra de plantilla como en la sala.
+## Solo se deducen las plazas y los puestos. La reserva vive en el grupo.
+
+class Area:
+	var counters: Array[Dictionary] = []
+	var stools: Array[Vector2i] = []
+	var posts: Array[Vector2i] = []
+
+	func ready() -> bool:
+		return not counters.is_empty() and not stools.is_empty()
+
+
+var areas: Array[Area] = []
+var _area_at := {}
+var waiting: Array[Vector2i] = []
+var posts: Array[Vector2i] = []
 
 var seats: Array[Vector2i] = []
 var largest := 0
@@ -11,6 +25,88 @@ var _posts := {}
 var _neighbors := {}
 
 
+## Antes de asignar los puestos de cocina, agrupa las piezas que comparten
+## espacio. No se crea ninguna habitación ni se modifica el suelo del local.
+func collect(layout: RestaurantLayout) -> void:
+	areas.clear()
+	_area_at.clear()
+	for f in layout.furniture:
+		if layout.catalog.get(f["tipo"], {}).get("solo_en", "") != "barra":
+			continue
+		var cell: Vector2i = f["celda"]
+		if not _area_at.has(cell):
+			_map_area(layout, cell)
+		var area: Area = _area_at[cell]
+		if f["tipo"] == "barra_bar":
+			area.counters.append(f)
+		elif f["tipo"] == "taburete":
+			area.stools.append(cell)
+
+
+## Los muros y puertas separan salas aunque el jugador las haya levantado
+## a mano. Una marca de suelo abierta no corta una fila de taburetes.
+func _map_area(layout: RestaurantLayout, start: Vector2i) -> void:
+	var area := Area.new()
+	areas.append(area)
+	var room := layout.room_at(start)
+	var dedicated: bool = room.get("tipo") == "barra" and not room.get("libre", false)
+	var pending: Array[Vector2i] = [start]
+	_area_at[start] = area
+	var i := 0
+	while i < pending.size():
+		var c := pending[i]
+		i += 1
+		for d: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			var next := c + d
+			if _area_at.has(next) or layout.walls.has(c + next) or not layout.bar_cell(next):
+				continue
+			if not (room["rect"].has_point(next) if dedicated else layout.dining_at(next)):
+				continue
+			_area_at[next] = area
+			pending.append(next)
+
+
+func ready_at(cell: Vector2i) -> bool:
+	return _area_at.has(cell) and _area_at[cell].ready()
+
+
+func posts_at(cell: Vector2i) -> Array[Vector2i]:
+	var area: Area = _area_at.get(cell)
+	return area.posts if area != null else []
+
+
+## Solo se buscan puestos junto a un tramo, dentro del local y sin pared
+## de por medio. Se prefieren los de detrás, alejados de los taburetes.
+func _find_posts(layout: RestaurantLayout) -> void:
+	posts.clear()
+	waiting.clear()
+	var score := {}
+	for area in areas:
+		if not area.ready():
+			continue
+		waiting.append_array(area.stools)
+		for counter in area.counters:
+			var at: Vector2i = counter["celda"]
+			for x in range(at.x - 1, at.x + 2):
+				for y in range(at.y - 1, at.y + 2):
+					var c := Vector2i(x, y)
+					if _area_at.get(c) != area or not layout.can_stand(c) or layout.astar.wall_near(at, c) \
+							or layout._bar_stations.has(c):
+						continue
+					if not score.has(c):
+						posts.append(c)
+						score[c] = 0
+						for stool in area.stools:
+							if stool.distance_squared_to(c) <= 2:
+								score[c] += 3
+					if at.distance_squared_to(c) == 1:
+						score[c] -= 2
+	posts.sort_custom(func(a: Vector2i, b: Vector2i):
+		return a < b if score[a] == score[b] else score[a] < score[b])
+	for c in posts:
+		_area_at[c].posts.append(c)
+
+
 func rebuild(layout: RestaurantLayout) -> void:
 	seats.clear()
 	_targets.clear()
@@ -18,20 +114,14 @@ func rebuild(layout: RestaurantLayout) -> void:
 	_posts.clear()
 	_neighbors.clear()
 	largest = 0
-	if layout.stools.is_empty():
-		return
-	var posts := layout.bar_posts()
-	for room in layout.rooms_of("barra"):
-		if not layout.room_ready(room):
-			continue
-		var local := posts.filter(func(c: Vector2i): return room["rect"].has_point(c))
+	_find_posts(layout)
+	for area in areas:
+		var local := area.posts
 		if local.is_empty():
 			continue
-		var counters := layout.furniture_in(room, "barra_bar")
 		var row: Array[Vector2i] = []
-		for stool in layout.furniture_in(room, "taburete"):
-			var seat: Vector2i = stool["celda"]
-			var counter := _adjacent(layout, seat, counters)
+		for seat in area.stools:
+			var counter := _adjacent(layout, seat, area.counters)
 			if counter.is_empty():
 				continue
 			var target: Vector2i = counter["celda"]

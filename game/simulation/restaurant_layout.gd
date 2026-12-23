@@ -366,6 +366,10 @@ func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int,
 				return "Ponlo en una cocina o en una habitación libre"
 			if room_at(c).get("id") != room_at(cell).get("id"):
 				return "El equipo debe caber entero en una cocina"
+	elif def.get("solo_en", "") == "barra":
+		for c in fp["solid"]:
+			if not bar_cell(c):
+				return "Busca un hueco libre en la sala o en la terraza"
 	elif def.get("solo_en", "") != "":
 		for c in fp["solid"]:
 			var room := room_at(c)
@@ -417,6 +421,8 @@ func _placement_problem(tipo: String, cell: Vector2i, rot: int, ignore_uid: int,
 			var wall: Dictionary = walls.get(EdgeGrid.edge_between(cell, spot), {})
 			if wall.get("adorno", "") != "" or wall.get("abertura", "") not in ["", WallPlan.HATCH]:
 				return "Retira antes la ventana o el adorno para abrir el pase"
+		elif tipo == "fogoncillo_bar" and not bar_cell(spot):
+			return "Gíralo para dejar el puesto de cocina junto a la barra"
 		elif not room.is_empty() and RoomUsage.purpose(self, tipo) != "" and not room["rect"].has_point(spot):
 			# Las cafeteras de los locales antiguos podían abrirse hacia el comedor.
 			if tipo != "cafetera" or room.get("libre", false):
@@ -600,6 +606,7 @@ func _rebuild() -> void:
 	objects = _fixed_objects.duplicate(true)
 	RoomUsage.refresh(self)
 	_update_kitchen_cells()
+	counter_seating.collect(self)
 	cook_stations = _fixed_cook_stations.duplicate()
 	_bar_stations.clear()
 	pass_cell = _fixed_pass
@@ -631,10 +638,8 @@ func _rebuild() -> void:
 			var spot := RoomReview.use_cell(self, f["tipo"], f["celda"], f["rot"])
 			if kitchen_buildable.has(f["celda"]):
 				cook_stations.append(spot)
-			elif f["tipo"] == "fogoncillo_bar":
-				var bar := room_at(f["celda"])
-				if bar.get("tipo") == "barra" and room_ready(bar):
-					_bar_stations.append(spot)
+			elif f["tipo"] == "fogoncillo_bar" and counter_seating.ready_at(f["celda"]):
+				_bar_stations.append(spot)
 		if def.get("pase", false) and pass_cell == NONE and kitchen_buildable.has(f["celda"]):
 			pass_cell = f["celda"] + rotate_cell(v2i(def["uso"]), f["rot"])
 		# Si la pared se levanta después que el pase, también lleva su ventanilla.
@@ -739,6 +744,10 @@ func kitchen_works() -> bool:
 
 func bar_stove() -> bool:
 	return not _bar_stations.is_empty()
+
+
+func has_bar() -> bool:
+	return not counter_seating.areas.is_empty() or not rooms_of("barra").is_empty()
 
 
 ## Lo que falta construir para poder abrir (vacío si nada).
@@ -932,6 +941,12 @@ func cells_for(tipo: String) -> Dictionary:
 	var purpose := RoomUsage.purpose(self, tipo)
 	if purpose == "":
 		return kitchen_buildable if catalog.get(tipo, {}).get("zona", "") != "" else buildable
+	if purpose == "barra":
+		var cells := {}
+		for c in buildable:
+			if bar_cell(c):
+				cells[c] = true
+		return cells
 	var matching := kitchen_buildable.duplicate() if purpose == "cocina" else {}
 	var empty := {}
 	for room in rooms:
@@ -1338,8 +1353,17 @@ func room_at(cell: Vector2i) -> Dictionary:
 
 ## Las terrazas comparten con el comedor los asientos, el servicio y el acceso a otras salas.
 func dining_at(cell: Vector2i) -> bool:
-	var tipo: String = room_at(cell).get("tipo", "comedor")
-	return tipo == "comedor" or room_types.get(tipo, {}).get("mesas", false)
+	var room := room_at(cell)
+	var tipo: String = room.get("tipo", "comedor")
+	return tipo == "comedor" or room_types.get(tipo, {}).get("mesas", false) \
+			or (tipo == "barra" and room.get("libre", false))
+
+
+## El equipo de barra se puede colocar directamente donde se admiten clientes.
+## Las barras de plantilla siguen teniendo su propio espacio de servicio.
+func bar_cell(cell: Vector2i) -> bool:
+	return buildable.has(cell) and not kitchen_buildable.has(cell) \
+			and (dining_at(cell) or room_at(cell).get("tipo") == "barra")
 
 
 func rooms_of(tipo: String) -> Array[Dictionary]:
@@ -1374,6 +1398,11 @@ func room_ready(room: Dictionary) -> bool:
 
 ## Una necesidad puede cumplirse con varios muebles: «inodoro|cabina».
 func _has_any(room: Dictionary, need: String) -> bool:
+	# El taburete puede estar pegado al mostrador por fuera de la marca de suelo.
+	if room["tipo"] == "barra" and room.get("libre", false):
+		for f in furniture_in(room):
+			if RoomUsage.purpose(self, f["tipo"]) == "barra" and counter_seating.ready_at(f["celda"]):
+				return true
 	for tipo in need.split("|"):
 		if furniture_in(room, tipo).any(func(f): return not f.get("auxiliar", false)):
 			return true
@@ -1436,6 +1465,10 @@ func room_problem(tipo: String, rect: Rect2i, libre := false, open_zone := false
 			if r["rect"] == rect:
 				return "Ya hay una zona aquí. Usa Reformar para cambiarla"
 			return "Se solapa con otra habitación"
+	if tipo != "barra" and tipo != "comedor" and not room_types[tipo].get("mesas", false):
+		for f in furniture:
+			if rect.has_point(f["celda"]) and RoomUsage.purpose(self, f["tipo"]) == "barra":
+				return "Mueve antes el equipo de barra"
 	if libre:
 		for f in furniture:
 			var fp := footprint(f["tipo"], f["celda"], f["rot"])
@@ -1504,12 +1537,7 @@ func counter_target(stool: Vector2i) -> Vector2i:
 
 ## Para esperar mesa se puede usar también un taburete apartado del mostrador.
 func bar_stools() -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	for room in rooms_of("barra"):
-		if room_ready(room):
-			for f in furniture_in(room, "taburete"):
-				out.append(f["celda"])
-	return out
+	return counter_seating.waiting
 
 
 ## Casillas de uso de las habitaciones de este tipo que funcionan.
@@ -1525,42 +1553,9 @@ func working_use_cells(room_tipo: String) -> Array[Vector2i]:
 	return out
 
 
-## Sitios donde puede ponerse quien sirve la barra: casillas libres dentro de una barra
-## que funciona, pegadas a su mostrador.
+## Puestos de servicio junto al mostrador, por orden de preferencia.
 func bar_posts() -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	var score := {}
-	for room in rooms_of("barra"):
-		if not room_ready(room):
-			continue
-		var counters := furniture_in(room, "barra_bar")
-		var r: Rect2i = room["rect"]
-		for x in range(r.position.x, r.end.x):
-			for y in range(r.position.y, r.end.y):
-				var c := Vector2i(x, y)
-				if not can_stand(c) or reserved.has(c) or _sittable.has(c) or _bar_stations.has(c):
-					continue
-				for f in counters:
-					if absi(f["celda"].x - c.x) <= 1 and absi(f["celda"].y - c.y) <= 1:
-						out.append(c)
-						score[c] = _bar_post_score(room, c)
-						break
-	# Primero, detrás del mostrador; los sitios del lado de los taburetes, los últimos.
-	out.sort_custom(func(a: Vector2i, b: Vector2i):
-		return a < b if score[a] == score[b] else score[a] < score[b])
-	return out
-
-
-## Cuánto se aleja un sitio de la barra del ideal: pegado al mostrador y sin taburetes al lado.
-func _bar_post_score(room: Dictionary, c: Vector2i) -> int:
-	var score := 4
-	for f in furniture_in(room):
-		var d: Vector2i = (f["celda"] - c).abs()
-		if f["tipo"] == "barra_bar" and d.x + d.y == 1:
-			score -= 2
-		elif f["tipo"] == "taburete" and maxi(d.x, d.y) <= 1:
-			score += 3
-	return score
+	return counter_seating.posts
 
 
 ## Línea de casillas entre dos toques (en horizontal o vertical, la dirección más larga).

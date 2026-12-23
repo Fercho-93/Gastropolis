@@ -125,8 +125,7 @@ func _group_spot(g: CustomerGroup, kind: String) -> Vector2i:
 		# La comanda se toma, se entrega y se cobra desde la misma barra.
 		if g.waiter == null:
 			return g.table.service_cell
-		var room := sim.layout.room_at(g.table.cell)
-		var local := sim.layout.bar_posts().filter(func(c: Vector2i): return room.get("rect", Rect2i()).has_point(c))
+		var local := sim.layout.counter_seating.posts_at(g.table.cell)
 		return _bar_pickup(g, local) if not local.is_empty() else g.table.service_cell
 	match kind:
 		"servir", "barra":

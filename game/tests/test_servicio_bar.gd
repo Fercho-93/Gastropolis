@@ -16,6 +16,7 @@ static func run(t) -> void:
 	_hot_scenario(t)
 	_stools(t)
 	_counter_visit(t)
+	_manual_bar(t)
 	_coffee_at_bar(t)
 	_counter_only(t)
 
@@ -325,6 +326,95 @@ static func _counter_visit(t) -> void:
 	sim.add_dish("aceitunas")
 	sim.add_dish("agua_mineral")
 	sim.sell_furniture(sim.layout.tables[0].uid)
+	_two_visits(t, sim)
+
+
+static func _manual_bar(t) -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var start: Dictionary = data.sim_data("universitario", "pequeno")
+	data.free()
+	_on_grass(t, start)
+	_in_dining_room(t, start)
+	_across_border(t, start)
+	# Solo perímetro y suelo. La barra debe funcionar sin dibujar ninguna zona.
+	var sim: RestaurantSim = t.built(RestaurantSim.new(start, 720, 71))
+	var problem := sim.buy_furniture("barra_bar", Vector2i(3, 2), 0)
+	if problem == "":
+		problem = sim.buy_furniture("taburete", Vector2i(3, 3), 0)
+	sim.add_dish("aceitunas")
+	sim.add_dish("agua_mineral")
+	var ready := problem == "" and sim.layout.rooms.is_empty() and sim.layout.tables.is_empty() \
+			and sim.has_counter_service() and sim.is_open_for_new_customers()
+	t.check(ready, "Se puede abrir solo con mostrador y taburete, sin marcar habitaciones · " + problem)
+	if ready:
+		_two_visits(t, sim)
+
+
+static func _on_grass(t, start: Dictionary) -> void:
+	var sim := RestaurantSim.new(start, 720, 71)
+	sim.free_build = true
+	var layout := sim.layout
+	var counter := Vector2i(5, 3)
+	var seat := counter + Vector2i.DOWN
+	t.check(sim.plan_open_room(Rect2i(0, 0, 2, 6), true).problema == "" and layout.room_at(counter).is_empty()
+			and layout.floors[counter] == LotPlan.GRASS, "La franja marcada como sala queda a la izquierda del mostrador")
+	var before := sim.snapshot()
+	t.check(layout.cells_for("barra_bar").has(counter), "Encajar encuentra también el césped fuera de la sala marcada")
+	var preview := sim.build_problem("barra_bar", counter, 0)
+	t.check(preview == "" and sim.snapshot() == before, "Previsualizar la barra no modifica el solar · " + preview)
+	var problem := sim.buy_furniture("barra_bar", counter, 0)
+	t.check(problem == "", "Se puede instalar la barra sin dibujar otra habitación · " + problem)
+	if problem != "":
+		return
+	t.check(sim.buy_furniture("taburete", seat, 0) == "" and layout.counter_target(seat) == counter
+			and not layout.bar_posts().is_empty(), "El taburete tiene mostrador y sitio desde el que servir")
+	var stove := counter + Vector2i(-1, -1)
+	var cook := stove + Vector2i.RIGHT
+	t.check(sim.buy_furniture("fogoncillo_bar", stove, 3) == "" and layout.bar_stove() and sim.can_cook("croquetas")
+			and layout.cook_stations == [cook] and not layout.bar_posts().has(cook), "El fogoncillo tiene su propio puesto")
+	t.check(sim.finances.money == before.money and layout.rooms == before.rooms, "El modo gratis respeta la caja y la sala contigua")
+	var loaded := SaveGame.restore(start, SaveGame.serialize(sim, sim.minutes))
+	t.check(loaded.layout.counter_target(seat) == counter and loaded.layout.bar_posts() == layout.bar_posts()
+			and loaded.layout.cook_stations == [cook] and loaded.can_cook("croquetas"), "Al cargar se mantienen las plazas y el fogoncillo")
+
+
+static func _in_dining_room(t, start: Dictionary) -> void:
+	var sim: RestaurantSim = t.built(RestaurantSim.new(start, 720, 71))
+	var counter := Vector2i(3, 2)
+	var seat := counter + Vector2i.DOWN
+	t.check(sim.create_room("comedor", Vector2i(2, 1), Vector2i(6, 8)) == ""
+			and sim.buy_furniture("mesa_alta_2", Vector2i(4, 6), 0) == "", "Comedor a medida con una mesa")
+	t.check(sim.buy_furniture("barra_bar", counter, 0) == "" and sim.buy_furniture("taburete", seat, 0) == ""
+			and sim.layout.room_at(counter).get("tipo") == "comedor" and sim.layout.tables.size() == 1
+			and sim.layout.counter_target(seat) == counter, "Se puede equipar el comedor con barra sin convertirlo ni quitar la mesa")
+	var wc := Vector2i(0, 0)
+	t.check(sim.create_room("aseos", wc, Vector2i.ONE) == "", "Baños fuera del comedor")
+	var before := sim.snapshot()
+	for item in ["barra_bar", "taburete", "fogoncillo_bar"]:
+		t.check(sim.buy_furniture(item, wc, 0) != "" and sim.snapshot() == before, "En los baños no cabe equipo de barra · " + item)
+
+
+## Una marca de suelo permite compartir el mostrador. Una pared lo separa.
+static func _across_border(t, start: Dictionary) -> void:
+	var rect := Rect2i(1, 1, 6, 3)
+	var at := Vector2i(3, 3)
+	var stool := at + Vector2i.DOWN
+	for closed in [false, true]:
+		var sim: RestaurantSim = t.built(RestaurantSim.new(start, 720, 71))
+		var layout := sim.layout
+		var problem: String = LotBuilder.build_room(sim, rect, Vector2i(1, 4)) if closed else sim.plan_open_room(rect, true).problema
+		t.check(problem == "" and sim.buy_furniture("mesa_2", Vector2i(5, 1), 0) == ""
+				and sim.buy_furniture("barra_bar", at, 0) == "" and sim.buy_furniture("taburete", stool, 0) == "",
+				"Una mesa y una barra en la misma sala, con el taburete al otro lado del borde · " + problem)
+		var room := layout.room_at(at)
+		t.check(not room.is_empty() and layout.room_ready(room) == (not closed)
+				and layout.counter_seats().has(stool) == (not closed) and layout.bar_posts().is_empty() == closed,
+				"El rótulo y el servicio distinguen las marcas de suelo de las paredes")
+		t.check(sim.buy_furniture("mesa_2", Vector2i(5, 3), 0) == "", "También caben mesas después de poner la barra")
+
+
+static func _two_visits(t, sim: RestaurantSim) -> void:
 	sim.inventory.restock_to(sim.stock_targets, sim.ingredients)
 	sim.inventory.stock["bebidas"] = 10.0
 	sim.set_manager_covering("todo")
@@ -333,8 +423,7 @@ static func _counter_visit(t) -> void:
 	for i in 2:
 		var before := sim.inventory.amount("aceitunas")
 		var water := sim.inventory.amount("agua")
-		sim._add_group(1, [])
-		var g := sim.groups[0]
+		var g := DebugActions.spawn_group(sim, 1)
 		var sat := false
 		var ate := false
 		var reserved := true
