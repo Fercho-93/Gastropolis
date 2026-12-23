@@ -416,10 +416,7 @@ func _process(delta: float) -> void:
 		stats_label.text = "Obra en curso · En Muros puedes completar el edificio o el patio"
 	elif idle and (not missing.is_empty() or sim.menu.is_empty()):
 		if sim.menu.is_empty():
-			if missing.has("Cocina"):
-				missing.erase("Despensa")
-				missing[missing.find("Cocina")] = "Barra con taburete o cocina con despensa"
-			missing.append("Carta")
+			missing.append("Elige la carta en la barra o el ordenador")
 		stats_label.text = "Para abrir · " + " · ".join(missing)
 	else:
 		var stats := "En el local %d · Atendidos %d · Perdidos %d" % [

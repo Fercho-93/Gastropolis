@@ -40,6 +40,7 @@ const TESTS := [
 	"res://tests/test_catalogo_posiciones.gd", "res://tests/test_terrazas_posiciones.gd",
 	"res://tests/test_acabados_posiciones.gd", "res://tests/test_puertas_posiciones.gd",
 	"res://tests/test_plantillas_posiciones.gd", "res://tests/test_entrada_abierta.gd",
+	"res://tests/test_servicio_local.gd",
 ]
 
 
@@ -880,6 +881,8 @@ func test_tap_detector() -> void:
 	# Los navegadores de móvil numeran los dedos como quieren: 0, 7, números enormes...
 	for finger in [0, 7, 1234567]:
 		var t := TapDetector.new()
+		t.feed(_tap_event(finger, Vector2(90, 90), true), slop, true)
+		check(t.feed(_tap_event(finger, Vector2(90, 90), false), slop) == null, "Al cerrar un panel el toque no atraviesa el botón")
 		check(t.feed(_tap_event(finger, Vector2(100, 100), true), slop) == null, "apoyar no es aún un toque")
 		t.feed(_drag_event(finger, Vector2(108, 104)), slop)
 		var tap = t.feed(_tap_event(finger, Vector2(110, 105), false), slop)
@@ -2248,6 +2251,15 @@ func test_rooms() -> void:
 	var wc := rooms.layout.rooms_of("aseos")[0]
 	rooms.free_build = true
 	var sink: Dictionary = rooms.layout.furniture_in(wc, "lavabo")[0]
+	rooms.wc_cleaning[wc.id] = rooms.manager
+	check(rooms.sell_problem(sink.uid) != "" and RoomDemolition.plan(rooms, sink.celda).problema != "", "El baño en limpieza no se desmonta")
+	rooms.wc_cleaning.erase(wc.id)
+	var guest := CustomerGroup.new()
+	guest.wc_room = wc.id
+	guest.wc_state = "lavando"
+	rooms.groups.append(guest)
+	check(rooms.sell_problem(sink.uid) != "", "Se conserva el lavabo mientras se usa")
+	rooms.groups.erase(guest)
 	rooms.sell_furniture(sink["uid"])
 	check(not rooms.layout.room_ready(wc) and rooms.layout.room_missing(wc) == ["Lavabo"], "sin lavabo los baños no funcionan")
 	rooms.buy_furniture("lavabo", Vector2i(1, 0), 0)
@@ -2848,7 +2860,11 @@ func test_open_plan() -> void:
 	check(sim.layout.missing_essentials() == ["Despensa"], "ya solo falta la despensa")
 	check(sim.create_room("almacen", Vector2i(w - 3, 4), Vector2i(w - 1, 5), { "equipo": true }) == "", "se hace la despensa con su estantería")
 	check(sim.layout.zone_name_at(Vector2i(w - 2, 5)) == "Despensa", "y se llama Despensa")
-	check(sim.layout.missing_essentials().is_empty() and sim.is_open_for_new_customers(), "con cocina y despensa ya se abre")
+	check(sim.layout.missing_essentials().is_empty() and not sim.is_open_for_new_customers()
+			and sim.missing_essentials() == ["una mesa"], "La cocina y la despensa están listas, pero la clientela no tiene dónde comer")
+	check(sim.buy_furniture("mesa_2", Vector2i(4, 4), 0) == "" and sim.is_open_for_new_customers(), "Abre con la primera mesa")
+	check(sim.sell_furniture(sim.layout.tables[0].uid) == "" and not sim.is_open_for_new_customers(),
+			"Durante una reforma se puede retirar la última mesa y se paran las llegadas")
 	var pase: Dictionary = sim.layout.furniture.filter(func(f: Dictionary): return f["tipo"] == "pase")[0]
 	sim.groups.append(CustomerGroup.new())
 	check(sim.sell_problem(pase["uid"]) != "", "con clientes dentro no se desmonta la cocina")

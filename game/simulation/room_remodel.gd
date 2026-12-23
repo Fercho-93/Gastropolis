@@ -6,6 +6,13 @@ extends RefCounted
 const DINING := ["comedor", "terraza", "galeria"]
 
 
+## Una zona que recibe clientes conserva los tiradores y las opciones de
+## cerramiento aunque el primer mueble le haya dado nombre de barra o ropero.
+static func can_change_enclosure(room: Dictionary) -> bool:
+	var tipo: String = room.get("tipo", "")
+	return tipo in DINING or (room.get("libre", false) and tipo in ["barra", "ropero"])
+
+
 static func room_by_id(layout: RestaurantLayout, id: int) -> Dictionary:
 	for room in layout.rooms:
 		if room["id"] == id:
@@ -137,11 +144,12 @@ static func _check(sim: RestaurantSim, room: Dictionary, id: int, rect: Rect2i, 
 		var old: Rect2i = room["rect"]
 		if rect == old and tipo == room["tipo"]:
 			return "Arrastra una flecha para cambiar el tamaño"
-		if tipo != room["tipo"] and (tipo not in DINING or room["tipo"] not in DINING):
+		if tipo != room["tipo"] and (tipo not in DINING or not can_change_enclosure(room)):
 			return "Esta sala tiene otro uso"
 		if not rect.intersects(old):
 			return "Conserva parte del espacio original"
-		var minimum := 1 if room.get("libre", false) and tipo == "comedor" else int(layout.room_types[tipo]["minimo"])
+		var flexible: bool = room.get("libre", false) and tipo == room["tipo"] and can_change_enclosure(room)
+		var minimum := 1 if flexible else int(layout.room_types[tipo]["minimo"])
 		if rect.get_area() < minimum:
 			return "Necesita al menos %d casillas" % minimum
 		for other in layout.rooms:
@@ -149,10 +157,11 @@ static func _check(sim: RestaurantSim, room: Dictionary, id: int, rect: Rect2i, 
 				return "Se solapa con otra habitación"
 		for x in range(rect.position.x, rect.end.x):
 			for y in range(rect.position.y, rect.end.y):
-				var reason := layout.room_cell_problem(tipo, Vector2i(x, y), close)
+				var reason := layout.room_cell_problem(RoomUsage.DEFAULT if flexible else tipo, Vector2i(x, y), close)
 				if reason != "":
 					return reason
 	# El contorno no puede llevarse media mesa ni dejar un aparato al otro lado.
+	var shared := tipo in DINING or can_change_enclosure(room)
 	for f in layout.furniture:
 		var def: Dictionary = layout.catalog[f["tipo"]]
 		var fp := layout.footprint(f["tipo"], f["celda"], f["rot"])
@@ -160,18 +169,23 @@ static func _check(sim: RestaurantSim, room: Dictionary, id: int, rect: Rect2i, 
 		var inside := rect.has_point(f["celda"])
 		var belonged := not room.is_empty() and (room["rect"] as Rect2i).has_point(f["celda"])
 		var reason := "Mueve antes %s" % String(def["nombre"]).to_lower()
-		var exclusive := RoomUsage.purpose(layout, f["tipo"]) not in ["", "barra"]
-		if belonged and not inside and (tipo not in DINING or exclusive):
+		var public_item := RoomUsage.public_item(layout, f["tipo"])
+		var exclusive := not public_item and RoomUsage.purpose(layout, f["tipo"]) != ""
+		if belonged and not inside and (not shared or exclusive):
 			return reason
-		if inside and not belonged and tipo not in DINING:
+		if inside and not belonged and not shared:
 			return reason
-		if inside and tipo in DINING and exclusive:
+		if inside and shared and exclusive:
 			return reason
 		for c in parts:
 			if rect.has_point(c) != inside:
 				return reason + " para que quepa entero"
-		if def.has("uso") and inside and not def.get("techo", false) and not f.get("auxiliar", false):
+		if def.has("uso") and not def.get("techo", false) and not f.get("auxiliar", false):
 			var use := RoomReview.use_cell(layout, f["tipo"], f["celda"], f["rot"])
+			if not inside and rect.has_point(use) and not shared:
+				return reason + " para dejar libre su puesto"
+			if not inside or (shared and public_item and not close):
+				continue
 			if rect.has_point(use) == bool(def.get("pase", false)):
 				return "El pase debe quedar en el borde, hacia la sala" if def.get("pase", false) else reason + " para poder usarlo"
 	return ""

@@ -5,7 +5,7 @@ extends RefCounted
 ## lo que les queda antes de estropearse. Usa las piezas (tarjetas, filas...) de ComputerScreen.
 
 ## Columnas del inventario: título y ancho.
-const COLUMNS := [["Producto", 300], ["Tienes", 240], ["Caduca", 170], ["Quieres tener", 240], ["Precio", 0]]
+const COLUMNS := [["Producto", 260], ["Tienes", 240], ["Caduca", 170], ["Quieres tener", 240], ["Objetivo", 142], ["Precio", 0]]
 const KIND_NAMES := { "frio": "En frío", "seco": "En seco" }
 
 var ui: ComputerScreen
@@ -192,7 +192,7 @@ func _gauge(parent: Container, title: String, used: float, capacity: float, unit
 
 func _portions_card() -> void:
 	var sim := Game.sim
-	ui._card("Cuánto compras", "Se compra lo justo para estas raciones de cada plato de tu carta. Abajo puedes afinar cada producto.", "coins")
+	ui._card("Cuánto compras", "Las cantidades cambian con la carta y las raciones. Pulsa «Fijar» o ajusta con − y + para mantener una cantidad. «Usar carta» recupera el cálculo automático.", "coins")
 	var row := ui._row()
 	row.add_child(ui._fixed_label("Raciones por plato", 24, ComputerScreen.TEXT, 320))
 	row.add_child(ui._stepper("%d raciones" % sim.portions, 260,
@@ -275,4 +275,14 @@ func _stock_row(id: String) -> void:
 					ui._show("pedidos")))
 	else:
 		row.add_child(ui._fixed_label("ya no se compra", 20, ComputerScreen.FAINT, COLUMNS[3][1]))
+	if bought and id != "bebidas":
+		var fixed := sim.fixed_stock_targets.has(id)
+		row.add_child(ui._button("Usar carta" if fixed else "Fijar", "secundario" if fixed else "plano", func():
+			if fixed:
+				sim.reset_stock_target(id)
+			else:
+				sim.set_stock_target(id, target)
+			ui._show("pedidos"), Vector2(COLUMNS[4][1], 52), 19))
+	else:
+		row.add_child(ui._fixed_label("Fijo" if bought else "—", 18, ComputerScreen.DIM, COLUMNS[4][1]))
 	row.add_child(ui._fixed_label("%s €/%s" % [ComputerScreen._euros(sim.suppliers.price_of(id)), ing["unidad"]], 18, ComputerScreen.DIM, 0))

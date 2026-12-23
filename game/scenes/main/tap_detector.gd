@@ -12,7 +12,7 @@ var _cancelled := false
 
 
 ## Procesa un evento. Si completa un toque, devuelve su posición; si no, null.
-func feed(event: InputEvent, slop: float) -> Variant:
+func feed(event: InputEvent, slop: float, on_ui := false) -> Variant:
 	if event is InputEventScreenDrag:
 		if event.index == _finger and event.position.distance_to(_start) >= slop:
 			_cancelled = true
@@ -24,7 +24,7 @@ func feed(event: InputEvent, slop: float) -> Variant:
 		if _down.size() == 1:
 			_finger = event.index
 			_start = event.position
-			_cancelled = false
+			_cancelled = on_ui
 		else:
 			_cancelled = true
 		return null

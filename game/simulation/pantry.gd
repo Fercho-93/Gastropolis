@@ -60,7 +60,7 @@ func sync() -> void:
 			lots.erase(ingredient_id)
 
 
-func _sync_one(ingredient_id: String) -> void:
+func _sync_one(ingredient_id: String, removed = null) -> void:
 	var list: Array = lots.get(ingredient_id, [])
 	var extra := sim.inventory.amount(ingredient_id)
 	for lot in list:
@@ -69,11 +69,51 @@ func _sync_one(ingredient_id: String) -> void:
 		list.append({ "cantidad": extra, "dia": sim.day(), "calidad": 0.0 })
 	while extra < -EPSILON and not list.is_empty():
 		var used_now := minf(float(list[0]["cantidad"]), -extra)
+		if removed != null:
+			removed.append({ "cantidad": used_now, "dia": list[0]["dia"], "calidad": list[0]["calidad"] })
 		list[0]["cantidad"] -= used_now
 		extra += used_now
 		if list[0]["cantidad"] <= EPSILON:
 			list.pop_front()
 	lots[ingredient_id] = list
+
+
+## Al tomar nota se aparta el género de los lotes más antiguos. La reserva
+## solo viaja en el ticket, por si se cancela antes de empezar a cocinar.
+func reserve(recipe: Dictionary, portions := 1) -> Dictionary:
+	var goods := quality(recipe)  # Sincroniza antes de descontar esta comanda.
+	for i in portions:
+		sim.inventory.consume(recipe)
+	var reserved := {}
+	for id in recipe["ingredientes"]:
+		reserved[id] = []
+		_sync_one(id, reserved[id])
+	return { "genero": goods, "reserva": reserved }
+
+
+func release(ticket: Dictionary) -> void:
+	var reserved: Dictionary = ticket.get("reserva", {})
+	for id in reserved:
+		_sync_one(id)
+	return_lots(reserved, sim.inventory.stock, lots)
+	ticket.erase("reserva")
+
+
+## Sirve tanto para la despensa en juego como para la copia que se guarda.
+## Reunimos las fracciones del mismo lote sin cambiar su caducidad ni calidad.
+static func return_lots(reserved: Dictionary, stock: Dictionary, stored: Dictionary) -> void:
+	for id in reserved:
+		var list: Array = stored.get(id, [])
+		var parts: Array = reserved[id]
+		for i in range(parts.size() - 1, -1, -1):
+			var lot: Dictionary = parts[i]
+			var at := list.bsearch_custom(lot, func(a, b): return a["dia"] < b["dia"])
+			if at < list.size() and list[at]["dia"] == lot["dia"] and list[at]["calidad"] == lot["calidad"]:
+				list[at]["cantidad"] += lot["cantidad"]
+			else:
+				list.insert(at, lot.duplicate())
+			stock[id] = float(stock.get(id, 0.0)) + float(lot["cantidad"])
+		stored[id] = list
 
 
 ## Entra género nuevo (las existencias suben a la vez).
@@ -356,13 +396,16 @@ func _find_storage_cell(cold: bool) -> Vector2i:
 	var layout := sim.layout
 	var storage := _storage_cells()
 	var fridges: Array[Vector2i] = []
+	var counters: Array[Vector2i] = []
 	for f in layout.furniture:
-		if f["tipo"] != "barra_bar" and layout.catalog.get(f["tipo"], {}).has("guarda_frio"):
+		if f["tipo"] == "barra_bar":
+			counters.append(f["celda"])
+		elif layout.catalog.get(f["tipo"], {}).has("guarda_frio"):
 			fridges.append_array(layout.footprint(f["tipo"], f["celda"], f["rot"])["solid"])
 	if storage.is_empty() or (cold and fridges.is_empty()):
 		# El personal de barra suele estar en el primer puesto. Se descarga
 		# por el otro extremo, sin pasar por delante del fogoncillo.
-		var posts := layout.bar_posts()
+		var posts := layout.bar_posts().duplicate()
 		posts.reverse()
 		for c in posts:
 			if not layout.cook_stations.has(c) and not layout.find_path(layout.reception_cell, c, layout.cook_stations).is_empty():
@@ -371,11 +414,16 @@ func _find_storage_cell(cold: bool) -> Vector2i:
 		for c in posts:
 			if layout.reachable_floor(c):
 				return c
+		# La nevera y el armario sirven desde que se instala el mostrador,
+		# incluso antes de colocar la primera mesa o el primer taburete.
+		var counter := _reachable_near(counters)
+		if counter != RestaurantLayout.NONE:
+			return counter
 	for cells in ([fridges, storage] if cold else [storage, fridges]):
 		var spot := _reachable_near(cells)
 		if spot != RestaurantLayout.NONE:
 			return spot
-	return layout.pass_cell
+	return layout.pass_cell if layout.pass_cell != RestaurantLayout.NONE else boxes_cell()
 
 
 ## La casilla más cercana a la recepción, de estas o pegada a ellas, a la que se puede llegar
@@ -388,7 +436,9 @@ func _reachable_near(cells: Array) -> Vector2i:
 		for d in [Vector2i.ZERO] + SIDES:
 			var c: Vector2i = cell + d
 			var far := Vector2(c - layout.reception_cell).length() + (0.0 if d == Vector2i.ZERO else 3.0)
-			if far >= best_d or not layout.can_stand(c) or layout.cook_stations.has(c):
+			if far >= best_d or not layout.inside(c) or not layout.can_stand(c) or layout.cook_stations.has(c):
+				continue
+			if d != Vector2i.ZERO and layout.wall_between(cell, c):
 				continue
 			if not layout.find_path(layout.reception_cell, c, layout.cook_stations).is_empty():
 				best = c

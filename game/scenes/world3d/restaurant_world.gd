@@ -594,7 +594,7 @@ func _build_furniture() -> void:
 func _bar_items() -> void:
 	var cells: Array = sim.layout.counter_cells.duplicate()
 	cells.sort_custom(func(a: Vector2i, b: Vector2i): return a.y < b.y)
-	var coffee: Vector2i = sim.layout.objects.get("cafetera", {}).get("celda", Vector2i(-99, -99))
+	var coffee: Vector2i = sim.layout._fixed_objects.get("cafetera", {}).get("celda", Vector2i(-99, -99))
 	cells = cells.filter(func(c: Vector2i): return c != coffee)
 	if cells.is_empty():
 		return
@@ -723,7 +723,7 @@ func _build_coffee_machine() -> void:
 	# La de fábrica; la que se compra es un mueble más.
 	if not sim.layout._fixed_objects.has("cafetera"):
 		return
-	var c: Vector2i = sim.layout.objects["cafetera"]["celda"]
+	var c: Vector2i = sim.layout._fixed_objects["cafetera"]["celda"]
 	FixtureModels.coffee_machine(self, Vector3(c.x, FixtureModels.COUNTER_TOP, c.y))
 
 

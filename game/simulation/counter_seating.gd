@@ -7,9 +7,10 @@ class Area:
 	var counters: Array[Dictionary] = []
 	var stools: Array[Vector2i] = []
 	var posts: Array[Vector2i] = []
+	var serves_tables := false
 
 	func ready() -> bool:
-		return not counters.is_empty() and not stools.is_empty()
+		return not counters.is_empty() and (serves_tables or not stools.is_empty())
 
 
 var areas: Array[Area] = []
@@ -30,8 +31,14 @@ var _neighbors := {}
 func collect(layout: RestaurantLayout) -> void:
 	areas.clear()
 	_area_at.clear()
+	# Las mesas todavía se están reconstruyendo. Cuenta los muebles del plano
+	# propuesto, también durante el arrastre y al recuperar una partida.
+	var has_tables := false
 	for f in layout.furniture:
-		if layout.catalog.get(f["tipo"], {}).get("solo_en", "") != "barra":
+		var def: Dictionary = layout.catalog.get(f["tipo"], {})
+		if def.get("tipo") == "mesa":
+			has_tables = true
+		if def.get("solo_en", "") != "barra":
 			continue
 		var cell: Vector2i = f["celda"]
 		if not _area_at.has(cell):
@@ -41,6 +48,8 @@ func collect(layout: RestaurantLayout) -> void:
 			area.counters.append(f)
 		elif f["tipo"] == "taburete":
 			area.stools.append(cell)
+	for area in areas:
+		area.serves_tables = has_tables
 
 
 ## Los muros y puertas separan salas aunque el jugador las haya levantado
@@ -68,6 +77,11 @@ func _map_area(layout: RestaurantLayout, start: Vector2i) -> void:
 
 func ready_at(cell: Vector2i) -> bool:
 	return _area_at.has(cell) and _area_at[cell].ready()
+
+
+## Se puede preparar género antes de haber colocado el primer asiento.
+func has_counter_at(cell: Vector2i) -> bool:
+	return _area_at.has(cell) and not _area_at[cell].counters.is_empty()
 
 
 func posts_at(cell: Vector2i) -> Array[Vector2i]:

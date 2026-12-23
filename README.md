@@ -54,6 +54,11 @@ rectángulo junto a la calle, incluso sobre la entrada. Pulsa **Aplicar** y pon 
 o barra dejando el paso libre. **Listo** sale del editor. Puedes construir sin despacho.
 El ordenador sirve para gestionar el negocio y debe ir en otra zona.
 
+En **Construir → Revisar** comprueba cuántas personas caben en mesas y en barra,
+el mayor grupo que puedes sentar junto y qué parte de la carta puedes servir.
+**Ver recorrido** dibuja el trayecto previsto más largo de una bandeja.
+Prueba a mover una mesa y vuelve a revisarlo antes de gastar en una ampliación.
+
 En **Muros**, dibuja las paredes a mano o prepara un **Patio al aire libre**.
 En **Habitaciones** toca dos esquinas y compara **Con muros** y **Sin muros** antes
 de confirmar. Los muebles deciden el uso de cada zona.
@@ -70,12 +75,16 @@ Puedes montar **un bar sin mesas**. Coloca un tramo de barra, pega un taburete a
 mostrador y deja una casilla libre para servir. Toca la barra, elige **Carta y precios →
 Carta de bar** y compra el género en **Pedidos**. Los clientes pueden pedir, comer,
 beber y pagar en el mismo taburete. Añade varios seguidos para atender a grupos.
+Si prefieres que todos se sienten en mesas, basta un mostrador con sitio para
+servir y una mesa. Los taburetes son opcionales en ese montaje.
 
 La barra tiene nevera, armario y vitrina. Puedes abrir sin cocina, despensa ni despacho.
 Para preparar tortilla, croquetas y bravas, añade un **Fogoncillo de barra** en
 **Decorar → Equipo**. En la versión local puedes probar **Pruebas → Solo barra**,
 **Pruebas → Bar de tapas con terraza** o **Pruebas → Bar con fogoncillo**.
-[Guía de distribución y servicio](docs/CONSTRUCCION.md).
+En **Pedidos** pulsa **Fijar** para conservar la cantidad de un ingrediente aunque
+cambies la carta. **Usar carta** vuelve a calcularla a partir de las recetas.
+[Guía de construcción](docs/CONSTRUCCION.md) · [Cómo organizar el servicio](docs/SERVICIO.md).
 
 Si montas un restaurante, elige los platos en **Carta**, mira qué falta y a qué proveedor se lo
 compras en **Oficina → Despensa**, guarda las cajas cuando lleguen y, si quieres, adelanta

@@ -119,8 +119,33 @@ func _add(task: Dictionary, spot: Vector2i) -> void:
 		_urgent = true
 
 
+enum Pickup { BARRA, PASE, AMBOS }
+
+
+## Se recoge lo de esta ronda. En una bandeja mixta el plato caliente
+## sale del pase al final, para que pase menos tiempo fuera de cocina.
+func pickup_for(g: CustomerGroup) -> Pickup:
+	if not sim.layout.kitchen_works():
+		return Pickup.BARRA
+	if sim.layout.bar_posts().is_empty():
+		return Pickup.PASE
+	var bar := false
+	var kitchen := false
+	var orders := sim.customers.orders
+	for i in g.dishes.size():
+		if orders.direct(g.dishes[i]) or (i < g.items.size() and orders.from_display(g.items[i])):
+			bar = true
+		else:
+			kitchen = true
+	if bar:
+		return Pickup.AMBOS if kitchen else Pickup.BARRA
+	return Pickup.PASE
+
+
 ## Dónde hay que ir para atender a un grupo (para medir la distancia).
 func _group_spot(g: CustomerGroup, kind: String) -> Vector2i:
+	if kind == "servir" and pickup_for(g) == Pickup.PASE:
+		return sim.layout.pass_cell
 	if g.table != null and g.table.counter and kind in ["servir", "pedido", "cobrar"]:
 		# La comanda se toma, se entrega y se cobra desde la misma barra.
 		if g.waiter == null:
@@ -129,8 +154,6 @@ func _group_spot(g: CustomerGroup, kind: String) -> Vector2i:
 		return _bar_pickup(g, local) if not local.is_empty() else g.table.service_cell
 	match kind:
 		"servir", "barra":
-			if kind == "servir" and sim.layout.kitchen_works() and not sim.customers.orders.bar_service():
-				return sim.layout.pass_cell
 			# En el bar las bandejas salen del mostrador. Si la cocina está
 			# completa también puede sacarse una carta de bar desde su pase.
 			var posts := sim.layout.bar_posts()
@@ -138,7 +161,7 @@ func _group_spot(g: CustomerGroup, kind: String) -> Vector2i:
 				return sim.layout.pass_cell if kind == "servir" and sim.layout.kitchen_works() else sim.layout.reception_cell
 			if kind == "barra":
 				return posts[0]
-			return _bar_pickup(g, posts)
+			return _bar_pickup(g, posts, pickup_for(g) == Pickup.AMBOS)
 		"acomodar":
 			return sim.layout.reception_cell
 	return g.table.service_cell if g.table != null else sim.layout.reception_cell
@@ -146,22 +169,43 @@ func _group_spot(g: CustomerGroup, kind: String) -> Vector2i:
 
 ## Se recoge por el extremo más cercano a la mesa. Quien atiende la barra se
 ## queda en su puesto entre rondas, por eso no se cita al camarero en ese sitio.
-func _bar_pickup(g: CustomerGroup, posts: Array[Vector2i]) -> Vector2i:
+func _bar_pickup(g: CustomerGroup, posts: Array[Vector2i], via_pass := false) -> Vector2i:
+	var origin := g.table.service_cell if g.table != null else sim.layout.reception_cell
+	if via_pass:
+		origin = sim.layout.pass_cell
+	return bar_handoff(origin, posts, g.waiter, g.waiter == null, g.table != null and g.table.counter)
+
+
+func bar_handoff(origin: Vector2i, posts: Array[Vector2i], waiter = null, estimate := false, counter := false) -> Vector2i:
 	var reserved: Array[Vector2i] = []
 	for worker in sim.staff:
-		if worker != g.waiter and worker.rol == "barra":
+		if worker != waiter and worker.rol == "barra":
 			reserved.append(worker.home)
-	var origin := g.table.service_cell if g.table != null else sim.layout.reception_cell
+	var candidates := posts.filter(func(c): return not reserved.has(c))
+	if candidates.is_empty():
+		if counter:
+			return origin
+		# Si todos los puestos tienen dueño, la bandeja se pasa de mano
+		# en mano. La casilla contigua debe quedar al mismo lado del muro.
+		for post in posts:
+			for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				var c: Vector2i = post + dir
+				if not reserved.has(c) and sim.layout.can_step(post, c):
+					candidates.append(c)
 	var best := posts[0]
 	var nearest := INF
-	for c in posts:
+	for c in candidates:
+		# Al asignar la ruta se miden también los rodeos por los tabiques.
 		var d := distance(origin, c)
-		if d < nearest and not reserved.has(c):
+		if not estimate:
+			var path := sim.layout.find_path(origin, c)
+			if path.is_empty():
+				continue
+			d = path.size()
+		if d < nearest:
 			nearest = d
 			best = c
-	if g.table != null and g.table.counter:
-		return best if nearest < INF else origin
-	return sim.layout.nearest_free_cell(best, origin, reserved)
+	return best
 
 
 ## Con personal de sala, el de barra sigue tomando las comandas de sus
@@ -441,6 +485,7 @@ func start_task(w, task: Dictionary) -> void:
 		"servir":
 			task["grupo"].waiter = w
 			task["fase"] = "ir_pase"
+			task["falta_pase"] = pickup_for(task["grupo"]) == Pickup.AMBOS
 			w.mover.go_to(layout, _group_spot(task["grupo"], "servir"))
 		"cobrar", "pedido":
 			task["grupo"].waiter = w
@@ -531,9 +576,13 @@ func progress(w, dt: float) -> void:
 		"recoger":
 			w.task["tiempo"] -= dt
 			if w.task["tiempo"] <= 0.0:
-				w.task["fase"] = "ir_mesa"
-				if not g.table.counter:
-					w.mover.go_to(sim.layout, g.table.service_cell)
+				if w.task.get("falta_pase", false):
+					w.task.erase("falta_pase")
+					w.task["fase"] = "ir_pase"
+					w.mover.go_to(sim.layout, sim.layout.pass_cell)
+				else:
+					w.task["fase"] = "ir_mesa"
+					w.mover.go_to(sim.layout, _group_spot(g, "pedido"))
 		"ir_barra":
 			if w.mover.arrived():
 				w.task["fase"] = "atender"
@@ -578,7 +627,8 @@ func finish(w) -> void:
 				g.food_quality_sum -= g.food_quality_sum / maxf(1.0, float(g.dishes_ready))
 				g.dishes_ready -= 1
 				sim.kitchen.clear_pass(g, 1)
-				sim.kitchen_queue.append({ "grupo": g, "receta": g.dishes[0] })
+				sim.day_stats["platos_tirados"] += 1
+				sim.kitchen.repeat_dish(g, g.dishes[0])
 				g.mood_bonus -= 0.08
 				sim._add_stain_near(w.mover.last_cell)
 				sim.service_event.emit("plato_caido", w.mover.last_cell)

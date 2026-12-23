@@ -45,6 +45,10 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 					"visitas": n.visits, "ultima_satisfaccion": n.last_satisfaction,
 					"ultima_visita": n.last_visit_day, "recuerdos": n.memories.duplicate(),
 					"de_oidas": n.hearsay.duplicate(), "salida": n.outing_day })
+	var stock := sim.inventory.stock.duplicate()
+	var pantry := sim.pantry.serialize()
+	var prepared := sim.prepared.serialize()
+	sim.prepared.return_pending(stock, pantry["lotes"], prepared["hechos"])
 	return {
 		"version": VERSION,
 		"barrio": sim.barrio.get("id", ""),
@@ -72,11 +76,12 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 		"local_comprado": sim.property_local.duplicate(true),
 		"reputacion": sim.reputation,
 		"carta": sim.menu.duplicate(),
-		"existencias": _stock_with_batches(sim),
-		"despensa": sim.pantry.serialize(),
+		"existencias": stock,
+		"despensa": pantry,
 		"proveedores": sim.suppliers.serialize(),
-		"platos_hechos": sim.prepared.serialize(),
+		"platos_hechos": prepared,
 		"stock_objetivo": sim.stock_targets.duplicate(),
+		"stock_fijado": sim.fixed_stock_targets.duplicate(),
 		"raciones": sim.portions,
 		"pedido_automatico": sim.automatic_orders,
 		"pedido_hecho": sim.order_placed,
@@ -97,15 +102,6 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 		"hoy": sim.day_stats.duplicate(true),
 		"siguiente_grupo": sim._next_group_id,
 	}
-
-
-## Las existencias, contando los ingredientes de las tandas que están a medias (no se guardan).
-static func _stock_with_batches(sim: RestaurantSim) -> Dictionary:
-	var stock := sim.inventory.stock.duplicate()
-	var under_way := sim.prepared.ingredients_under_way()
-	for ingredient_id in under_way:
-		stock[ingredient_id] = float(stock.get(ingredient_id, 0.0)) + under_way[ingredient_id]
-	return stock
 
 
 ## El restaurante montado (sin local comprado) tiene un plano fijo, con sus puestos y su cocina.
@@ -205,6 +201,15 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	sim.prepared.restore(state.get("platos_hechos", {}))
 	sim.stock_targets = state["stock_objetivo"].duplicate()
 	sim.portions = int(state["raciones"])
+	if state.has("stock_fijado"):
+		sim.fixed_stock_targets = state["stock_fijado"].duplicate()
+	else:
+		# En partidas antiguas solo podemos reconocer los ajustes que se
+		# apartaban de lo sugerido por la carta al guardar.
+		var suggested := sim._menu_targets()
+		for id in suggested:
+			if sim.stock_targets.has(id) and not is_equal_approx(sim.stock_targets[id], suggested[id]):
+				sim.fixed_stock_targets[id] = sim.stock_targets[id]
 	sim.automatic_orders = bool(state["pedido_automatico"])
 	sim.order_placed = bool(state["pedido_hecho"])
 	sim.schedule.days.assign(state["horario"].duplicate(true))

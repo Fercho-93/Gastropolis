@@ -207,6 +207,14 @@ static func access_problem(layout: RestaurantLayout, people: Array[Vector2i]) ->
 	for c in people:
 		if layout.inside(c) and layout.find_path(layout.reception_cell, c).is_empty():
 			return "Alguien se quedaría encerrado"
+	# Los cuartos vacíos o solo con estanterías no tienen casillas de uso.
+	# Una obra contigua tampoco puede cortar su único pasillo de entrada.
+	for room in layout.rooms:
+		var rect: Rect2i = room["rect"]
+		if not RoomReview.gaps(layout, rect).is_empty():
+			continue
+		if not RoomDoor.existing(layout, rect).is_empty() and not RoomDoor.has_access(layout, rect):
+			return "Deja un pasillo hasta la puerta de la habitación"
 	return ""
 
 

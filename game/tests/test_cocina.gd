@@ -14,11 +14,14 @@ static func run(t) -> void:
 	_capacity(t)
 	_boxes(t)
 	_staff_stores_boxes(t)
+	_unfinished_bar_delivery(t)
 	_batches(t)
 	_cooks_prepare(t)
 	_manager_prepares(t)
 	_serve_ready_dishes(t)
 	_leaving_group(t)
+	_reservations(t)
+	_batch_lots(t)
 	_saved(t)
 	_debug_shortcuts(t)
 
@@ -160,6 +163,35 @@ static func _staff_stores_boxes(t) -> void:
 	t.check(sim.pantry.boxes.is_empty(), "el personal guarda solo el pedido de las 11:00")
 
 
+static func _unfinished_bar_delivery(t) -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var sim: RestaurantSim = t.built(RestaurantSim.new(data.sim_data("universitario", "pequeno"), 720, 71))
+	data.free()
+	var counter := Vector2i(3, 2)
+	t.check(sim.buy_furniture("barra_bar", counter, 0) == "", "Se instala el mostrador antes de comprar las mesas")
+	sim.add_dish("agua_mineral")
+	sim.add_dish("frutos_secos")
+	sim.suppliers.deliver(true)
+	var cold := sim.pantry.storage_cell(true)
+	var dry := sim.pantry.storage_cell(false)
+	t.check(not sim.is_open_for_new_customers() and not sim.pantry.boxes.is_empty()
+			and sim.layout.reachable_floor(cold) and sim.layout.reachable_floor(dry)
+			and counter.distance_squared_to(cold) == 1 and counter.distance_squared_to(dry) == 1,
+			"El pedido se puede guardar junto a la barra sin mesas, taburetes ni pase")
+	if cold != RestaurantLayout.NONE and dry != RestaurantLayout.NONE:
+		sim.set_manager_covering("almacen")
+		_advance(sim, 30)
+		t.check(sim.pantry.boxes.is_empty(), "Antes de abrir, el gestor guarda la bebida y los frutos secos")
+	t.check(sim.buy_furniture("mesa_alta_2", Vector2i(4, 6), 0) == "", "Se añade la mesa después del pedido")
+	var posts := sim.layout.bar_posts().duplicate()
+	cold = sim.pantry.storage_cell(true)
+	t.check(posts.size() > 1 and cold == posts.back() and sim.layout.bar_posts() == posts,
+			"Descargar por el extremo libre no cambia el puesto del empleado de barra")
+	dry = sim.pantry.storage_cell(false)
+	t.check(dry == cold and sim.layout.bar_posts() == posts, "Las dos cajas usan el mismo extremo sin invertir los puestos")
+
+
 static func _batches(t) -> void:
 	var sim := _classic(t)
 	var p := sim.prepared
@@ -249,10 +281,87 @@ static func _leaving_group(t) -> void:
 	while sim.groups.is_empty():
 		sim.update(0.25)
 	var g: CustomerGroup = sim.groups[0]
+	sim.prepared.add("ensalada_mixta", sim.prepared.free_room() - 1, 68.0)
 	sim.kitchen_queue.append({ "grupo": g, "receta": "flan", "hecho": true, "calidad": 64.0, "dia": sim.day() })
 	var had := sim.prepared.count("flan")
+	var room := sim.prepared.free_room()
+	t.check(room == 0 and sim.prepared.request_batch("tortilla_patatas") != "",
+			"Una ración reservada sigue ocupando su hueco hasta que la recoge cocina")
+	var saved := SaveGame.serialize(sim, sim.minutes)
+	var again := SaveGame.restore(t.load_data("universitario"), saved)
+	t.check(again.prepared.count("flan") == had + 1 and sim.prepared.count("flan") == had,
+			"Al cargar se devuelve el flan en espera sin alterar la partida en curso")
 	sim.customers.leave(g)
-	t.check(sim.prepared.count("flan") == had + 1, "si la mesa se va, el flan que nadie ha tocado vuelve a la nevera")
+	t.check(sim.prepared.count("flan") == had + 1 and sim.prepared.free_room() == room,
+			"Si la mesa se va, el flan que nadie ha tocado vuelve a su sitio en la nevera")
+
+
+## El huevo de ayer se consume primero, aunque una reserva abarque dos entregas.
+static func _two_lots(t) -> RestaurantSim:
+	var sim := _classic(t, 12.0, 3)
+	sim.menu = { "tortilla_patatas": 6.0, "flan": 3.0 }
+	sim.inventory.stock["huevo"] = 0.0
+	sim.pantry.add_lot("huevo", 2, 4)
+	sim.minutes += DAY
+	sim.pantry.add_lot("huevo", 20, -3)
+	return sim
+
+
+static func _reservations(t) -> void:
+	var sim := _two_lots(t)
+	var first: CustomerGroup = t._seated_group(sim, 100, 1, 0)
+	first.round = "comida"
+	sim.customers.take_order(first)
+	t.check(sim.kitchen_queue.size() == 1 and sim.inventory.amount("huevo") == 19,
+			"Al tomar nota se apartan los tres huevos de la tortilla")
+	var again := SaveGame.restore(t.load_data("universitario"), SaveGame.serialize(sim, sim.minutes))
+	t.check(again.inventory.amount("huevo") == 22 and again.pantry.lots.huevo[0].dia == 0
+			and again.pantry.lots.huevo[0].calidad == 4 and sim.inventory.amount("huevo") == 19,
+			"Al cargar se liberan las reservas intactas con su fecha y calidad")
+	var second: CustomerGroup = t._seated_group(sim, 101, 1, 1)
+	second.round = "comida"
+	sim.customers.take_order(second)
+	sim.customers.leave(first)
+	t.check(sim.kitchen_queue.size() == 1 and sim.inventory.amount("huevo") == 19
+			and sim.pantry.lots.huevo[0].cantidad == 2 and sim.pantry.lots.huevo[0].dia == 0
+			and sim.pantry.lots.huevo[1].cantidad == 17 and sim.pantry.lots.huevo[1].calidad == -3,
+			"Cancelar solo una mesa devuelve a sus lotes los huevos sin tocar")
+	t.check(sim.kitchen.manager_next_prep(sim.manager), "El gestor empieza la segunda tortilla")
+	again = SaveGame.restore(t.load_data("universitario"), SaveGame.serialize(sim, sim.minutes))
+	t.check(again.inventory.amount("huevo") == 19 and again.pantry.lots.huevo == sim.pantry.lots.huevo,
+			"Guardar durante la preparación de una comanda no devuelve el género ya utilizado")
+	sim.customers.leave(second)
+	t.check(sim.inventory.amount("huevo") == 19 and sim.kitchen_queue.is_empty(),
+			"Una vez iniciada la preparación no se devuelven ingredientes")
+	var third: CustomerGroup = t._seated_group(sim, 102, 1, 0)
+	sim.kitchen_queue.append({ "grupo": third, "receta": "flan", "hecho": true, "calidad": 64.0, "dia": sim.day() })
+	sim.kitchen.manager_put_on_fire()
+	t.check(sim.manager.tickets.is_empty() and sim.kitchen_queue.size() == 1,
+			"Cancelar la tortilla del gestor no adelanta el flan de otra mesa")
+	if sim.kitchen_queue.is_empty():
+		return
+	var cook := sim.cooks()[0]
+	sim.kitchen._start_ticket(cook, sim.kitchen_queue.pop_front())
+	sim.kitchen.requeue(cook.tickets)
+	sim.customers.leave(third)
+	t.check(sim.prepared.count("flan") == 0, "Un flan empezado y devuelto a la cola no vuelve a la nevera")
+
+
+static func _batch_lots(t) -> void:
+	var sim := _two_lots(t)
+	var original: Array = sim.pantry.lots.huevo.duplicate(true)
+	sim.prepared.request_batch("tortilla_patatas")
+	var ticket := sim.prepared.start_next()
+	sim.manager.task["tanda"] = ticket
+	var state := SaveGame.serialize(sim, sim.minutes)
+	var loaded := SaveGame.restore(t.load_data("universitario"), SaveGame.from_bytes(SaveGame.to_bytes(state)))
+	t.check(loaded.pantry.lots.huevo == original and loaded.inventory.amount("huevo") == 22
+			and sim.inventory.amount("huevo") == 4 and sim.pantry.lots.huevo[0].cantidad == 4,
+			"Guardar una tanda respeta los dos lotes, sin renovar ni duplicar los huevos")
+	sim.manager.task.clear()
+	sim.prepared.abandon(ticket)
+	t.check(sim.pantry.lots.huevo == original and sim.inventory.amount("huevo") == 22,
+			"Interrumpir una tanda conserva la antigüedad y calidad del género")
 
 
 static func _saved(t) -> void:

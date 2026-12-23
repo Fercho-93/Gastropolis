@@ -209,6 +209,8 @@ static func _try(sim: RestaurantSim, id: String, origin: Vector2i, turns: int, d
 		# Igual que al comprarlos sueltos, durante esta obra se devuelve lo pagado.
 		for i in range(saved["furniture"].size(), layout.furniture.size()):
 			var f: Dictionary = layout.furniture[i]
+			if RoomUsage.public_item(layout, f["tipo"]):
+				f["conjunto"] = room["id"]
 			sim._bought_this_session[f["uid"]] = 0.0 if sim.free_build else sim.furniture_price(f["tipo"])
 		if not sim.free_build:
 			for k in cost:
@@ -253,6 +255,8 @@ static func _enclose(layout: RestaurantLayout, out: Dictionary, front: Vector2i,
 	var options := RoomDoor.options(layout, rect)
 	out["puertas"] = options
 	out["natural"] = out["natural"] and options.has(front)
+	if door != RoomDoor.NONE and not options.has(door):
+		return RoomDoor.problem(layout, rect, door)
 	var manual := options.has(door)
 	var wish := door if manual else RoomDoor.NONE
 	if not manual and out["natural"] and existing.is_empty():

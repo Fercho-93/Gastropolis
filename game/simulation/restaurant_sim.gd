@@ -142,6 +142,9 @@ var _warned_no_drinks := false
 var _next_staff_id := 100
 var _hiring_rng := RandomNumberGenerator.new()
 var stock_targets: Dictionary
+## Cantidades fijadas por el jugador, aunque coincidan con la propuesta de la carta.
+## Al quitar la última receta dejamos de pedir el producto, pero recordamos el ajuste.
+var fixed_stock_targets := {}
 ## Raciones de cada plato de la carta para las que se compra en cada pedido.
 var portions := DEFAULT_PORTIONS
 ## Resumen de los últimos días (el más reciente al final): {dia, ingresos, gastos,
@@ -312,6 +315,11 @@ func has_counter_service() -> bool:
 	return not layout.counter_seats().is_empty() and customers.orders.bar_service()
 
 
+## Sin puestos disponibles todavía se debe reconocer la barra a medio montar.
+func uses_bar_setup() -> bool:
+	return customers.orders.bar_service(true) and (not layout.kitchen_works() or pantry.plan()["barra"])
+
+
 ## El grupo tiene que caber junto, aunque de momento tenga que esperar.
 func bar_group_limit() -> int:
 	var limit := layout.counter_seating.largest
@@ -323,14 +331,17 @@ func bar_group_limit() -> int:
 ## En un bar, los bajos del mostrador y la vitrina hacen de despensa.
 ## La cocina de restaurante sigue necesitando su almacén para una carta completa.
 func missing_essentials() -> Array[String]:
-	var orders := customers.orders
-	var ready := orders.bar_service()
-	if layout.kitchen_works():
-		return layout.missing_essentials(ready and not layout.bar_posts().is_empty())
-	var use_bar := ready or (layout.has_bar() and (menu.is_empty() or orders.bar_service(true)))
+	# Hasta elegir la carta sirven los dos montajes. No exigir una cocina
+	# de restaurante a quien acaba de empezar un bar.
+	if menu.is_empty():
+		return LotPlan.missing(layout)
+	var use_bar := uses_bar_setup()
 	var missing := layout.missing_essentials(use_bar)
-	if use_bar and not menu.is_empty() and not ready:
+	if use_bar and not customers.orders.bar_service():
 		missing.append("fogoncillo de barra para las tapas calientes")
+	# Un restaurante puede estar terminado y aun así no tener dónde sentar a nadie.
+	if not use_bar and layout.tables.is_empty():
+		missing.append("una mesa")
 	return missing
 
 
@@ -427,6 +438,7 @@ func order_manager_use(object_id: String) -> void:
 		return
 	_end_talk()
 	_stop_manager_work()
+	object_id = layout.select_object(object_id)
 	manager.go_use(layout, object_id, cells_taken_by_others("m"))
 
 
@@ -891,7 +903,20 @@ func buy_furniture(tipo: String, cell: Vector2i, rot: int, variant: String = "")
 
 ## Un mueble que no se puede tocar ahora mismo (una mesa con gente...): el motivo, o "".
 func furniture_locked(uid: int) -> String:
-	var def: Dictionary = layout.catalog.get(layout.furniture_by_uid(uid).get("tipo", ""), {})
+	var item := layout.furniture_by_uid(uid)
+	var def: Dictionary = layout.catalog.get(item.get("tipo", ""), {})
+	if def.has("objeto") and def["objeto"] in [manager.using, manager.target_object] \
+			and layout.objects.get(def["objeto"], {}).get("celda") == item["celda"]:
+		return "El gestor está usando este mueble o va de camino"
+	if item.get("tipo") == "perchero":
+		var spot := RoomReview.use_cell(layout, item["tipo"], item["celda"], item["rot"])
+		for g in groups:
+			if g.coat_cell == spot and (g.coat_state != "" or g.coat_left):
+				return "Espera a que recojan los abrigos del perchero"
+	if def.get("solo_en") == "aseos":
+		var room_id: int = layout.room_at(item["celda"]).get("id", -1)
+		if wc_cleaning.has(room_id) or groups.any(func(g): return g.wc_room == room_id and g.wc_state != ""):
+			return "Espera a que terminen de usar o limpiar estos baños"
 	if def.get("solo_en", "") == "barra" and layout.bar_stove() and not layout.kitchen_works() and prepared.cooking() > 0:
 		return "Espera a que termine la tanda de tapas"
 	if (def.get("puesto", false) or def.get("pase", false)) and (not groups.is_empty() or not kitchen_queue.is_empty()):
@@ -899,6 +924,10 @@ func furniture_locked(uid: int) -> String:
 	if def.get("solo_en", "") == "barra" and not groups.is_empty() and (not layout.kitchen_works() \
 			or groups.any(func(g: CustomerGroup): return g.at_bar or (g.table != null and g.table.counter))):
 		return "La barra está en uso. Espera a que se marchen los clientes"
+	if item.get("tipo") == "barra_bar":
+		for g in groups:
+			if g.waiter != null and g.waiter.task.get("tipo") == "servir" and staff_ai.pickup_for(g) != StaffAI.Pickup.PASE:
+				return "Espera a que se entregue la bandeja de la barra"
 	var t := layout.table_for(uid)
 	if t != null:
 		if t.group != null:
@@ -946,9 +975,21 @@ func sell_problem(uid: int) -> String:
 	var f := layout.furniture_by_uid(uid)
 	if f.is_empty():
 		return "Ese mueble ya no está"
-	if layout.catalog[f["tipo"]].get("tipo", "") == "mesa" and layout.tables.size() <= 1:
-		if layout.counter_seats().is_empty() or (not menu.is_empty() and not customers.orders.bar_service()):
-			return "Necesitas al menos una mesa"
+	if layout.table_for(uid) != null and layout.tables.size() == 1 and not groups.is_empty() and not has_counter_service():
+		return "Espera a que se marchen los clientes para retirar la última mesa"
+	return storage_sale_problem([uid])
+
+
+## Antes de vender una nevera o derribar una barra entera se comprueba la
+## capacidad que queda, incluyendo las raciones que siguen al fuego.
+func storage_sale_problem(uids: Array) -> String:
+	var lost := 0
+	for uid in uids:
+		var f := layout.furniture_by_uid(uid)
+		lost += int(layout.catalog.get(f.get("tipo", ""), {}).get("guarda_platos", 0))
+	if lost > 0 and lost > prepared.free_room():
+		var extra := prepared.occupied() + lost - prepared.capacity()
+		return "Falta sitio para %d %s. Sirve las raciones o añade otra nevera o barra" % [extra, "ración" if extra == 1 else "raciones"]
 	return ""
 
 
@@ -979,7 +1020,7 @@ func paint_floor(cells: Array, material: String, room: Dictionary = {}) -> Dicti
 	if changes.is_empty():
 		return { "problema": "Ahí ya está puesto o no se puede pintar", "casillas": 0, "coste": 0.0 }
 	var cost := 0.0 if free_build else floor_paint_cost(changes, material)
-	if cost > finances.money:
+	if cost > 0.0 and cost > finances.money:
 		return { "problema": "No hay dinero suficiente (cuesta %d €)" % int(cost), "casillas": 0, "coste": cost }
 	if cost > 0.0:
 		finances.spend("suelos", cost)
@@ -1569,7 +1610,7 @@ func expansion_problem(dw: int, dh: int) -> String:
 		return "La licencia no permite tanto"
 	if not groups.is_empty() or not kitchen_queue.is_empty():
 		return "Las obras se hacen con el local vacío: espera a que se vaya la clientela"
-	if float(expansion_quote(dw, dh)["precio"]) > finances.money:
+	if not free_build and float(expansion_quote(dw, dh)["precio"]) > finances.money:
 		return "No hay dinero suficiente"
 	return ""
 
@@ -1639,7 +1680,7 @@ func set_facade(part: String, id: String) -> String:
 	if old != "" and not free_build:
 		var key := "fachada:" + old
 		refund = float(facade.catalog[old]["precio"]) * (1.0 if _bought_this_session.has(key) else RESALE_FRACTION)
-	if price - refund > finances.money:
+	if price > refund and price - refund > finances.money:
 		return "No hay dinero suficiente (cuesta %d €)" % int(price)
 	if refund > 0.0:
 		finances.earn("venta_muebles", refund)
@@ -1663,7 +1704,7 @@ func door_problem(row: int) -> String:
 	var reason := Facade.door_problem(layout, row)
 	if reason != "":
 		return reason
-	if door_cost() > finances.money:
+	if door_cost() > 0.0 and door_cost() > finances.money:
 		return "No hay dinero suficiente (cuesta %d €)" % int(door_cost())
 	return ""
 
@@ -1733,7 +1774,7 @@ func _seated_at_bar(g: CustomerGroup) -> bool:
 
 ## ¿Funciona la barra? Hace falta alguien que la sirva, bebidas y que no esté hecha un asco.
 func bar_open() -> bool:
-	if layout.bar_posts().is_empty() or not _has_role("barra"):
+	if layout.bar_stools().is_empty() or layout.bar_posts().is_empty() or not _has_role("barra"):
 		return false
 	return inventory.amount("bebidas") >= 2.0 and bar_dirty < BAR_MAX_DIRT
 
@@ -1925,7 +1966,7 @@ func _spawn_customers(dt: float) -> void:
 	var far: Dictionary = market["de_paso"]
 	for i in demand.arrivals(hour(), dt, multiplier * visitor_rate() * float(far["rate"]), rng):
 		var visitors := population.visitor_group(_arrival_size(), rng, far["accept"], day(), hour())
-		if not visitors.is_empty():
+		if not visitors.is_empty() and _fits_party(visitors.size()):
 			_add_group(visitors.size(), visitors)
 
 
@@ -1933,11 +1974,11 @@ func _spawn_customers(dt: float) -> void:
 ## familias ni grupos ya formados que se acercan desde la calle.
 func _arrival_size() -> int:
 	var size := demand.random_size(rng)
-	return mini(size, bar_group_limit()) if has_counter_service() else size
+	return mini(size, bar_group_limit()) if uses_bar_setup() else size
 
 
 func _fits_party(size: int) -> bool:
-	return not has_counter_service() or size <= bar_group_limit()
+	return not uses_bar_setup() or size <= bar_group_limit()
 
 
 ## Parte de la clientela que en un local normal viene de fuera del barrio.
@@ -2420,49 +2461,44 @@ func cancel_order() -> void:
 const DEFAULT_PORTIONS := 20
 
 
-## La carta rápida cuenta juntos los ingredientes que comparten varias tapas.
-## Conserva el precio y las cantidades que el jugador ya había ajustado a mano.
+## La carta rápida conserva los platos que siguen en ella, con su precio.
 func use_bar_menu() -> void:
-	var previous := _menu_targets()
 	var dishes := customers.orders.bar_menu()
-	for id in dishes:
-		if not menu.has(id):
-			add_dish(id)
-	for id in menu.keys():
-		if not dishes.has(id):
-			remove_dish(id)
-	var suggested := _menu_targets()
-	for id in suggested:
-		if not previous.has(id) or is_equal_approx(stock_targets.get(id, previous[id]), previous[id]):
-			stock_targets[id] = suggested[id]
+	_change_menu(dishes.filter(func(id): return not menu.has(id)),
+			menu.keys().filter(func(id): return not dishes.has(id)))
 
 
-## Pone un plato en la carta (al precio recomendado) y añade a la lista de la compra los
-## ingredientes que aún no se pedían. Devuelve "" o el motivo de que no se pueda.
+## Pone un plato en la carta. Devuelve "" o el motivo de que no se pueda.
 func add_dish(recipe_id: String, price: float = -1.0) -> String:
 	if not recipes.has(recipe_id):
 		return "Ese plato no existe"
 	if menu.has(recipe_id):
 		return "Ya está en la carta"
-	menu[recipe_id] = price if price > 0.0 else roundf(float(recipes[recipe_id]["precio_sugerido"]) * price_level * 2.0) / 2.0
-	if customers.orders.hot_snack(recipe_id) and pantry.plan()["barra"] and customers.orders.bar_service(true):
-		prepared.suggest_for_bar(recipe_id)
-	var parts: Dictionary = recipes[recipe_id]["ingredientes"]
-	for ingredient_id in parts:
-		if not stock_targets.has(ingredient_id):
-			stock_targets[ingredient_id] = _suggested_target(ingredient_id, float(parts[ingredient_id]) * portions)
+	_change_menu([recipe_id], [], price)
 	return ""
 
 
 ## Quita un plato de la carta; los ingredientes que ya no usa ningún plato salen de la lista
 ## de la compra (lo que quede en la despensa se conserva).
 func remove_dish(recipe_id: String) -> void:
-	if not menu.erase(recipe_id):
-		return
-	prepared.forget(recipe_id)
-	for ingredient_id in recipes[recipe_id]["ingredientes"]:
-		if not ingredient_is_needed(ingredient_id):
-			stock_targets.erase(ingredient_id)
+	if menu.has(recipe_id):
+		_change_menu([], [recipe_id])
+
+
+## Recalcula la compra una vez cambiada toda la carta. Así se redondea la suma
+## de cada ingrediente y se conservan las cantidades fijadas por el jugador.
+func _change_menu(added: Array, removed: Array, price := -1.0) -> void:
+	for id in removed:
+		menu.erase(id)
+		prepared.forget(id)
+	for id in added:
+		menu[id] = price if price > 0.0 else roundf(float(recipes[id]["precio_sugerido"]) * price_level * 2.0) / 2.0
+	# Las tandas retiradas ya han dejado sitio para las nuevas tapas.
+	if pantry.plan()["barra"] and customers.orders.bar_service(true):
+		for id in added:
+			if customers.orders.hot_snack(id):
+				prepared.suggest_for_bar(id)
+	_refresh_stock_targets()
 
 
 func set_dish_price(recipe_id: String, price: float) -> void:
@@ -2512,7 +2548,16 @@ func _suggested_target(ingredient_id: String, amount: float) -> float:
 ## de los ingredientes de la carta (las bebidas no cambian).
 func set_portions(amount: int) -> void:
 	portions = clampi(amount, 5, 200)
-	stock_targets.merge(_menu_targets(), true)
+	_refresh_stock_targets()
+
+
+func _refresh_stock_targets() -> void:
+	var suggested := _menu_targets()
+	for id in stock_targets.keys():
+		if id != "bebidas" and not suggested.has(id):
+			stock_targets.erase(id)
+	for id in suggested:
+		stock_targets[id] = fixed_stock_targets.get(id, suggested[id])
 
 
 func _menu_targets() -> Dictionary:
@@ -2536,6 +2581,16 @@ func needs_order() -> bool:
 func set_stock_target(ingredient_id: String, amount: float) -> void:
 	if stock_targets.has(ingredient_id):
 		stock_targets[ingredient_id] = maxf(0.0, amount)
+		# Las bebidas de espera tienen un objetivo propio, independiente de la carta.
+		if ingredient_id != "bebidas":
+			fixed_stock_targets[ingredient_id] = stock_targets[ingredient_id]
+
+
+func reset_stock_target(ingredient_id: String) -> void:
+	if fixed_stock_targets.erase(ingredient_id):
+		var suggested := _menu_targets()
+		if suggested.has(ingredient_id):
+			stock_targets[ingredient_id] = suggested[ingredient_id]
 
 
 func _deliver_order() -> void:

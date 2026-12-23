@@ -14,23 +14,44 @@ extends RefCounted
 const DEFAULT := "comedor"
 
 
-## Para qué sirve este mueble dentro de una habitación ("" si vale en cualquier sitio).
+## Uso que da a una habitación libre. La cafetera también sirve en la sala
+## y por sí sola no convierte el comedor en una cocina.
 static func purpose(layout: RestaurantLayout, tipo: String) -> String:
 	var def: Dictionary = layout.catalog.get(tipo, {})
 	if def.get("solo_en", "") != "":
 		return def["solo_en"]
-	if def.get("zona", "") == "Cocina":
+	if def.get("zona", "") == "Cocina" and tipo != "cafetera":
 		return "cocina"
 	return ""
 
 
+## Piezas de servicio que pueden ir directamente en la sala. La obra y el
+## editor comparten la misma regla, también si se dibuja la zona después.
+static func public_item(layout: RestaurantLayout, tipo: String) -> bool:
+	var def: Dictionary = layout.catalog.get(tipo, {})
+	return tipo == "cafetera" or def.get("solo_en", "") in ["barra", "ropero"] \
+			or def.get("estacion", false) or def.get("espera", 0) > 0
+
+
+static func accepts_public(layout: RestaurantLayout, tipo: String, room_type: String, libre := false) -> bool:
+	if room_type in ["", DEFAULT, "barra"] or layout.room_types.get(room_type, {}).get("mesas", false):
+		return true
+	if room_type == "ropero":
+		return libre or tipo == "perchero"
+	return room_type == "cocina" and tipo == "cafetera"
+
+
 ## Lo que dicen los muebles de dentro que es esta habitación libre.
 static func deduce(layout: RestaurantLayout, room: Dictionary) -> String:
+	var fallback := DEFAULT
 	for f in layout.furniture_in(room):
 		var p := purpose(layout, f["tipo"])
 		if p != "" and layout.room_types.has(p):
-			return p
-	return DEFAULT
+			# Un perchero no quita el servicio de barra, se coloque en el orden que sea.
+			if p != "ropero":
+				return p
+			fallback = p
+	return fallback
 
 
 ## Pone a cada habitación libre el uso que le dan sus muebles.
@@ -49,8 +70,8 @@ static func conversion(layout: RestaurantLayout, tipo: String, solid: Array, ign
 	var room := layout.room_at(solid[0])
 	if room.is_empty() or not room.get("libre", false) or room["tipo"] == want:
 		return {}
-	# La barra comparte la sala con las mesas, la entrada y la recogida del pase.
-	if want == "barra" and room["tipo"] == DEFAULT:
+	# El perchero y la barra comparten sala con las mesas y el pase.
+	if public_item(layout, tipo) and accepts_public(layout, tipo, room["tipo"], true):
 		return {}
 	if room["rect"].has_point(layout.reception_cell) and layout.room_cell_problem(want, layout.reception_cell) != "":
 		return { "problema": "Esta zona incluye la entrada. Dibuja otra zona para %s" % _name(layout, want).to_lower() }
@@ -66,12 +87,25 @@ static func conversion(layout: RestaurantLayout, tipo: String, solid: Array, ign
 			return { "problema": "Hay mesas dentro. Muévelas antes de cambiar el uso" }
 	if room["rect"].has_point(layout.pass_cell):
 		return { "problema": "El pase necesita espacio de recogida en la sala" }
+	for f in layout.furniture:
+		if f["uid"] == ignore_uid or not public_item(layout, f["tipo"]):
+			continue
+		var def: Dictionary = layout.catalog[f["tipo"]]
+		if def.has("uso") and room["rect"].has_point(RoomReview.use_cell(layout, f["tipo"], f["celda"], f["rot"])) \
+				and not room["rect"].has_point(f["celda"]):
+			return { "problema": "Deja el frente de %s hacia la sala" % String(def["nombre"]).to_lower() }
 	# ¿Qué hay ya dentro que no se lleve con el uso nuevo?
 	for f in layout.furniture_in(room):
 		if f["uid"] == ignore_uid:
 			continue
 		var def: Dictionary = layout.catalog.get(f["tipo"], {})
 		var p := purpose(layout, f["tipo"])
+		if public_item(layout, f["tipo"]):
+			if not accepts_public(layout, f["tipo"], want, true):
+				return { "problema": "Mueve antes %s a la sala" % String(def["nombre"]).to_lower() }
+			if want == "cocina" and not room["rect"].has_point(RoomReview.use_cell(layout, f["tipo"], f["celda"], f["rot"])):
+				return { "problema": "Gira la cafetera hacia el interior de la cocina" }
+			continue
 		if p != "" and p != want:
 			return { "problema": "Esta habitación ya es %s: no se pueden mezclar" % _name(layout, p).to_lower() }
 		if def.get("tipo", "") == "mesa":

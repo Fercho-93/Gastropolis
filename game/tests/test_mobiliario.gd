@@ -15,6 +15,14 @@ static func run(t) -> void:
 	_fixtures_fit(t)
 	_shapes_closed(t)
 	_placement_rules(t)
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var start: Dictionary = data.sim_data("universitario", "mediano")
+	data.free()
+	_customer_area(t, start)
+	_wardrobe(t, start)
+	_multiple_objects(t, start)
+	_multiple_stations(t, start)
 
 
 static func _in_root(root: Node3D, node: Node3D) -> Transform3D:
@@ -162,3 +170,120 @@ static func _placement_rules(t) -> void:
 			layout.remove_furniture(uid)
 	data.free()
 	t.check(tried > 1000 and covered == 0, "ningún mueble tapa el sitio de uso de otro (%d de %d)" % [covered, tried])
+
+
+## En una zona de clientes pueden convivir la barra, la espera, el ropero y
+## las mesas, en cualquier orden. El equipo de uso privado sí necesita su zona.
+static func _customer_area(t, start: Dictionary) -> void:
+	var sim := RestaurantSim.new(start, 720, 71)
+	var layout := sim.layout
+	var origin := Vector2i(3, 3)
+	var area := Rect2i(2, 1, 7, 7)
+	t.check(sim.plan_open_room(area, true).problema == "", "Zona de clientes")
+	t.check(sim.buy_furniture("cafetera", origin, 0) == "" and layout.room_at(origin).tipo == "comedor",
+			"Una cafetera por sí sola no convierte la sala en cocina")
+	t.check(sim.buy_furniture("perchero", Vector2i(7, 3), 0) == "" and sim.buy_furniture("mesa_2", Vector2i(5, 6), 0) == ""
+			and sim.buy_furniture("barra_bar", Vector2i(5, 3), 0) == "" and sim.buy_furniture("taburete", Vector2i(5, 4), 0) == ""
+			and layout.room_at(origin).tipo == "barra" and layout.counter_seats().size() == 1, "El perchero comparte espacio con las mesas y la barra")
+	var restored := SaveGame.restore(start, SaveGame.serialize(sim, sim.minutes))
+	t.check(restored.layout.furniture_problem() == "" and restored.layout.objects.cafetera.celda == origin
+			and restored.layout.working_use_cells("ropero") == [Vector2i(7, 4)], "La cafetera y el perchero siguen en servicio después de cargar")
+	t.check(sim.create_room("aseos", Vector2i(10, 4), Vector2i(13, 7)) == "", "Baños fuera de la zona de servicio")
+	var before := sim.snapshot()
+	for id in ["perchero", "cafetera", "banco_espera", "sofa", "sillon_lectura", "aparador", "estacion_camareros"]:
+		var wc := Vector2i(11, 5)
+		t.check(not layout.cells_for(id).has(wc) and sim.buy_furniture(id, wc, 0) != "" and sim.snapshot() == before,
+				"No se ofrece ni se cobra %s en unos baños" % id)
+	for id in ["cafetera", "perchero", "estacion_camareros", "aparador"]:
+		t.check(sim.build_problem(id, Vector2i(11, 3), 0) != "" and sim.build_problem(id, Vector2i(11, 3), 2) == "",
+				"El frente de %s debe dar a la sala, no al baño" % id)
+	t.check(sim.build_problem("ordenador", Vector2i(12, 9), 0) != "", "El escritorio sigue necesitando despacho")
+	t.check(sim.plan_open_room(Rect2i(10, 8, 4, 4), true).problema == "" and sim.buy_furniture("cafetera", Vector2i(11, 8), 0) == ""
+			and sim.buy_furniture("fogon", Vector2i(12, 8), 0) == "" and layout.room_at(Vector2i(11, 8)).tipo == "cocina",
+			"Una cafetera ya colocada permite completar la cocina")
+	var stove: int = layout.furniture.back().uid
+	t.check(layout.cells_for("fogon", stove).has(Vector2i(12, 9)) and sim.move_problem(stove, Vector2i(12, 9), 2) == "",
+			"Encajar puede intercambiar el fogón y su puesto de trabajo al girarlo")
+	t.check(layout.cells_for("campana").has(Vector2i(12, 9)) and sim.build_problem("campana", Vector2i(12, 9), 0) == "",
+			"La campana se puede encajar también encima del puesto del cocinero")
+	t.check(layout.cells_for("colgante").has(layout.reception_cell) and sim.build_problem("colgante", layout.reception_cell, 0) == "",
+			"La luz de la entrada no ocupa el suelo")
+
+
+static func _wardrobe(t, start: Dictionary) -> void:
+	var sim: RestaurantSim = t.built(RestaurantSim.new(start, 720, 71))
+	var cell := Vector2i(2, 3)
+	var spot := cell + Vector2i.DOWN
+	t.check(sim.layout.cells_for("perchero").has(cell) and sim.buy_furniture("perchero", cell, 0) == ""
+			and sim.layout.working_use_cells("ropero") == [spot], "El perchero funciona sin habitación")
+	var uid: int = sim.layout.furniture.back().uid
+	t.check(sim.buy_furniture("barra_bar", Vector2i(5, 3), 0) == "" and sim.buy_furniture("taburete", Vector2i(5, 4), 0) == "",
+			"Bar con perchero y sin mesas")
+	sim.add_dish("agua_mineral")
+	sim.inventory.restock_to(sim.stock_targets, sim.ingredients)
+	sim.set_manager_covering("todo")
+	sim.open_today = false
+	var g := DebugActions.spawn_group(sim, 1)
+	sim.customers.ai.ensure(g)
+	g.has_coats = true
+	var dropped := false
+	var retrieved := false
+	var locked := false
+	for step in 480:
+		sim.update(0.25)
+		if g.coat_left and not dropped:
+			dropped = g.coat_cell == spot
+			locked = sim.sell_problem(uid) != "" and sim.move_problem(uid, cell, 1) != ""
+		retrieved = retrieved or (g.coat_state == "cogiendo" and g.members[0].last_cell == spot)
+		if sim.groups.is_empty():
+			break
+	t.check(dropped, "El cliente deja su abrigo en el perchero de la sala (%s, %s)" % [g.state, g.coat_state])
+	t.check(locked, "No se puede mover ni vender el perchero mientras tiene un abrigo")
+	t.check(retrieved and not g.coat_left, "El cliente recoge su abrigo en el mismo sitio")
+	t.check(sim.sell_problem(uid) == "", "Se puede vender el perchero cuando se han recogido todos los abrigos")
+
+
+static func _multiple_objects(t, start: Dictionary) -> void:
+	var sim: RestaurantSim = t.built(RestaurantSim.new(start, 720, 71))
+	sim.open_today = false
+	var layout := sim.layout
+	for kind in ["cafetera", "ordenador"]:
+		var y := 3 if kind == "cafetera" else 8
+		if kind == "ordenador":
+			t.check(sim.create_room("despacho", Vector2i(2, 7), Vector2i(13, 10)) == "", "Despacho amplio")
+		var targets: Array[Vector2i] = [Vector2i(4, y), Vector2i(10, y)]
+		for cell in targets:
+			t.check(sim.buy_furniture(kind, cell, 0) == "", "Mueble interactivo %s en %s" % [kind, cell])
+		targets.reverse()
+		for cell in targets:
+			var key := ""
+			for id in layout.objects:
+				if layout.objects[id].celda == cell:
+					key = id
+			t.check(key != "", "Se puede tocar cada copia de " + kind)
+			if key == "":
+				continue
+			var obj: Dictionary = layout.objects[key]
+			sim.order_manager_use(key)
+			var locked := sim.sell_problem(obj.uid) != ""
+			sim.build_problem("planta_pequena", Vector2i(8, 5), 0)
+			for step in 200:
+				sim.update(0.25)
+				if sim.manager.state == Manager.State.USANDO:
+					break
+			t.check(locked and layout.objects[kind].celda == cell and sim.manager.mover.last_cell == obj.uso
+					and sim.manager.using == kind, "El gestor usa la pieza tocada en " + str(cell))
+			if kind == "ordenador":
+				t.check(layout.is_sittable(obj.uso) and layout.furniture_at(obj.uso).get("uid") == obj.uid,
+						"Tocar la silla elige su escritorio")
+			sim.stop_manager()
+		t.check(layout.furniture_problem() == "", "Todos los muebles interactivos conservan su acceso")
+
+
+static func _multiple_stations(t, start: Dictionary) -> void:
+	var sim: RestaurantSim = t.built(RestaurantSim.new(start, 720, 71))
+	t.check(sim.buy_furniture("estacion_camareros", Vector2i(2, 3), 0) == ""
+			and sim.buy_furniture("aparador", Vector2i(12, 7), 0) == "", "Dos estaciones de servicio distantes")
+	var homes := sim.layout.waiter_homes
+	t.check(homes.size() == 4 and homes[0].distance_squared_to(Vector2i(2, 4)) <= 2
+			and homes[1].distance_squared_to(Vector2i(12, 8)) <= 2, "Los camareros se reparten entre las dos estaciones")

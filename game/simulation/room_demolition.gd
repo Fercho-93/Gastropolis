@@ -30,13 +30,20 @@ static func plan(sim: RestaurantSim, cell: Vector2i) -> Dictionary:
 			return out
 		furniture.append(f["uid"])
 		refund += sim.resale_value(f["uid"])
+	# Varias vitrinas pueden sustituirse entre sí al vender un tramo, pero
+	# desaparecer juntas si se derriba el conjunto.
+	var storage := sim.storage_sale_problem(furniture)
+	if storage != "":
+		out["problema"] = "No se puede derribar: %s" % storage.to_lower()
+		return out
 	var walls := own_walls(layout, room)
-	for c in walls:
-		refund += wall_refund(layout.walls[c]["tipo"])
+	if not sim.free_build:
+		for c in walls:
+			refund += wall_refund(layout.walls[c]["tipo"])
 	out["muebles"] = furniture
 	out["paredes"] = walls
 	out["suelo"] = room["suelo_anterior"].duplicate()
-	out["devuelve"] = 0.0 if sim.free_build else refund
+	out["devuelve"] = refund
 	return out
 
 
@@ -74,5 +81,9 @@ static func wall_refund(kind: String) -> float:
 
 ## ¿Es este mueble el equipo de la habitación? (lo que sin ella no tiene sentido)
 static func _belongs(layout: RestaurantLayout, room: Dictionary, f: Dictionary) -> bool:
+	# Una zona dibujada alrededor de un mostrador no se apropia de él.
+	# El conjunto comprado con la habitación sí se vende al derribarla.
+	if RoomUsage.public_item(layout, f["tipo"]) and RoomRemodel.can_change_enclosure(room):
+		return f.get("conjunto") == room["id"]
 	var def: Dictionary = layout.catalog.get(f["tipo"], {})
 	return def.get("solo_en", "") == room["tipo"] or (room["tipo"] == "cocina" and def.get("zona", "") == "Cocina")

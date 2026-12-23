@@ -336,6 +336,7 @@ func _update_coat_pickup(g: CustomerGroup, dt: float) -> void:
 			g.coat_timer -= dt
 			if g.coat_timer <= 0.0:
 				g.coat_state = ""
+				g.coat_left = false
 				leader.go_to(sim.layout, sim.layout.spawn_cell)
 
 
@@ -674,6 +675,7 @@ func take_order(g: CustomerGroup) -> void:
 			sim.day_stats["platos"][recipe_id] = sim.day_stats["platos"].get(recipe_id, 0) + 1
 			continue
 		var ticket: Dictionary = it.duplicate()
+		it.erase("reserva")  # Solo la cola de cocina puede devolverla.
 		ticket.erase("quien")
 		ticket["grupo"] = g
 		longest_prep = maxf(longest_prep, sim.prepared.base_minutes(ticket))
@@ -860,9 +862,12 @@ func leave(g: CustomerGroup) -> void:
 		g.table.group = null
 		g.table = null
 	for t in sim.kitchen_queue:
-		# Lo que ya estaba hecho y nadie ha tocado vuelve a la nevera.
-		if t["grupo"] == g and t.get("hecho", false):
+		if t["grupo"] != g or t.get("empezado", false):
+			continue
+		if t.get("hecho", false):
 			sim.prepared.add(t["receta"], 1, float(t["calidad"]), int(t["dia"]))
+		else:
+			sim.pantry.release(t)
 	sim.kitchen_queue = sim.kitchen_queue.filter(func(t: Dictionary): return t["grupo"] != g)
 	g.wc_state = ""
 	g.trip_state = ""

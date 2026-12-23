@@ -41,6 +41,8 @@ var _last_frame_size := 0.0
 var _last_frame_target := Vector3.ZERO
 var _last_grid := Rect2()
 var _header: PanelContainer
+var _review: ServiceReviewPanel
+var _route: Array[Vector2i] = []
 var _section_buttons := {}
 const GAMAS := { "B": "Básica", "E": "Estándar", "P": "Premium" }
 const GAMA_COLORS := { "B": Color("8e9aab"), "E": Color("2f7fd6"), "P": Color("c9a15a") }
@@ -351,6 +353,8 @@ func _process(delta: float) -> void:
 
 ## ¿Hay aquí una flecha para arrastrar una pared? Devuelve "x", "y" o "".
 func handle_at(screen_pos: Vector2) -> String:
+	if _review != null:
+		return ""
 	for axis in _handles:
 		var h: WallHandle = _handles[axis]
 		if h.visible and (h.position + h.size / 2.0).distance_to(screen_pos) <= h.size.x * 0.7:
@@ -402,7 +406,8 @@ func _build_header() -> void:
 	var title := UiStyle.label("Construir y decorar", 23, INK, 900)
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(title)
-	row.add_child(UiStyle.chip("Tiempo parado", UiStyle.MUTED, "pause", 17, UiStyle.SOFT))
+	row.add_child(UiStyle.chip("Pausa", UiStyle.MUTED, "pause", 17, UiStyle.SOFT))
+	row.add_child(UiStyle.button("Revisar", "azul", _review_service, Vector2(140, 50), 20, "cloche"))
 	var divider := ColorRect.new()
 	divider.color = UiStyle.LINE
 	divider.custom_minimum_size = Vector2(2, 40)
@@ -443,6 +448,8 @@ func _on_free_toggled(on: bool) -> void:
 
 
 func _switch_view() -> void:
+	if not _route.is_empty():
+		_clear_route()
 	build.camera.set_plan_view(not build.camera.plan_view)
 	_plan_toggle.text = "Vista 3D" if build.camera.plan_view else "Plano"
 	_center_view()
@@ -456,6 +463,40 @@ func _center_view() -> void:
 		_frame_expansion()
 	else:
 		_frame_local()
+
+
+func _review_service() -> void:
+	if _review != null or build.dragging:
+		return
+	_review = ServiceReviewPanel.new()
+	get_parent().add_child(_review)
+	_review.setup(build.sim, not build.pending and not build.editing_room() and build.mode != BuildMode.Mode.COLOCANDO)
+	_review.selected.connect(_close_review)
+
+
+func _clear_route() -> void:
+	_route.clear()
+	build.message = ""
+	_refresh()
+
+
+func _close_review(tab: String) -> void:
+	var report := _review.report
+	_review.queue_free()
+	_review = null
+	if tab == "":
+		return
+	if tab != "recorrido":
+		_show_tab(tab)
+		return
+	build.cancel()
+	_show_tab("mesas")
+	_set_collapsed(true)
+	build.camera.set_plan_view(true)
+	_route = report.route
+	build.message = "Desde %s hasta la mesa %d · %d pasos" % [report.source, report.far_table, report.longest_walk]
+	_refresh()
+	_frame_local.call_deferred()
 
 
 func _grid_rect() -> Rect2:
@@ -483,7 +524,7 @@ func _draw() -> void:
 		var r: Rect2i = room["rect"]
 		var bounds := Rect2(grid.position + Vector2(r.position) * step, Vector2(r.size) * step)
 		draw_rect(bounds.grow(-2), Color(INK, 0.55), false, 2.0)
-		if build.mode == BuildMode.Mode.NADA:
+		if build.mode == BuildMode.Mode.NADA and _route.is_empty():
 			_draw_room_name(room, bounds)
 	var doors: Array[Vector2i] = []
 	for e in layout.walls:
@@ -508,6 +549,16 @@ func _draw() -> void:
 			color = Color("86e4ff") if build.plan_ok() else Color("ff9387")
 		draw_line(p - half, p + half, INK, 10.0, true)
 		draw_line(p - half, p + half, color, 6.0, true)
+	if not _route.is_empty():
+		var trail := PackedVector2Array()
+		for cell in _route:
+			trail.append(grid.position + (Vector2(cell) + Vector2(0.5, 0.5)) * step)
+		if trail.size() > 1:
+			draw_polyline(trail, INK, 12.0, true)
+			draw_polyline(trail, GOLD, 6.0, true)
+		for i in [0, -1]:
+			draw_circle(trail[i], 14.0, INK, true, -1.0, true)
+			draw_circle(trail[i], 10.0, GOLD if i == 0 else Color("69edc1"), true, -1.0, true)
 
 
 ## El nombre desaparece al trabajar para no tapar el mueble que se está colocando.
@@ -552,6 +603,8 @@ func _draw_room_name(room: Dictionary, bounds: Rect2) -> void:
 
 ## ¿Tapa la interfaz este punto de la pantalla?
 func covers(screen_pos: Vector2) -> bool:
+	if _review != null:
+		return true
 	return visible and (_bottom.get_global_rect().has_point(screen_pos) or (_actions.visible and _actions.get_global_rect().has_point(screen_pos))
 			or _header.get_global_rect().has_point(screen_pos) or (_float.visible and _float.get_global_rect().grow(8).has_point(screen_pos)))
 
@@ -705,6 +758,8 @@ func _show_tab(tab: String) -> void:
 					var info := "en " + where.to_lower()
 					if id == "barra_bar":
 						info = "Nevera y vitrina"
+					elif id == "perchero":
+						info = "Sala o ropero"
 					elif id == "taburete":
 						info = "Junto al mostrador"
 					elif id == "fogoncillo_bar":
@@ -1409,6 +1464,8 @@ class Icon extends Control:
 
 ## Lo que aporta un equipo de cocina, en pocas palabras.
 static func _kitchen_benefit(def: Dictionary) -> String:
+	if def.get("objeto", "") == "cafetera":
+		return "Sala, barra o cocina"
 	var parts: PackedStringArray = []
 	var tags: Array = def.get("equipo", [])
 	if not tags.is_empty():
@@ -1589,6 +1646,10 @@ func _refresh() -> void:
 	if build == null or _buttons == null:
 		return
 	visible = build.active
+	if not visible and _review != null:
+		_close_review("")
+	if not visible or build.mode != BuildMode.Mode.NADA:
+		_route.clear()
 	queue_redraw()
 	_finish.text = "Listo"
 	_finish.disabled = build.dragging
@@ -1623,6 +1684,8 @@ func _refresh() -> void:
 	var color := INK
 	match build.mode:
 		BuildMode.Mode.NADA:
+			if not _route.is_empty():
+				_button("Ocultar recorrido", Color.TRANSPARENT, UiStyle.MUTED, _clear_route, "close")
 			if _tab == "salas" and text == "":
 				text = "Coloca un conjunto o dibuja tu propia terraza junto a la calle o al fondo."
 		BuildMode.Mode.COLOCANDO:
@@ -1638,7 +1701,7 @@ func _refresh() -> void:
 				else:
 					var hint := "arrastra o toca el suelo"
 					match build.tipo:
-						"barra_bar": hint = "pega un taburete y deja sitio para servir"
+						"barra_bar": hint = "deja sitio para servir en mesa o en taburete"
 						"taburete": hint = "junto al mostrador para comer y beber"
 						"fogoncillo_bar": hint = "deja libre la casilla de delante para cocinar"
 					text = "%s · %s · %s" % [build.display_name(), "%d €" % int(price) if price > 0.0 else "gratis", hint]
@@ -1710,9 +1773,10 @@ func _refresh() -> void:
 			if build.room_type in [RoomStamp.FREE, RoomStamp.OPEN]:
 				_choice("Con muros", build.room_type == RoomStamp.FREE, build.set_partitioned.bind(true))
 				_choice("Sin muros", build.room_type == RoomStamp.OPEN, build.set_partitioned.bind(false))
-			if build.editing_room() and build.edit_type in RoomRemodel.DINING:
+			if build.editing_room() and RoomRemodel.can_change_enclosure(RoomRemodel.room_by_id(build.sim.layout, build.edit_id)):
 				for option in [["comedor", "Sala"], ["terraza", "Abierta"], ["galeria", "Acristalada"]]:
-					_choice(option[1], build.edit_type == option[0], build.change_enclosure.bind(option[0]))
+					var current := build.edit_type if build.edit_type in RoomRemodel.DINING else "comedor"
+					_choice(option[1], current == option[0], build.change_enclosure.bind(option[0]))
 			if build.can_choose_door():
 				_button("Puerta", Color(0, 0, 0, 0), INK, build.next_door, "chevron_right")
 			if build.editing_room():

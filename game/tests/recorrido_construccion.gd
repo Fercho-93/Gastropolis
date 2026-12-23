@@ -315,6 +315,45 @@ func furnish() -> void:
 	await place("mesa_4_redonda", 4, 10)
 	await place("mesa_alta_2", 10, 6)
 	await shot("mobiliario")
+	await move_light()
+
+
+## Alterna dos muebles superpuestos, agarra la lámpara a su altura en la
+## vista 3D y comprueba que moverla no desplaza la mesa ni cobra dos veces.
+func move_light() -> void:
+	var before := sim.finances.money
+	await place("colgante", 6, 6)
+	var lamp: int = sim.layout.furniture.back().uid
+	var price := sim.finances.money
+	check(build.problem == "", "Comprar una lámpara no deja el aviso de choque sobre la misma lámpara")
+	build.cancel()
+	if not camera.plan_view:
+		tap(camera.unproject_position(Vector3(6, 1.4, 6)))
+		check(build.uid == lamp, "Se puede elegir la lámpara tocándola a su altura")
+		build.cancel()
+	tap(point(6, 6))
+	check(build.tipo == "mesa_4_roble", "Se puede elegir la mesa bajo la lámpara")
+	tap(point(6, 6))
+	check(build.uid == lamp, "Otro toque cambia de la mesa a la lámpara")
+	var from := camera.unproject_position(Vector3(6, 1.85, 6))
+	var to := camera.unproject_position(Vector3(10, 1.85, 6))
+	drag(from, to)
+	check(build.cell == Vector2i(10, 6) and build.problem == "", "Arrastrar el colgante hasta otra mesa")
+	build.confirm()
+	check(sim.layout.furniture_by_uid(lamp).get("celda") == Vector2i(10, 6) and sim.layout.tables.size() == 7
+			and sim.finances.money == price, "Mover solo la lámpara conserva las mesas y el saldo")
+	build.undo()
+	build.undo()
+	check(sim.layout.furniture_by_uid(lamp).is_empty() and sim.finances.money == before, "Deshacer el movimiento y la compra")
+	var desk: Dictionary = sim.layout.objects.ordenador
+	tap(point(desk.uso.x, desk.uso.y))
+	check(build.uid == desk.uid, "La silla permite seleccionar el escritorio")
+	tap(point(5, 5))
+	check(build.problem != "", "El escritorio no se coloca en medio del comedor")
+	build.snap_piece()
+	check(build.problem == "" and sim.layout.room_at(build.cell).get("tipo") == "despacho", "Encajar encuentra el despacho desde la sala")
+	build.cancel()
+	check(sim.layout.furniture_by_uid(desk.uid).celda == desk.celda and sim.finances.money == before, "Cancelar conserva el escritorio y el saldo")
 
 
 func decorate() -> void:
@@ -342,16 +381,49 @@ func decorate() -> void:
 	panel._set_collapsed(true)
 	panel._center_view()
 	await shot("terminado")
+	await review_service()
 	panel.done.emit()
 	await shot("local")
 	check(not camera.plan_view, "Salir del plano")
 
 
-func service() -> void:
-	# La carta y la plantilla se preparan en la simulación. El servicio usa la
-	# IA normal con tres grupos iniciales y las llegadas naturales del barrio.
+func review_service() -> void:
 	for dish in ["ensalada_mixta", "tortilla_patatas", "agua_mineral", "cana", "cafe"]:
 		sim.add_dish(dish)
+	var before := sim.snapshot()
+	var buttons := panel.find_children("*", "Button", true, false) as Array
+	var review := buttons.filter(func(b): return b.text == "Revisar")
+	check(review.size() == 1, "Acceso al resumen de servicio")
+	if review.is_empty():
+		return
+	review.front().pressed.emit()
+	await shot("revision-servicio")
+	check(panel._review != null and panel._review.report.required == 0, "Montaje completo en la revisión")
+	if panel._review == null:
+		return
+	var at := point(6, 4)
+	finger(at, true)
+	finger(at, false)
+	check(scene.hud.blocks_point(at) and build.mode == build.Mode.NADA, "Revisar evita editar el plano por accidente")
+	var links := panel._review.find_children("*", "Button", true, false) as Array
+	var routes := links.filter(func(b): return b.text == "Ver recorrido")
+	check(not routes.is_empty(), "El recorrido de bandeja tiene un atajo")
+	if routes.is_empty():
+		panel._review.selected.emit("")
+		return
+	var link: Vector2 = routes.front().get_global_rect().get_center()
+	finger(link, true)
+	routes.front().pressed.emit()
+	finger(link, false)
+	await shot("recorrido-servicio")
+	check(panel._review == null and camera.plan_view and panel._route.size() > 1, "Plano con recorrido de bandeja")
+	check(build.message.begins_with("Desde ") and build.mode == build.Mode.NADA, "El toque que cierra la revisión no cae en el suelo")
+	panel._clear_route()
+	check(sim.snapshot() == before, "Revisar o cerrar el recorrido no altera el local ni la caja")
+
+
+func service() -> void:
+	# El servicio usa la IA normal con tres grupos iniciales y las llegadas naturales del barrio.
 	sim.set_portions(30)
 	sim.inventory.restock_to(sim.stock_targets, sim.ingredients)
 	sim.refresh_candidates()

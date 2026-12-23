@@ -1,13 +1,18 @@
 extends RefCounted
 ## Catálogo completo. En cada giro se ajusta la huella al borde contando sillas,
 ## celdas de uso y la dirección de salida del pase. Las zonas se dibujan a mano.
-## Con --catalogo-completo se prueba cada posición en cada giro.
+## Con --catalogo-completo se prueban los nueve anclajes en cada giro.
+## Con --local=salon se puede repetir la matriz en otro tamaño de local.
 
 
 static func run(t) -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
-	var start: Dictionary = data.sim_data("universitario", "mediano")
+	var local := "mediano"
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--local="):
+			local = arg.trim_prefix("--local=")
+	var start: Dictionary = data.sim_data("universitario", local)
 	data.free()
 	var sim := RestaurantSim.new(start, 720, 42)
 	# Dejar libres las cuatro esquinas, incluida la de la entrada de serie.
@@ -19,6 +24,8 @@ static func run(t) -> void:
 		sim.restore(empty)
 		n += _exercise(t, sim, tipo, full)
 	print("Catálogo · %d piezas, cuatro giros, %d posiciones" % [sim.layout.catalog.size(), n])
+	if local != "mediano":
+		return  # Las pruebas de conjunto utilizan las coordenadas del local mediano.
 	sim.restore(empty)
 	_overhead(t, sim)
 	sim.restore(empty)
@@ -30,10 +37,10 @@ static func run(t) -> void:
 static func _exercise(t, sim: RestaurantSim, tipo: String, full: bool) -> int:
 	var layout := sim.layout
 	var def: Dictionary = layout.catalog[tipo]
-	var purpose: String = "cocina" if def.get("zona", "") == "Cocina" else def.get("solo_en", "")
+	var purpose: String = "cocina" if def.get("zona", "") == "Cocina" and tipo != "cafetera" else def.get("solo_en", "")
 	var area := Rect2i(Vector2i.ZERO, layout.size)
 	if purpose != "":
-		area = Rect2i(3, 3, 7, 7)
+		area = Rect2i(3, mini(3, layout.size.y - 8), 7, 7)
 		t.check(sim.plan_open_room(area, true)["problema"] == "", "Delimitar una zona para " + tipo)
 		# La campana y los carteles se cuelgan cuando la zona ya tiene uso.
 		if def.get("techo", false):

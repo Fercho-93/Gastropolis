@@ -59,11 +59,18 @@ func capacity() -> int:
 
 
 func add(recipe_id: String, amount: int, quality: float, cooked_day: int = -1) -> void:
+	_store(ready, recipe_id, amount, quality, sim.day() if cooked_day < 0 else cooked_day)
+
+
+## Una ración devuelta debe salir antes que una tanda más reciente.
+static func _store(shelves: Dictionary, recipe_id: String, amount: int, quality: float, cooked_day: int) -> void:
 	if amount <= 0:
 		return
-	if not ready.has(recipe_id):
-		ready[recipe_id] = []
-	ready[recipe_id].append({ "cantidad": amount, "dia": sim.day() if cooked_day < 0 else cooked_day, "calidad": quality })
+	var list: Array = shelves.get(recipe_id, [])
+	var lot := { "cantidad": amount, "dia": cooked_day, "calidad": quality }
+	var at := list.bsearch_custom(lot, func(a, b): return a["dia"] < b["dia"], false)
+	list.insert(at, lot)
+	shelves[recipe_id] = list
 
 
 ## Saca una ración (de las más antiguas). Devuelve {calidad, dia}, o {} si no hay.
@@ -146,9 +153,17 @@ func forget(recipe_id: String) -> void:
 	requests.erase(recipe_id)
 
 
-## Sitio que queda para platos hechos, contando los que se están preparando.
+## Lo reservado para una mesa sigue en frío hasta que lo coge quien cocina.
+func occupied() -> int:
+	var used := total() + cooking()
+	for ticket in sim.kitchen_queue:
+		if ticket.get("hecho", false) and not ticket.get("empezado", false):
+			used += 1
+	return used
+
+
 func free_room() -> int:
-	return maxi(0, capacity() - total() - cooking())
+	return maxi(0, capacity() - occupied())
 
 
 static func _sum(amounts: Dictionary) -> int:
@@ -253,21 +268,18 @@ func start_next() -> Dictionary:
 		return {}
 	var recipe_id: String = batch["receta"]
 	var recipe: Dictionary = sim.recipes[recipe_id]
-	var goods := sim.pantry.quality(recipe)
-	for i in batch["raciones"]:
-		sim.inventory.consume(recipe)
+	var ticket := sim.pantry.reserve(recipe, int(batch["raciones"]))
 	if requests.has(recipe_id):
 		requests[recipe_id] -= batch["raciones"]
 		if requests[recipe_id] <= 0:
 			requests.erase(recipe_id)
-	return { "grupo": null, "receta": recipe_id, "tanda": batch["raciones"], "genero": goods }
+	ticket.merge({ "grupo": null, "receta": recipe_id, "tanda": batch["raciones"] })
+	return ticket
 
 
 ## Una tanda que se deja a medias (quien la hacía cambia de puesto): los ingredientes vuelven.
 func abandon(ticket: Dictionary) -> void:
-	var parts: Dictionary = sim.recipes[ticket["receta"]]["ingredientes"]
-	for ingredient_id in parts:
-		sim.inventory.stock[ingredient_id] = sim.inventory.amount(ingredient_id) + float(parts[ingredient_id]) * int(ticket["tanda"])
+	sim.pantry.release(ticket)
 
 
 ## Minutos de trabajo de un ticket antes de contar lo rápido que es quien cocina: una tanda
@@ -314,16 +326,19 @@ func close_day(served: Dictionary, was_open: bool) -> void:
 
 # --- Partidas guardadas ---------------------------------------------------------------------
 
-## Las tandas a medias no se guardan (nada de lo que está en marcha se guarda): se devuelven
-## sus ingredientes a la despensa guardada (ver SaveGame).
-func ingredients_under_way() -> Dictionary:
-	var out := {}
+## Al cargar no se conservan las tareas ni las mesas. Solo en la copia guardada
+## deshacemos las tandas pendientes y las comandas que siguen intactas en cola.
+func return_pending(stock: Dictionary, lots: Dictionary, shelves: Dictionary) -> void:
 	for ticket in _tickets_under_way():
 		if ticket.has("tanda"):
-			var parts: Dictionary = sim.recipes[ticket["receta"]]["ingredientes"]
-			for ingredient_id in parts:
-				out[ingredient_id] = float(out.get(ingredient_id, 0.0)) + float(parts[ingredient_id]) * int(ticket["tanda"])
-	return out
+			Pantry.return_lots(ticket.get("reserva", {}), stock, lots)
+	for ticket in sim.kitchen_queue:
+		if ticket.get("empezado", false):
+			continue
+		if ticket.get("hecho", false):
+			_store(shelves, ticket["receta"], 1, float(ticket["calidad"]), int(ticket["dia"]))
+		else:
+			Pantry.return_lots(ticket.get("reserva", {}), stock, lots)
 
 
 func serialize() -> Dictionary:

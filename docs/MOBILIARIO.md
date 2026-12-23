@@ -7,8 +7,8 @@ Complementa al GDD (§5.3 Distribución y decoración).
 
 **Sala y terrazas**. Los veladores y mesas altas de dos y cuatro plazas incluyen sus asientos.
 Ocupan 3×1 y 3×3 casillas respectivamente y necesitan paso hasta las sillas y el punto de
-servicio. El giro se aplica a la mesa completa. En un bar, cada taburete pegado al mostrador
-da una plaza para comer y beber. Los tramos consecutivos orientados igual reparten el tirador, la vajilla
+servicio. El giro se aplica a la mesa completa. En un bar se puede atender en mesas, en
+taburetes junto al mostrador o en ambos. Los tramos consecutivos orientados igual reparten el tirador, la vajilla
 y las tapas. La isla refrigerada de 2×1 combina encimera y nevera y aporta capacidad para
 20 kg en frío y 12 platos preparados. [Distribuciones y guía de prueba](CONSTRUCCION.md).
 
@@ -38,16 +38,18 @@ y las tapas. La isla refrigerada de 2×1 combina encimera y nevera y aporta capa
 
 ### 1.1 Inventario
 
+Las siete familias de [muebles.json](../game/data/muebles.json) suman 80 artículos.
+Los adornos de pared y los acabados tienen catálogo aparte.
+
 | Bloque | Piezas | Notas |
 |---|---|---|
-| Mesas | 4 | Mesa de 2 y de 4 en «madera» y «elegante». Las sillas van incluidas. |
-| Decoración de suelo | 6 | Planta, ficus, estantería de libros, acuario, sofá, macetero largo. |
-| Luces | 3 | Lámpara de pie, farolillo de mesita y lámpara colgante (techo). |
-| Equipo de habitación | 7 | Inodoro, lavabo, perchero, módulo de barra, taburete, escritorio con ordenador, estantería de despensa. |
-| Cocina | 11 | Fogón, cocina de 4 fuegos, horno, plancha, nevera, mesa de acero, fregadero, lavavajillas, campana, pase, cafetera. |
-| Pared (adornos) | 9 | 2 cuadros, fotos, espejo, reloj, aplique, neón, estante con plantas, plantas colgantes. |
-| Pared (acabados) | 6 + 3 | 6 estilos (pinturas, ladrillo, azulejo, madera) y 3 aberturas (ventanas). |
-| Suelos | 7 | Vinílico, madera natural, tarima, microcemento, gres, cocina, oficina (más la solera en bruto con la que viene el local comprado, que no se compra). |
+| Mesas | 15 | De dos y cuatro plazas, incluidas las altas y los veladores. Los asientos van incluidos. |
+| Plantas | 8 | Desde tres cactus hasta un olivo en macetón. |
+| Decoración | 11 | Incluye sombrilla, biombo, acuario, carrito de postres y piano. |
+| Luces | 9 | Farolillo, lámparas de pie y de arco y seis modelos de techo. |
+| Servicio | 6 | Papelera, banco de espera, estación de camareros, sofá, aparador y sillón. |
+| Equipo | 12 | Seis piezas de baño, perchero, barra, fogoncillo, taburete, escritorio y estantería de despensa. |
+| Cocina | 19 | Cocción, refrigeración, preparación, lavado, campana, pases, isla y cafetera. |
 
 ### 1.2 Qué hace cada mueble en la simulación hoy
 
@@ -60,7 +62,9 @@ y las tapas. La isla refrigerada de 2×1 combina encimera y nevera y aporta capa
 - `uso`, `objeto`, `puesto`, `pase`, `taburete`, `solo_en`, `zona`, `techo`, `huella`: reglas de
   colocación y de uso por los personajes (ver §4).
 
-### 1.3 Problemas detectados
+### 1.3 Problemas del catálogo inicial
+
+Esta lista explica el origen de las propuestas. El apartado 9.1 recoge las mejoras aplicadas.
 
 1. **Ambiente global y lineal**: diez plantas en un rincón valen diez veces una, y una mesa
    junto a la puerta del baño disfruta igual que otra junto al acuario. Invita a llenar el
@@ -233,14 +237,31 @@ silencio.
 
 ### 3.6 Colocación y uso
 
-Reglas que ya existen y se mantienen:
-- No se puede tapar el paso: se comprueba que se llega a mesas, sillas, puestos, objetos y
-  casillas de uso.
-- Equipos de cocina solo en la cocina; equipo de habitación solo en su habitación; mesas en el
-  espacio libre o en un comedor.
-- Lo que cuelga del techo no ocupa suelo; lo que va en la pared ocupa un tramo de pared.
+El montaje de sala debe facilitar el paso de los clientes, también de quienes necesitan
+más espacio. Es uno de los criterios profesionales para distribuir mesas y aparadores del
+[Real Decreto 100/2019, apartado CR1.3 de puesta a punto del servicio](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2019-3992).
+En el juego lo representamos comprobando los recorridos desde la entrada y el espacio de trabajo.
 
-Reglas nuevas:
+**Reglas actuales**
+
+- En la sala, la terraza y el suelo del local sin zona asignada caben mesas, barra, perchero,
+  cafetera, asientos de espera, estaciones de camareros y aparadores. En una zona libre, un
+  perchero puede dar nombre de ropero al espacio. Si también hay barra, prevalece la barra.
+  Se pueden añadir mesas en ambos casos.
+- Los sanitarios, el escritorio, la estantería de despensa y el equipo de cocina conservan su
+  zona propia. El primer mueble de este tipo puede dar uso a una habitación libre compatible.
+  La cafetera se admite también en la cocina. Por sí sola conserva el uso del comedor.
+- Deja sitio para las sillas y el frente de trabajo. El perchero, la cafetera de sala y los
+  aparadores se usan desde una zona de clientes, sin bloquear puertas ni puestos de cocina.
+  Se comprueba que se llega a las mesas, los asientos, los objetos y los puestos de servicio.
+- **Encajar** busca la posición válida más cercana y prueba los cuatro giros. Al mover una
+  pieza se libera su propia huella para la comprobación. Tras comprarla solo se propone otra
+  copia si cabe cerca y alcanza el presupuesto.
+- Una lámpara puede colgar sobre una mesa o la entrada y una campana sobre el puesto de
+  cocina. El suelo sigue disponible. Al mover una pieza elevada, se puede arrastrar desde
+  el propio modelo o desde su casilla en el suelo. Cada tramo de pared admite un adorno.
+
+**Propuestas para futuras versiones**
 - **Encimera** (`colocacion: "encimera"`): objetos pequeños que van **encima** de un mueble con
   superficie (barra, mesa de acero, aparador): cafetera, caja registradora, vitrina, botellero.
   No ocupan casilla; cada superficie tiene huecos (1 por casilla).
@@ -354,17 +375,19 @@ Cambiar de silla cambia la comodidad del kit (y su precio en ±20 %).
 
 | Estado | id | Nombre | Gama | Huella | Precio | Efectos |
 |---|---|---|---|---|---|---|
-| ✅🔁 | `sofa` | Banco corrido tapizado | E | 2 | 380 | Amb 3 R2 · Com 70 · Abs 2 · 2 plazas de **espera** |
-| 🆕 | `banco_espera` | Banco de madera | B | 2 | 150 | Com 40 · 2 plazas de espera |
-| 🆕 | `sillon_lectura` | Sillón orejero | P | 1 | 420 | Amb 3 R2 · Com 85 · 1 plaza de espera |
+| ✅ | `sofa` | Sofá de espera | E | 2 | 380 | Amb 3 R2 · 2 plazas de espera |
+| ✅ | `banco_espera` | Banco de espera | B | 2 | 150 | 2 plazas de espera |
+| ✅ | `sillon_lectura` | Sillón orejero | P | 1 | 420 | Amb 3 R2 · 1 plaza de espera |
 
-**Plazas de espera**: hoy los grupos esperan de pie en la cola de la calle. Con asientos de
-espera dentro (junto a la recepción) la paciencia de quien espera baja la mitad de rápido. Es
-el uso natural del sofá, que hoy no tiene función.
+Los grupos de la cola que caben esperan sentados y tienen un 50 % más de paciencia.
+Estas plazas sirven para esperar. Para comer hace falta una mesa o un taburete de barra.
 
 ### 4.2 Recepción y entrada
 
-**Papel**: la primera impresión y el flujo de entrada. Hoy no existe ningún mueble aquí.
+El **perchero** (`perchero`, 90 €) funciona por sí solo en la sala o en un ropero. Si el grupo
+trae abrigos, una persona los deja antes de sentarse y vuelve al mismo punto para recogerlos
+al salir. Mientras esté en uso, el perchero queda bloqueado para moverlo o venderlo.
+Las siguientes piezas son propuestas para ampliar la recepción.
 
 | Estado | id | Nombre | Gama | Huella | Precio | Efectos |
 |---|---|---|---|---|---|---|
@@ -388,15 +411,24 @@ Fichas:
 
 ### 4.3 Barra de bar
 
-Con carta de bar se puede abrir sin mesas. Los clientes piden, comen, beben y pagan
-en los taburetes del mostrador. Para los grupos se reservan plazas contiguas. Deja
-libre un puesto para atender. En un restaurante la barra también sirve para tomar
-algo mientras se espera mesa. Cada tramo amplía el almacenamiento. La vitrina refleja
-las existencias durante el servicio.
+Con carta de bar hace falta un mostrador, un puesto accesible a su lado para servir
+y alguna plaza de consumo. Hay tres distribuciones posibles.
+
+| Distribución | Cómo funciona |
+|---|---|
+| Solo barra | Coloca al menos un taburete pegado a un lado del mostrador, sin pared en medio. Allí se pide, se come, se bebe y se paga. Los grupos necesitan plazas contiguas. |
+| Barra y mesas | El personal prepara en la barra y atiende en las mesas. Se puede abrir sin taburetes. |
+| Barra, mesas y taburetes | Quien viene solo prefiere la barra. Los grupos buscan primero mesa y pueden sentarse juntos al mostrador si hay sitio. |
+
+Una carta de bebidas y tapas de barra permite trabajar sin cocina completa ni despensa.
+Cada tramo amplía el almacenamiento de bebidas y tapas. La vitrina refleja las existencias
+durante el servicio. Añade el fogoncillo para elaborar tapas calientes. En un restaurante
+la barra también permite tomar algo mientras se espera mesa.
 
 El mostrador, los taburetes y el fogoncillo se pueden colocar directamente en la sala,
 en la terraza o en una zona sin marcar. La plantilla **Barra de bar** es opcional.
-Los objetos de encimera van sobre un módulo y el **botellero** contra la pared de detrás.
+La cafetera actual ocupa una casilla y es opcional. Los accesorios de encimera y el
+botellero de pared figuran como propuestas en la tabla.
 
 | Estado | id | Nombre | Gama | Huella | Precio | Efectos |
 |---|---|---|---|---|---|---|
@@ -489,7 +521,7 @@ nuevas** y los tipos de cocina del GDD (italiana, asiática, hamburguesería, as
 | 🆕 | `campana_mural` | Campana mural grande | P | techo, 2 | 1.300 | Lim +5 · quita el calor de 8 fuegos |
 | ✅ | `pase` | Mostrador de pase | B | 1 | 320 | Pase de platos |
 | ✅ | `pase_caliente` | Pase con lámparas de calor | E | 1 | 650 | Los platos esperan 50 % más sin enfriarse |
-| ✅ | `cafetera` | Cafetera de cocina | B | 1 | 160 | Café del gestor (energía) |
+| ✅ | `cafetera` | Cafetera | E | 1 | 160 | Café del gestor (energía). Admite cocina, barra y sala. |
 | ✅ | `cubo_reciclaje` | Cubos de reciclaje | B | 1 | 60 | Lim +1 · necesario en inspecciones (barrios con normativa) |
 
 **Cómo está hecha la línea** (`kitchen_models.gd`): todos los aparatos tienen la encimera a la
@@ -572,12 +604,13 @@ ovalados y espejo largo retroiluminado; **`urinario`** pieza ovalada en la pared
 
 ### 4.7 Despacho y zonas de personal
 
-**Papel**: el ordenador abre la gestión. Se añade una **sala de personal** (GDD §5.3) con
-muebles que suben el ánimo y la energía del equipo.
+El ordenador abre la gestión y requiere un despacho. La silla forma parte del escritorio.
+Cuando hay varios ordenadores o cafeteras, el gestor acude al que se ha tocado. El mueble
+elegido queda reservado durante el trayecto y el uso. La sala de personal es una propuesta.
 
 | Estado | id | Nombre | Gama | Huella | Precio | Efectos |
 |---|---|---|---|---|---|---|
-| ✅🔁 | `ordenador` | Escritorio con ordenador | E | 1 | 700 | Obligatorio en despacho |
+| ✅ | `ordenador` | Escritorio con ordenador | B | 1 + silla | 700 | Obligatorio en despacho |
 | 🆕 | `ordenador_portatil` | Mesa con portátil | B | 1 | 380 | Obligatorio · gestión normal |
 | 🆕 | `ordenador_doble` | Puesto con dos pantallas | P | 2 | 1.400 | Las pantallas del ordenador se abren sin tener que ir (el gestor trabaja 25 % más rápido) |
 | 🆕 | `archivador` | Archivador | B | 1 | 120 | Inspecciones: −1 problema de papeles |
@@ -678,7 +711,7 @@ quita la luz real y se deja el brillo de la bombilla).
 | 🆕 | `biombo` | Biombo | E | 2 | 180 | Amb 2 R1 · tapa molestias (baño, cocina) en su línea |
 | 🆕 | `alfombra` | Alfombra | E | calca 2×3 | 160 | Amb 3 R2 · Abs 2 · Lim −1 |
 | 🆕 | `barril_vino` | Barril de vino | B | 1 | 120 | Amb 2 R2 · Taberna |
-| 🆕 | `aparador` | Aparador con vajilla | E | 2 | 450 | Amb 3 R2 · **estación de camareros** (ver 4.12) |
+| ✅ | `aparador` | Aparador con vajilla | E | 2 | 450 | Amb 3 R2 · **estación de camareros** (ver 4.12) |
 | 🆕 | `escultura` | Escultura en peana | P | 1 | 700 | Amb 6 R3 · Artistas +10 |
 | 🆕 | `chimenea` | Chimenea | P | 2 | 2.800 | Amb 8 R4 · Cal 15 R4 · contra pared |
 | 🆕 | `piano` | Piano vertical | P | 2 | 3.500 | Amb 7 R4 · Música en vivo si hay pianista (evento) |
@@ -750,8 +783,8 @@ luminosa con flecha blanca.
 
 | Estado | id | Nombre | Gama | Huella | Precio | Efectos |
 |---|---|---|---|---|---|---|
-| 🆕 | `estacion_camareros` | Estación de camareros | B | 1 | 280 | Los camareros esperan ahí (sustituye a los puestos automáticos); −15 % tiempo de poner y recoger mesa en R4 |
-| 🆕 | `aparador` | (ver 4.10) | E | 2 | 450 | Como la estación de camareros y además Amb 3 |
+| ✅ | `estacion_camareros` | Estación de camareros | B | 1 | 280 | Los camareros esperan cerca del puesto |
+| ✅ | `aparador` | (ver 4.10) | E | 2 | 450 | Como la estación de camareros y además Amb 3 |
 | 🆕 | `carro_recogida` | Carro de recogida | B | 1 | 150 | −20 % tiempo de recoger mesas en R3 |
 | 🆕 | `papelera` | Papelera | B | 1 | 25 | Lim +1 R3 · molestia −3 a ≤ 1 casilla de una mesa |
 | 🆕 | `dispensador_agua` | Fuente de agua | B | 1 | 160 | Los que esperan aguantan más (+10 % paciencia en R3) |
@@ -954,10 +987,11 @@ Cada fase se prueba con los tests de la simulación (como hasta ahora) y con cap
 - Entre mesas libres del mismo tamaño, el grupo se sienta en la que tiene más ambiente.
 - **Asientos de espera** (banco, sofá, sillón): los primeros grupos de la cola que caben
   esperan sentados, con la paciencia ×1,5.
-- **Estación de camareros** y aparador: los camareros esperan junto a ella.
+- Los camareros se reparten entre las estaciones y los aparadores disponibles, con hasta
+  cuatro puestos de espera.
 - **Papelera**: +1 de limpieza, pero −3 de ambiente a la mesa de al lado.
 
-**Catálogo** (`muebles.json`, 62 muebles): cada mueble lleva su gama (B/E/P), su colección,
+**Catálogo de las tres primeras fases** (62 muebles en esa etapa). Cada mueble lleva su gama (B/E/P), su colección,
 su radio, su comodidad, sus plazas de espera y sus variantes de color.
 - **Mesas**:
   - pino (B), industrial (B);

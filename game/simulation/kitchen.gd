@@ -112,7 +112,7 @@ func requeue(tickets: Array[Dictionary]) -> void:
 		if t.has("tanda"):
 			sim.prepared.abandon(t)
 			continue
-		var again := { "grupo": t.get("grupo"), "receta": t["receta"] }
+		var again := { "grupo": t.get("grupo"), "receta": t["receta"], "empezado": true }
 		for key in ["hecho", "calidad", "dia", "genero"]:
 			if t.has(key):
 				again[key] = t[key]
@@ -272,7 +272,7 @@ func _find_spot(place: String, home: Vector2i) -> Vector2i:
 			if others.has(cell):
 				continue  # El puesto de otro cocinero.
 			var dist := Vector2(cell - home).length()
-			if a[1] == "barra" and layout.objects.get("cafetera", {}).get("celda", RestaurantLayout.NONE) == a[0]:
+			if a[1] == "barra" and layout._fixed_objects.get("cafetera", {}).get("celda", RestaurantLayout.NONE) == a[0]:
 				dist += 5.0  # Con la cafetera encima no queda sitio para trabajar.
 			# La nevera y el horno se abren por delante: por detrás o de lado, solo si no hay otra.
 			if place in ["nevera", "horno", "plancha", "freidora", "cafetera"] and d != a[2]:
@@ -382,6 +382,8 @@ func manager_next_prep(w) -> bool:
 	var ticket: Dictionary = {}
 	if not sim.kitchen_queue.is_empty() and manager_free_slots() > 0:
 		ticket = sim.kitchen_queue[0]
+		ticket["empezado"] = true
+		w.task["comanda"] = ticket
 	elif manager_can_batch():
 		ticket = sim.prepared.start_next()
 		if not ticket.is_empty():
@@ -408,6 +410,10 @@ func manager_put_on_fire() -> void:
 	sim.manager.task.erase("tanda")
 	if ticket.is_empty():
 		if sim.kitchen_queue.is_empty() or manager_free_slots() <= 0:
+			return
+		# Si la mesa se fue durante la preparación, no se ha cocinado la
+		# siguiente comanda por el mero hecho de ocupar su puesto en la cola.
+		if not is_same(sim.manager.task.get("comanda"), sim.kitchen_queue[0]):
 			return
 		ticket = sim.kitchen_queue.pop_front()
 	ticket["tiempo"] = _minutes_for(sim.prepared.base_minutes(ticket), sim.manager.velocidad) * (1.0 - RestaurantSim.PREP_SHARE)
@@ -461,12 +467,22 @@ func burn_dish(ticket: Dictionary) -> void:
 	var g: CustomerGroup = ticket["grupo"]
 	if g.state != CustomerGroup.State.ESPERANDO_COMIDA:
 		return
-	var recipe: Dictionary = sim.recipes[ticket["receta"]]
-	if sim.inventory.can_make(recipe):
-		sim.inventory.consume(recipe)
-		sim.kitchen_queue.push_front({ "grupo": g, "receta": ticket["receta"] })
+	repeat_dish(g, ticket["receta"])
+
+
+## Reponer una ración perdida cuesta otra ración, sin volver a cobrarla.
+func repeat_dish(g: CustomerGroup, recipe_id: String) -> void:
+	var repeat := { "grupo": g, "receta": recipe_id }
+	var portion := sim.prepared.take(recipe_id)
+	if not portion.is_empty():
+		repeat.merge(portion)
+		repeat["hecho"] = true
+	elif sim.inventory.can_make(sim.recipes[recipe_id]):
+		repeat.merge(sim.pantry.reserve(sim.recipes[recipe_id]))
 	else:
-		g.mood_bonus -= 0.1  # Sin ingredientes para repetirlo: el plato no llega.
+		sim._leave_angry(g, "No quedaba género para repetir un plato")
+		return
+	sim.kitchen_queue.push_front(repeat)
 
 
 ## Fogón donde cocina el gestor: uno que no sea el puesto de un cocinero, si hay.

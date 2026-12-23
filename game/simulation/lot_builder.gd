@@ -9,7 +9,13 @@ extends RefCounted
 
 
 ## Plan de levantar el edificio: {paredes: [borde], suelo: [casilla], coste, problema}.
-static func building_plan(sim: RestaurantSim) -> Dictionary:
+static func building_plan(sim: RestaurantSim, patio := false) -> Dictionary:
+	return _building(sim, patio, false)
+
+
+## El plano también ensaya el cierre. En un solar sin fachada aún se puede
+## llegar a un puesto rodeando el tabique por la calle.
+static func _building(sim: RestaurantSim, patio: bool, commit: bool) -> Dictionary:
 	var layout := sim.layout
 	var plan := { "paredes": LotPlan.missing_walls(layout), "suelo": LotPlan.grass_cells(layout), "coste": 0.0, "problema": "" }
 	if not LotPlan.is_lot(layout):
@@ -21,25 +27,27 @@ static func building_plan(sim: RestaurantSim) -> Dictionary:
 	plan["coste"] = _cost(sim, plan["paredes"], plan["suelo"])
 	if plan["coste"] > 0.0 and plan["coste"] > sim.finances.money:
 		plan["problema"] = "No hay dinero suficiente (cuesta %d €)" % int(plan["coste"])
+		return plan
+	var saved := layout.walls
+	var saved_floors := layout.floors
+	layout.walls = saved.duplicate(true)
+	layout.floors = saved_floors.duplicate()
+	LotPlan.raise_building(layout)
+	if patio:
+		for e in plan["paredes"]:
+			layout.walls[e]["barandilla"] = true
+	if WallPlan.access_problem(layout, sim.people_cells()) != "":
+		plan["problema"] = "Cerraría el paso. Abre una puerta en el tabique o deja un pasillo"
+	if commit and plan["problema"] == "":
+		_pay(sim, plan["coste"])
+	else:
+		_undo(layout, saved, saved_floors)
 	return plan
 
 
 ## Levanta el edificio entero. "" si se hizo, o el motivo.
 static func raise_building(sim: RestaurantSim, patio := false) -> String:
-	var plan := building_plan(sim)
-	if plan["problema"] != "":
-		return plan["problema"]
-	var saved := sim.layout.walls.duplicate(true)
-	var saved_floors := sim.layout.floors.duplicate()
-	LotPlan.raise_building(sim.layout)
-	if patio:
-		for e in plan["paredes"]:
-			sim.layout.walls[e]["barandilla"] = true
-	if WallPlan.access_problem(sim.layout, sim.people_cells()) != "":
-		_undo(sim.layout, saved, saved_floors)
-		return "Cerraría el paso: quita lo que estorba junto a las paredes"
-	_pay(sim, plan["coste"])
-	return ""
+	return _building(sim, patio, true)["problema"]
 
 
 ## Plan de la herramienta de habitación en este rectángulo: {bordes, puerta, puertas (dónde
@@ -59,10 +67,6 @@ static func room_plan(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = Restaur
 		if rect.has_point(layout.reception_cell):
 			plan["problema"] = "La entrada queda dentro. Reduce la zona o mueve la puerta de la calle antes de cerrarla"
 			return plan
-		var blocked := WallPlan.furniture_edges(layout)
-		if EdgeGrid.rect_border(rect).any(func(e): return blocked.has(e)):
-			plan["problema"] = "Mueve el mueble que cruza el límite antes de cerrar la zona"
-			return plan
 	elif not whole and LotPlan.is_lot(layout):
 		plan["problema"] = layout.room_problem(RoomUsage.DEFAULT, rect, true)
 		if plan["problema"] != "":
@@ -73,6 +77,13 @@ static func room_plan(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = Restaur
 		for room in layout.rooms:
 			if rect.intersects(room["rect"]):
 				plan["problema"] = "Esa habitación ya existe" if rect == room["rect"] else "Se solapa con otra habitación"
+				return plan
+	if only_walls or (not whole and LotPlan.is_lot(layout)):
+		var blocked := WallPlan.furniture_edges(layout)
+		for e in EdgeGrid.rect_border(rect):
+			if blocked.has(e):
+				var item: String = layout.catalog[blocked[e]]["nombre"]
+				plan["problema"] = "El muro cortaría el paso. Mueve o gira %s" % item.to_lower()
 				return plan
 	for x in range(rect.position.x, rect.end.x):
 		for y in range(rect.position.y, rect.end.y):

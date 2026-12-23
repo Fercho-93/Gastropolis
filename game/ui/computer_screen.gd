@@ -356,21 +356,19 @@ func _todo_items() -> Array[Dictionary]:
 		items.append(_todo("urgente", "Completa el local", "En Construir → Muros elige Edificio entero o Patio al aire libre para completar el perímetro y el suelo.",
 				"", "Ir a Construir", _go_build.bind("tabiques")))
 	var to_build := sim.missing_essentials().filter(func(t: String): return not building.has(t))
-	var bar_menu := sim.menu.is_empty() or sim.customers.orders.bar_service(true)
+	var bar_menu := sim.uses_bar_setup()
+	if to_build.has("una mesa"):
+		items.append(_todo("urgente", "Pon una mesa en el comedor", "Necesitas una mesa para servir esta carta de restaurante.", "", "Ir a Construir", _go_build.bind("mesas")))
+		to_build.erase("una mesa")
 	if not to_build.is_empty():
 		var tip := "El restaurante necesita una despensa equipada y una cocina con fogón y pase."
 		if bar_menu:
-			tip = "En Decorar → Equipo, coloca una barra en la sala, pega un taburete y deja sitio para servir."
+			tip = "Coloca la barra en la sala y deja espacio para servir. Puedes usar una mesa o un taburete junto al mostrador."
 		var tab := "equipo" if bar_menu else "habitaciones"
 		items.append(_todo("urgente", "Te falta construir: %s" % ", ".join(to_build), tip,
 				"", "Ir a Construir", _go_build.bind(tab)))
 	if sim.menu.is_empty():
 		items.append(_todo("urgente", "Haz la carta", "Elige al menos una bebida o un plato para abrir.", "carta", "Elegir carta", _show.bind("carta")))
-	elif sim.layout.tables.is_empty() and not sim.has_counter_service():
-		if not bar_menu:
-			items.append(_todo("urgente", "Pon una mesa en el comedor", "Necesitas una mesa para servir esta carta de restaurante.", "", "Ir a Construir", _go_build.bind("mesas")))
-		elif to_build.is_empty():
-			items.append(_todo("urgente", "Prepara sitio para los clientes", "Pon un taburete junto al mostrador o añade una mesa.", "", "Ir a Construir", _go_build.bind("equipo")))
 	var blocked := sim.dishes_without_equipment()
 	if not blocked.is_empty():
 		var missing: Array[String] = []
@@ -725,7 +723,10 @@ func _menu_module() -> void:
 	if at_bar() and (sim.menu.is_empty() or orders.bar_service(true)):
 		var seats := sim.layout.counter_seats().size()
 		if seats == 0:
-			detail = "Para servir en la barra, coloca un taburete pegado al mostrador y deja espacio para atender."
+			if not sim.layout.bar_posts().is_empty() and not sim.layout.tables.is_empty():
+				detail = "Sirves en las mesas. Para añadir plazas de barra, pega taburetes al mostrador."
+			else:
+				detail = "Deja sitio para servir y coloca una mesa o un taburete pegado al mostrador."
 		else:
 			detail = ("1 plaza en barra. " if seats == 1 else "%d plazas en barra. " % seats) + detail
 	_card("Tu carta · %d %s · %s" % [on_menu.size(), "opción" if on_menu.size() == 1 else "opciones", service], detail, "fork_knife")

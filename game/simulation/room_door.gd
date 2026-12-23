@@ -58,9 +58,17 @@ static func passage_problem(layout: RestaurantLayout, e: Vector2i, blocked: Dict
 		return "Retira antes la ventana o el adorno de la pared"
 	if blocked.has(e):
 		return "Hay un mueble en medio"
-	for c in EdgeGrid.edge_cells(e):
+	var cells := EdgeGrid.edge_cells(e)
+	for c in cells:
 		if layout.inside(c) and not layout.can_stand(c):
 			return "Un mueble taparía la puerta"
+	# Es la misma regla que al comprar después la estación, la cafetera o
+	# el perchero. Mientras se utilizan, el umbral debe seguir despejado.
+	for f in layout.furniture:
+		if not layout.catalog.get(f["tipo"], {}).has("uso") or not RoomUsage.public_item(layout, f["tipo"]):
+			continue
+		if not layout.kitchen_buildable.has(f["celda"]) and cells.has(RoomReview.use_cell(layout, f["tipo"], f["celda"], f["rot"])):
+			return "Deja libre el puesto de servicio junto a la puerta"
 	return ""
 
 

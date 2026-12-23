@@ -14,6 +14,59 @@ static func run(t) -> void:
 	_shared_walls(t, start)
 	_paint(t, start)
 	_patios(t, start)
+	_shared_service(t, start)
+	_preset_refund(t, start)
+
+
+## El uso de una zona se deduce de sus muebles. Sigue siendo espacio de clientes.
+static func _shared_service(t, start: Dictionary) -> void:
+	for item in ["barra_bar", "perchero"]:
+		var sim := RestaurantSim.new(start, 720, 5)
+		var layout := sim.layout
+		var at := Vector2i(5, 4)
+		var small := Rect2i(3, 3, 4, 3)
+		var large := Rect2i(3, 3, 4, 6)
+		t.check(sim.buy_furniture(item, at, 0) == "" and sim.plan_open_room(small, true).problema == ""
+				and sim.buy_furniture("mesa_2", Vector2i(5, 7), 0) == "", "Zona de clientes dibujada después del mueble · " + item)
+		var room := layout.room_at(at)
+		t.check(RoomRemodel.can_change_enclosure(room), "Se conserva la opción de acristalar · " + item)
+		var before := sim.snapshot()
+		var plan := RoomRemodel.plan(sim, room.id, large, room.tipo)
+		t.check(plan.problema == "" and sim.snapshot() == before and RoomRemodel.plan(sim, room.id, large, room.tipo, RoomDoor.NONE, true) == plan,
+				"Se puede ampliar sobre una mesa sin vender nada · " + item)
+		t.check(RoomRemodel.plan(sim, room.id, large, "galeria", RoomDoor.NONE, true).problema == ""
+				and RoomDoor.has_access(layout, large) and layout.tables.size() == 1, "La sala se puede acristalar · " + item)
+		var loaded := SaveGame.restore(start, SaveGame.serialize(sim, sim.minutes))
+		t.check(loaded.remove_room_at(at) == "" and loaded.layout.furniture_at(at).get("tipo") == item
+				and loaded.layout.tables.size() == 1 and loaded.layout.floors[at] == LotPlan.GRASS,
+				"Al quitar la zona se recupera el césped y se conservan los muebles independientes · " + item)
+
+
+static func _preset_refund(t, start: Dictionary) -> void:
+	var at := Vector2i(3, 2)
+	for id in ["barra", "ropero"]:
+		var sim := RestaurantSim.new(start, 720, 5)
+		var portions := sim.prepared.capacity() + 2
+		t.check(RoomPresets.place(sim, id, at) == "", "Se compra el conjunto · " + id)
+		if id == "barra":
+			sim.prepared.add("croquetas", portions, 70.0)
+			var before := sim.snapshot()
+			var first := sim.layout.furniture_at(at + Vector2i.DOWN)
+			t.check(sim.sell_problem(first.uid) == "" and sim.remove_room_at(at) != ""
+					and sim.snapshot() == before and sim.prepared.count("croquetas") == portions,
+					"Quitar un tramo deja sitio para las tapas, pero el derribo completo se frena sin vender nada")
+			for i in portions:
+				sim.prepared.take("croquetas")
+		var saved := SaveGame.serialize(sim, sim.minutes)
+		for current in [sim, SaveGame.restore(start, saved)]:
+			# Dentro de la misma sesión se conserva lo realmente pagado por el
+			# equipo, aunque después se active el modo gratuito.
+			current.free_build = current == sim
+			var plan := RoomDemolition.plan(current, at)
+			var cash: float = current.finances.money
+			t.check(plan.muebles.size() == RoomPresets.find(id).equipo.size() and plan.devuelve > 0
+					and current.remove_room_at(at) == "" and is_equal_approx(current.finances.money, cash + plan.devuelve),
+					"El derribo del conjunto reembolsa el equipo según lo anunciado · " + id)
 
 
 static func _resize(t, start: Dictionary) -> void:

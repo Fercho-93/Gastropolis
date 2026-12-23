@@ -200,14 +200,20 @@ func exit() -> void:
 func choose(new_tipo: String) -> void:
 	_put_back()
 	var was_lifted := uid != -1
-	if new_tipo != tipo or was_lifted:
+	var changing := new_tipo != tipo
+	if changing or was_lifted:
 		variant = ""
 	tipo = new_tipo
 	uid = -1
 	if mode != Mode.COLOCANDO or was_lifted:
 		rot = 0
 		var center := camera.screen_to_ground(get_viewport().get_visible_rect().size * Vector2(0.5, 0.42))
-		cell = _nearest_buildable(Vector2i(roundi(center.x), roundi(center.z)))
+		cell = Vector2i(roundi(center.x), roundi(center.z))
+		changing = true
+	if changing:
+		var fit := _nearest_buildable(cell)
+		if fit != RestaurantLayout.NONE:
+			cell = fit
 	message = ""
 	_set_mode(Mode.COLOCANDO)
 
@@ -476,7 +482,7 @@ func _room_name(room: Dictionary) -> String:
 ## «Edificio entero»: se enseña en el plano todo lo que falta (paredes y solera) y su precio;
 ## con el tic verde se levanta.
 func _plan_building() -> void:
-	var plan := LotBuilder.building_plan(sim)
+	var plan := LotBuilder.building_plan(sim, inner_tool == "patio")
 	_clear_preview()
 	_preview_cells.assign(plan["suelo"])
 	_preview_edges.assign(plan["paredes"])
@@ -809,7 +815,7 @@ func _update_preview() -> void:
 			_preview_edges.assign(border["bordes"])
 			_preview_door = border["puerta"]
 		var total: float = 0.0 if sim.free_build else plan["total"]
-		if problem == "" and total > sim.finances.money:
+		if problem == "" and total > 0.0 and total > sim.finances.money:
 			problem = "No hay dinero suficiente"
 		_preview_ok = problem == ""
 		var head := "%s %d×%d" % [def["nombre"], rect.size.x, rect.size.y]
@@ -985,11 +991,38 @@ func tap(screen_pos: Vector2) -> void:
 		message = ""
 		_refresh()
 		return
+	if not camera.plan_view:
+		var hanging := _overhead_at(screen_pos)
+		if hanging != -1:
+			lift(hanging)
+			return
 	if here.is_empty():
 		message = "Ahí no hay ningún mueble. Elige uno abajo para comprarlo."
 		_set_mode(Mode.NADA)
 		return
+	# Una mesa ocupada no impide seleccionar lo que cuelga sobre ella.
+	for f in here:
+		if sim.furniture_locked(f["uid"]) == "":
+			lift(f["uid"])
+			return
 	lift(here[0]["uid"])
+
+
+## En perspectiva la pantalla de una lámpara y su casilla de suelo quedan
+## separadas. Un toque sobre la pieza visible la selecciona directamente.
+func _overhead_at(screen_pos: Vector2) -> int:
+	var best := -1
+	var distance := 0.4 * get_viewport().get_visible_rect().size.y / camera.size
+	for f in sim.layout.furniture:
+		if not sim.layout.catalog.get(f["tipo"], {}).get("techo", false):
+			continue
+		var at: Vector2i = f["celda"]
+		var height := 1.72 if f["tipo"] == "campana" else 1.45
+		var d := camera.unproject_position(Vector3(at.x, height, at.y)).distance_to(screen_pos)
+		if d < distance:
+			best = f["uid"]
+			distance = d
+	return best
 
 
 ## Levanta un mueble del local para moverlo, girarlo o quitarlo.
@@ -1043,6 +1076,11 @@ func _put_back() -> void:
 
 ## ¿Está la casilla en el mueble levantado?
 func _in_ghost(c: Vector2i) -> bool:
+	var def: Dictionary = sim.layout.catalog[tipo]
+	if def.get("techo", false):
+		return c == cell
+	if RestaurantLayout._has_chair(def) and c == RoomReview.use_cell(sim.layout, tipo, cell, rot):
+		return true
 	var fp := sim.layout.footprint(tipo, cell, rot)
 	return c in fp["solid"] or c in fp["seats"]
 
@@ -1054,12 +1092,18 @@ func _in_ghost(c: Vector2i) -> bool:
 func carry_hit(screen_pos: Vector2) -> bool:
 	if not active or mode != Mode.COLOCANDO:
 		return false
-	return _in_ghost(_cell_at(screen_pos))
+	if _in_ghost(_cell_at(screen_pos)):
+		return true
+	# En vista inclinada la lámpara se ve por encima de su casilla de suelo.
+	if sim.layout.catalog[tipo].get("techo", false):
+		var box := AABB(Vector3(cell.x - 0.46, 1.05, cell.y - 0.46), Vector3(0.92, 1.45, 0.92))
+		return box.intersects_ray(camera.project_ray_origin(screen_pos), camera.project_ray_normal(screen_pos)) != null
+	return false
 
 
 func carry_begin(screen_pos: Vector2) -> void:
 	var c := _cell_at(screen_pos)
-	if not (mode == Mode.COLOCANDO and _in_ghost(c)):
+	if not carry_hit(screen_pos):
 		_put_back()
 		var here := sim.layout.furniture_all_at(c)
 		if here.is_empty() or not lift(here[0]["uid"]):
@@ -1408,24 +1452,12 @@ func duplicate_piece() -> void:
 func snap_piece() -> void:
 	if mode != Mode.COLOCANDO:
 		return
-	var people := sim.people_cells()
-	var candidates: Array[Vector2i] = []
-	for dx in range(-2, 3):
-		for dy in range(-2, 3):
-			var c := cell + Vector2i(dx, dy)
-			if sim.layout.inside(c):
-				candidates.append(c)
-	candidates.sort_custom(func(a: Vector2i, b: Vector2i): return a.distance_squared_to(cell) < b.distance_squared_to(cell))
-	for c in candidates:
-		for turn_by in [0, 1, 3, 2]:
-			var direction := posmod(rot + turn_by, 4)
-			if sim.layout.placement_problem(tipo, c, direction, uid, people) == "":
-				cell = c
-				rot = direction
-				message = ""
-				_refresh()
-				return
-	message = "No cabe cerca. Prueba en otra zona."
+	var fit := _nearest_buildable(cell, true)
+	if fit == RestaurantLayout.NONE:
+		message = "No hay espacio compatible para este mueble."
+	else:
+		cell = fit
+		message = ""
 	_refresh()
 
 
@@ -1440,9 +1472,15 @@ func confirm() -> void:
 		if result == "":
 			_commit(snap)
 			built.emit("mueble_colocado", Vector3(cell.x, 0, cell.y), int(sim.layout.furniture.back()["uid"]))
-			if not sim.layout.catalog[tipo].get("techo", false):
-				snap_piece()
-			message = "Comprado: %s%s. Toca otro sitio para poner otro igual." % [_name(tipo), "" if price == 0.0 else " (−%d €)" % int(price)]
+			message = "Comprado: %s%s." % [_name(tipo), "" if price == 0.0 else " (−%d €)" % int(price)]
+			# Solo adelanta otra pieza cuando cabe cerca. Dejar el fantasma
+			# sobre la recién comprada daba un error de choque tras el éxito.
+			var next := _nearest_buildable(cell, false, 2) if sim.free_build or sim.finances.money >= price else RestaurantLayout.NONE
+			if next == RestaurantLayout.NONE:
+				_set_mode(Mode.NADA)
+				return
+			cell = next
+			message += " Toca otro sitio para poner otro igual."
 		else:
 			message = result
 			_sound("error")
@@ -1891,6 +1929,8 @@ func _draw_footprint(color: Color) -> void:
 	for c in fp["seats"]:
 		_tiles.add_child(_tile(c, Color(color, color.a * 0.6), 0.02))
 	var def: Dictionary = sim.layout.catalog[tipo]
+	if def.get("techo", false):
+		_tiles.add_child(_tile(cell, color, 0.02))
 	if def.has("uso") and not def.get("techo", false):
 		_tiles.add_child(_tile(RoomReview.use_cell(sim.layout, tipo, cell, rot), PICK_COLOR, 0.045))
 
@@ -2066,15 +2106,18 @@ func _process(delta: float) -> void:
 	_ghost_shadow.rotation.y = _ghost.rotation.y
 
 
-## La casilla más cercana a `c` donde cabe el mueble que se va a colocar (o `c` si no hay).
-func _nearest_buildable(c: Vector2i) -> Vector2i:
-	var candidates: Array = sim.layout.cells_for(tipo).keys()
-	candidates.sort_custom(func(a: Vector2i, b: Vector2i): return Vector2(a - c).length() < Vector2(b - c).length())
+## Encajar busca también fuera del entorno inmediato si el equipo necesita
+## una zona concreta. Al mover se ignora su propia huella, igual que al confirmar.
+func _nearest_buildable(c: Vector2i, exhaustive := false, radius := -1) -> Vector2i:
+	var candidates: Array = sim.layout.cells_for(tipo, uid).keys()
+	if radius >= 0:
+		candidates = candidates.filter(func(b: Vector2i): return RestaurantLayout._cheb(b, c) <= radius)
+	candidates.sort_custom(func(a: Vector2i, b: Vector2i): return a.distance_squared_to(c) < b.distance_squared_to(c))
 	var people := sim.people_cells()
-	for b in candidates.slice(0, 48):
+	for b in (candidates if exhaustive else candidates.slice(0, 48)):
 		for turn_by in [0, 1, 3, 2]:
 			var direction := posmod(rot + turn_by, 4)
-			if sim.layout.placement_problem(tipo, b, direction, -1, people) == "":
+			if sim.layout.placement_problem(tipo, b, direction, uid, people) == "":
 				rot = direction
 				return b
-	return c
+	return RestaurantLayout.NONE

@@ -10,6 +10,65 @@ static func run(t) -> void:
 	_restaurante(t, RestaurantSim.new(solar, 660, 3))
 	_acceso(t, RestaurantSim.new(solar, 660, 4))
 	_patio(t, RestaurantSim.new(solar, 660, 5))
+	_fronts(t, solar)
+	_neighbor(t, solar)
+	_exit_to_street(t, solar)
+
+
+## El equipo ya estaba comprado antes de construir la habitación o la puerta.
+static func _fronts(t, start: Dictionary) -> void:
+	var at := Vector2i(5, 4)
+	var room := Rect2i(4, 3, 3, 2)
+	var entry := 2 * (at + Vector2i.DOWN) + Vector2i.LEFT
+	for item in ["estacion_camareros", "aparador", "perchero", "cafetera", "fogoncillo_bar"]:
+		var sim := RestaurantSim.new(start, 720, 5)
+		t.check(sim.buy_furniture(item, at, 0) == "", "Equipo de sala sin zona previa · " + item)
+		var before := sim.snapshot()
+		var error: String = LotBuilder.room_plan(sim, room).problema
+		t.check(error != "" and LotBuilder.build_room(sim, room) == error and before == sim.snapshot(),
+				"Cerrar la sala no deja un hueco donde el muro separaría el puesto · " + item)
+		t.check(sim.create_room("aseos", at + Vector2i.DOWN, at + Vector2i(1, 2)) != "" and before == sim.snapshot(),
+				"El puesto de atención no puede acabar dentro del baño · " + item)
+		t.check(sim.build_inner([entry], "pared") == "" and sim.build_inner([entry], "puerta") != "",
+				"Una puerta posterior tampoco puede ocupar el puesto de sala · " + item)
+		t.check(sim.plan_open_room(room, true).problema == "" and sim.surround_room(at) != "",
+				"Una marca abierta deja libre el frente. El cierre requiere mover el equipo · " + item)
+	var empty := RestaurantSim.new(start, 720, 5)
+	var previous := empty.snapshot()
+	var blocked := 2 * at + Vector2i.UP
+	var plan := RoomPresets.plan(empty, "despacho", at, 0, blocked)
+	t.check(plan.problema != "" and RoomPresets.place(empty, "despacho", at, 0, blocked) == plan.problema
+			and previous == empty.snapshot(), "La plantilla no cambia la puerta elegida si choca con la silla")
+
+
+## Una habitación vacía ya tenía puerta, con un único camino estrecho hasta la entrada.
+static func _neighbor(t, start: Dictionary) -> void:
+	var sim: RestaurantSim = t.built(RestaurantSim.new(start, 720, 5))
+	var first := Rect2i(5, 2, 3, 3)
+	var door := Vector2i(12, 9)
+	var turns := [Vector2i(11, 10), Vector2i(12, 11)]
+	t.check(LotBuilder.build_room(sim, first, door) == "" and sim.build_inner(turns, "pared") == "",
+			"Una habitación vacía se alcanza por el pasillo de su derecha")
+	var next := Rect2i(7, 5, 3, 3)
+	var before := sim.snapshot()
+	t.check(LotBuilder.build_room(sim, next) != "" and RoomRemodel.plan(sim, 0, next, "galeria", RoomDoor.NONE, true).problema != ""
+			and sim.snapshot() == before and RoomDoor.has_access(sim.layout, first), "La reforma vecina conserva la única salida")
+	t.check(sim.demolish_inner(turns) == "" and LotBuilder.build_room(sim, next) == ""
+			and RoomDoor.has_access(sim.layout, first), "Al abrir otro camino sí cabe la habitación contigua")
+
+
+static func _exit_to_street(t, start: Dictionary) -> void:
+	var sim := RestaurantSim.new(start, 720, 5)
+	var line := EdgeGrid.line_edges(Vector2i(-1, 9), Vector2i(2 * sim.layout.size.x - 1, 9))
+	t.check(sim.build_inner(line, "pared") == "" and sim.buy_furniture("estacion_camareros", Vector2i(6, 2), 0) == "",
+			"Antes de cerrar la fachada aún se puede rodear el tabique por la calle")
+	var before := sim.snapshot()
+	for patio in [false, true]:
+		var p := LotBuilder.building_plan(sim, patio)
+		t.check(p.problema != "" and LotBuilder.raise_building(sim, patio) == p.problema and sim.snapshot() == before,
+				"El plano de cierre detecta el puesto aislado sin gastar ni cambiar el terreno")
+	t.check(sim.build_inner([Vector2i(6, 9)], "puerta") == "" and LotBuilder.building_plan(sim).problema == ""
+			and LotBuilder.raise_building(sim) == "", "Abrir un paso por dentro permite terminar el edificio")
 
 
 static func _restaurante(t, sim: RestaurantSim) -> void:

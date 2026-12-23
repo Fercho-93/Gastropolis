@@ -75,7 +75,10 @@ func _enter_build() -> void:
 func _input(event: InputEvent) -> void:
 	if _grab_with_finger(event):
 		return
-	var tap = _taps.feed(event, _touch_slop())
+	# El botón puede cerrar su panel antes de que llegue la suelta táctil.
+	# Ese mismo toque nunca debe seleccionar ni pintar lo que había debajo.
+	var on_ui: bool = event is InputEventScreenTouch and event.pressed and hud.blocks_point(event.position)
+	var tap = _taps.feed(event, _touch_slop(), on_ui)
 	if tap != null:
 		_on_tap(tap)
 	_drag_to_draw(event)

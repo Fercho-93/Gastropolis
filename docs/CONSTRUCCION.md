@@ -14,11 +14,12 @@ cómo el cocinero repone la vitrina.
 
 ## Empezar junto a la puerta
 
-En un solar recién comprado, pulsa **Plano → Muros → Zona abierta**. Marca un
-rectángulo de 4×3 que incluya la flecha de la calle. Pulsa **Aplicar** o el botón
-verde de confirmación. El editor seguirá abierto para que coloques mesas o una
-barra. Deja libre la casilla de la flecha, incluidas las sillas. Si prefieres una
-terraza, puedes dibujarla desde **Sala y terrazas**. **Listo** sale del editor.
+En un solar recién comprado puedes colocar el mostrador directamente desde
+**Decorar → Equipo → Barra del bar**. Deja libre la casilla de la flecha de entrada.
+Al colocar una mesa, comprueba dónde quedan las sillas. Si quieres delimitar la sala,
+pulsa **Plano → Muros → Zona abierta**, marca un rectángulo de 4×3 que incluya
+la flecha y pulsa **Aplicar** o el botón verde. Puedes hacerlo antes o después de
+colocar los muebles. Para una terraza, usa **Sala y terrazas**. **Listo** sale del editor.
 
 ![Zona abierta de cuatro por tres junto a la entrada, con el precio de 60 euros antes de aplicar](captura_zona_entrada.png)
 
@@ -44,11 +45,14 @@ solar como una sola zona, usa **Reformar** para reducirla antes de añadir otras
 3. En **Habitaciones**, elige **Habitación** o **Zona abierta**. Toca dos esquinas
    o dibuja el rectángulo. Alterna **Con muros** y **Sin muros** antes de confirmar.
    Si ya levantaste las paredes y la puerta, delimita el mismo espacio para registrarlo
-   sin volver a pagar esos tramos. El primer mueble especializado define el uso.
-4. Coloca un fogón y un pase en el borde de la cocina, con la recogida hacia la sala.
-   Reserva el espacio delante de cada puesto. Añade estanterías de despensa, barra,
-   taburetes, ordenador y sanitarios en sus respectivas zonas. Deja paso a ambos lados
-   de las puertas y entre las sillas.
+   sin volver a pagar esos tramos. Los muebles determinan el uso de una zona libre.
+   Un perchero puede compartir sala con una barra y mesas. La cafetera se admite
+   en la sala, la barra y la cocina. Por sí sola no convierte la sala en cocina.
+4. Para una carta de restaurante, instala un fogón en la cocina y un pase en su
+   borde, con la recogida hacia la sala. Añade una estantería en la despensa y al
+   menos una mesa para los clientes. Reserva sitio delante de cada puesto. El
+   aparador y la estación de camareros pueden ir en la sala. Si el muro se interpone
+   entre un mueble y quien lo usa, gira el mueble o amplía la habitación.
 5. En **Sala y terrazas**, busca las opciones **A medida**. Puedes dibujar una terraza
    junto a la calle y otra al fondo, abierta o acristalada. Añade las mesas una a una.
    Para ver los nombres de las zonas en el plano, cierra la herramienta actual.
@@ -56,6 +60,12 @@ solar como una sola zona, usa **Reformar** para reducirla antes de añadir otras
    nuevo tramo. Trasladar la entrada de la calle cambia también la recepción y la cola.
    Si el tramo tenía una ventana o un adorno, pasa al hueco anterior. Confirma el
    importe solo cuando estés conforme, porque esta obra borra el historial de deshacer.
+
+Antes de cerrar el edificio o el patio, comprueba los pasillos. Con la fachada
+abierta se puede rodear un tabique por la calle. Si ese era el único camino a un
+puesto, el plano te avisará. Abre una puerta interior o acorta el tabique. Deja
+libres ambos lados de la puerta y conserva el acceso a los cuartos vecinos,
+incluso si aún están vacíos.
 
 ![Plano del restaurante construido a mano con cocina, barra, despacho, baños, despensa y dos terrazas](captura_plano_manual.png)
 
@@ -76,9 +86,10 @@ mobiliario y los acabados. La prueba activa las tarjetas del catálogo y envía 
 arrastres a la superficie de juego. Parte de un solar de 16×13, sin habitaciones
 prediseñadas y con el modo gratuito desactivado. Primero marca una zona en la entrada,
 la deshace, mueve un plano de 3×3 desde una esquina y comprueba la ayuda de gestión
-sin ordenador. A continuación monta siete zonas y compra 27 muebles,
-entre ellos siete mesas. Para comprobar el servicio prepara la carta, el inventario
-y el personal en la simulación, añade tres grupos y deja transcurrir 210 minutos con
+sin ordenador. A continuación monta siete zonas con 27 muebles, entre ellos siete
+mesas. También coloca una lámpara sobre una mesa, la mueve a otra y deshace ambas
+acciones para comprobar que recupera el saldo. Para probar el servicio prepara la
+carta, el inventario y el personal, añade tres grupos y deja transcurrir 210 minutos con
 las llegadas habituales del barrio. La variante abierta deja incluso los aseos sin
 tabiques para comprobar que ninguna zona obliga a construirlos.
 
@@ -92,6 +103,30 @@ giro en el centro, los bordes y las esquinas, ejecuta la variante ampliada.
 godot --headless --path game -s res://tests/run_tests.gd -- --catalogo-completo
 ```
 
+La matriz de catálogo admite `--local=pequeno`, `--local=alargado`,
+`--local=mediano`, `--local=amplio` y `--local=salon`. En esta revisión se han
+probado 2.864 colocaciones por tamaño, con giro, movimiento y comprobación
+del importe. El pase se prueba en el borde correspondiente a cada orientación.
+
+Las pruebas de reformas y muros manuales comparan el plano con la confirmación.
+Incluyen una barra que se amplía sobre una mesa, una puerta que chocaría con una
+silla y el derribo de varias vitrinas con raciones guardadas. Se ejecutan con
+la batería normal. Para comparar la vista previa y la compra en **cada casilla**
+del solar pequeño, con los cuatro giros de cada pieza, ejecuta el barrido aparte.
+
+```sh
+godot --headless --path game -s res://tests/barrido_mobiliario.gd -- --local=pequeno
+godot --headless --path game -s res://tests/barrido_mobiliario.gd -- --local=mediano
+```
+
+Los dos barridos cubren respectivamente 38.400 y 66.560 intentos. Incluyen
+los rechazos previstos. Se parte de un solar vacío y se delimitan las zonas
+necesarias para piezas de uso exclusivo. Los recorridos de integración añaden
+la interacción entre muebles, puertas, personal y clientes en un local equipado.
+
+Puedes repartirlo entre cuatro procesos añadiendo a cada uno un argumento distinto
+desde `--parte=1/4` hasta `--parte=4/4`.
+
 ![Servicio en la variante al aire libre con mesas, barra, cocina abierta y dos terrazas](captura_patio_manual.png)
 
 ## Cómo cambiar una distribución
@@ -103,17 +138,25 @@ godot --headless --path game -s res://tests/run_tests.gd -- --catalogo-completo
 2. En **Reformar**, toca el interior de una habitación. La cámara encuadra sus cuatro
    flechas. Arrastra un lado para ganar o ceder espacio. Si una mesa queda a caballo
    entre dos zonas o el pase de cocina pierde la salida, el juego indica qué debes mover.
-3. En una zona de mesas, elige **Sala**, **Abierta** o **Acristalada**. Al cerrar, se
-   aprovechan los muros y la puerta que sigan sirviendo. Si hace falta abrir una puerta,
-   el juego busca un paso practicable. Usa **Puerta** para escoger otro tramo.
+3. En una zona de mesas, elige **Sala**, **Abierta** o **Acristalada**. Estas opciones
+   siguen disponibles si la zona libre ha pasado a llamarse barra o ropero por los
+   muebles que contiene. Al cerrar, se aprovechan los muros y la puerta que sigan
+   sirviendo. Si hace falta una puerta, el juego busca un paso practicable. Usa
+   **Puerta** para elegir el tramo. Si está ocupado, el plano te pedirá otro.
 4. Revisa las medidas y el coste antes de pulsar **Aplicar**. **Cerrar** descarta la
    propuesta. **Deshacer** y **Rehacer** restauran la distribución y la caja durante
    la sesión de construcción.
 5. Para eliminar una zona, selecciona **Derribar** y comprueba la devolución antes de
-   confirmar. Se venden los equipos propios del cuarto. Las mesas, la decoración
-   independiente y los muros compartidos permanecen. Al derribar o reducir una zona,
-   vuelve el césped o el suelo que había antes de construirla. Si pintaste alguna
-   casilla después, conserva el acabado que elegiste.
+   confirmar. Al quitar una zona libre se conservan el mostrador o el perchero que
+   compraste por separado. El equipo que venía con una plantilla se vende junto
+   con ella. Las mesas, la decoración independiente y los muros compartidos permanecen.
+   Si al retirar todas las vitrinas o neveras falta sitio para las raciones listas
+   o en preparación, sirve algunas o instala otra nevera antes de derribar.
+   Al derribar o reducir una zona vuelve el césped o el suelo anterior. Si pintaste
+   alguna casilla después, conserva el acabado que elegiste.
+
+Las partidas antiguas no distinguían qué mostradores y percheros venían con una
+plantilla. Al eliminar la zona se conservan esas piezas y puedes venderlas a mano.
 
 En esta reforma se añade una columna de tres casillas a una terraza de 4×3.
 El presupuesto incluye la superficie nueva y el suelo que continúa el dibujo del borde.
@@ -122,12 +165,17 @@ El presupuesto incluye la superficie nueva y el suelo que continúa el dibujo de
 
 ## Qué montar según el servicio
 
+En **Construir → Revisar** puedes comprobar las plazas de tu local y seguir
+el [recorrido de una bandeja](SERVICIO.md) antes de confirmar la distribución.
+Si tienes una pieza en la mano o una obra pendiente, el resumen muestra el
+último plano confirmado. Termina la edición para activar los atajos.
+
 | Tipo de local | Distribución inicial | Qué comprobar |
 | --- | --- | --- |
 | Restaurante de menú, sin barra | **Comedor familiar** de 6×4 con seis plazas, cocina básica y despensa | El pase da a la sala y los camareros llegan a las dos mesas. |
 | Restaurante grande | Cocina completa de 5×4, despensa, varios comedores, ropero y baños | Hay espacio de trabajo ante cada fogón y paso hacia los aseos incluso con clientes sentados. |
 | Bar sin mesas | Un tramo de barra y un taburete, o la plantilla **Barra de bar** de 5×3 con cuatro plazas | Pega cada taburete al mostrador y deja libre el puesto de servicio. |
-| Bar de tapas con mesas | **Barra de bar** de 5×3 y **Rincón de tapeo** de 4×3 con cuatro plazas adicionales | Hay paso hasta los taburetes y entre las dos mesas altas. |
+| Bar con servicio en mesas | Un mostrador y al menos una mesa. El **Rincón de tapeo** de 4×3 añade cuatro plazas. | Puedes prescindir de los taburetes. Deja espacio para servir junto al mostrador y llegar a cada mesa. |
 | Bar de tapas calientes | Barra equipada y fogoncillo | Deja una casilla libre para cocinar y otra para servir. |
 | Cafetería o bar de bebidas | Barra y veladores de dos plazas cerca de la entrada | La carta puede limitarse a bebidas o café. Comprueba las existencias antes de abrir. |
 | Terraza delantera o patio trasero | **Terraza con parasol** de 4×3 con dos plazas | La barandilla aparece en el borde del solar. La cola de entrada y el camino hasta la mesa quedan libres. |
@@ -141,9 +189,10 @@ habitaciones** puedes comparar los tamaños de las catorce plantillas.
 
 En **Decorar → Equipo** coloca un tramo de barra directamente en la sala o en la terraza.
 Puedes hacerlo incluso sobre el césped, sin marcar una habitación. Antes de abrir al público
-completa el suelo y el perímetro del local. Pon un taburete en la casilla de delante.
-Deja una casilla libre para atender y un camino hasta el asiento. Cada taburete pegado al
-mostrador da una plaza para comer y beber. Si añades varios tramos, pon los taburetes
+completa el suelo y el perímetro del local. Si solo vas a servir en barra, pon un
+taburete en la casilla de delante. Deja una casilla libre para atender y un camino
+hasta el asiento. Cada taburete pegado al mostrador, sin pared de por medio, da
+una plaza para comer y beber. Si añades varios tramos, pon los taburetes
 seguidos para que un grupo pueda sentarse junto. Dos grupos pueden compartir la barra.
 
 Toca el mostrador y elige **Carta y precios → Carta de bar**. En la cabecera puedes
@@ -184,7 +233,11 @@ esperan mesa.
 
 - Las medidas de las mesas incluyen los asientos. Los veladores y mesas altas de dos
   plazas ocupan 3×1 y los de cuatro, 3×3. Selecciona una pieza y usa **Copiar** para
-  repetir su acabado. Cuando no quepa, **Encajar** busca sitio y giro cerca del punto elegido.
+  repetir su acabado. Cuando no quepa, **Encajar** busca sitio y giro, empezando
+  cerca del punto elegido.
+- Si una lámpara cuelga sobre una mesa, toca de nuevo la misma casilla para pasar
+  de una pieza a otra. En perspectiva puedes arrastrar la lámpara a su altura
+  sin mover la mesa.
 - La isla refrigerada de 2×1 combina almacenaje en frío y superficie de preparación.
   Los módulos de barra alineados reparten tirador, vajilla y tapas a lo largo del mostrador.
 - En **Decorar → Suelos**, prueba **Rectángulo** para delimitar el acceso en baldosa

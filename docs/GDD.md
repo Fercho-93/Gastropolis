@@ -467,6 +467,8 @@ opcionales. Quien viene solo prefiere la barra. Los grupos eligen una mesa si ca
 en ella y, en su defecto, tantos taburetes juntos como necesiten.
 Los pedidos de la carta cuentan como ventas, con su precio y su consumo de género.
 Las copas de espera del restaurante se contabilizan aparte.
+El mostrador también abastece a las mesas sin necesidad de instalar taburetes.
+El límite de un grupo viene dado por la mayor mesa o fila de taburetes contiguos.
 
 Al tocar la barra se accede a **Carta y precios**, **Pedidos** y **Vitrina y tandas** sin
 pasar por el despacho. La carta rápida suma los ingredientes compartidos al calcular
@@ -694,6 +696,14 @@ Cada hito termina en algo que se prueba en el móvil.
 
 ## 10. Estado actual
 
+**Antes de abrir**. En **Construir → Revisar**, el montaje, las existencias,
+el personal y los recorridos se comprueban con la carta actual. Se distingue
+entre lo que impide abrir y los avisos de servicio. La ruta de una bandeja mixta
+pasa por la barra y después por el pase. En **Pedidos** se puede fijar la
+cantidad de cada ingrediente o volver al cálculo según la carta. Las reservas
+sin empezar conservan su lote al cancelar. La [guía de servicio](SERVICIO.md)
+recoge los criterios de diseño, las referencias y los límites de la simulación.
+
 **Construcción manual**. En la vista en planta se pueden dibujar muros por tramos,
 registrar los espacios ya delimitados o marcar zonas abiertas que toman su uso del
 mobiliario. El patio utiliza una barandilla baja en el perímetro. Las puertas y los
@@ -832,7 +842,7 @@ Hito 1 en curso:
   mapeo de tonos fílmico, brillo suave en las luces y antialiasing (MSAA 2x).
 - ✅ Local diáfano: al comprar el local no hay cocina, despensa ni despacho de fábrica; se
   construyen como habitaciones donde quiera el jugador. La cocina funciona con fogones (un
-  cocinero por fogón) y un mostrador de pase en su borde; la cafetera es un mueble de cocina.
+  cocinero por fogón) y un mostrador de pase en su borde. La cafetera se admite también en la sala y la barra.
   El botón Oficina, sin despacho, lleva a construirlo.
 - ✅ Al comprar el local se entra directamente en Construir. Cada habitación (comedor, cocina,
   despensa, baños, ropero, barra, despacho) se dibuja arrastrando y sale con su suelo y sus
@@ -866,9 +876,9 @@ Hito 1 en curso:
     (`scenes/world3d/door_leaves.gd`). Con las paredes bajadas se ven cortadas a media altura.
   - **Requisitos para abrir** (en la barra de arriba, «Para abrir: …», y en el ordenador):
     perímetro completo (incluidas las barandillas de terraza) y sin césped dentro. Un
-    restaurante necesita cocina con fogón y pase, además de despensa con estantería.
-    Para la carta de bar basta con una barra equipada, un taburete junto al mostrador y
-    espacio para servir. Para las tapas calientes se usa el fogoncillo de la barra o una
+    restaurante necesita una mesa, cocina con fogón y pase y despensa con estantería.
+    Para la carta de bar basta con una barra con espacio para servir y una mesa
+    o un taburete junto al mostrador. Para las tapas calientes se usa el fogoncillo de la barra o una
     cocina que ya funcione. Las paredes de la derecha y de abajo se bajan cuando tapan la
     vista. Guardado versión 3: las partidas de antes cargan con su edificio cerrado.
 - ✅ **Vista de paredes siempre a mano** (`ui/wall_view.gd`): tres botones en el borde

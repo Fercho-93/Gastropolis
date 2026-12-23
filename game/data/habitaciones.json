@@ -108,7 +108,7 @@
 		],
 		"dentro_de": "una barra de bar",
 		"paredes": false,
-		"descripcion": "Pega los taburetes al mostrador y deja sitio para servir bebidas y tapas sin mesas. La barra incluye nevera, armario y vitrina. Puedes añadir un fogoncillo.",
+		"descripcion": "Sirve en mesas o pega taburetes al mostrador para comer allí. Deja libre un puesto de servicio. La barra incluye nevera, armario y vitrina.",
 		"suelo": "madera_natural",
 		"creada": "creada"
 	},

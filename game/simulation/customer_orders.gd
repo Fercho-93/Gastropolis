@@ -248,6 +248,10 @@ func _take(cat: String, who: Neighbor, child: bool, member: int) -> Dictionary:
 		line["hecho"] = true
 		line.merge(portion)
 		return line
-	line["genero"] = sim.pantry.quality(sim.recipes[recipe_id])
-	sim.inventory.consume(sim.recipes[recipe_id])
+	var recipe: Dictionary = sim.recipes[recipe_id]
+	if direct(recipe_id):
+		line["genero"] = sim.pantry.quality(recipe)
+		sim.inventory.consume(recipe)
+	else:
+		line.merge(sim.pantry.reserve(recipe))
 	return line

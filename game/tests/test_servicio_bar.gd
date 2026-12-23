@@ -7,10 +7,13 @@ static func run(t) -> void:
 	_scenario(t)
 	_bar_visit(t, "sala")
 	_bar_visit(t, "barra")
+	_bar_visit(t, "sala", false)
+	_pickup_routes(t)
 	_drinks(t)
 	_hot_tapas(t)
 	_stock(t)
 	_quick_menu(t)
+	_shared_ingredients(t)
 	_counter_cooking(t)
 	_on_demand(t)
 	_hot_scenario(t)
@@ -48,19 +51,28 @@ static func _scenario(t) -> void:
 			"Las bandejas salen aunque haya un empleado tras el mostrador")
 
 
-static func _bar_visit(t, role: String) -> void:
+static func _bar_visit(t, role: String, with_stools := true) -> void:
 	var data = load("res://simulation/game_data.gd").new()
 	data.load_all()
 	var sim: RestaurantSim = t.built(RestaurantSim.new(data.sim_data("universitario", "pequeno"), 13 * 60, 184))
 	data.free()
 	sim.free_build = true
-	t.check(RoomPresets.place(sim, "barra", Vector2i(1, 0)) == "", "Bar sin cocina con mostrador y taburetes")
+	if with_stools:
+		t.check(RoomPresets.place(sim, "barra", Vector2i(1, 0)) == "", "Bar sin cocina con mostrador y taburetes")
+	else:
+		t.check(sim.buy_furniture("barra_bar", Vector2i(3, 2), 0) == "", "Mostrador para servir a las mesas sin zona previa")
 	t.check(not sim.is_open_for_new_customers(), "Sin carta no abre el bar")
 	sim.add_dish("pincho_queso")
 	sim.add_dish("agua_mineral")
-	t.check(sim.is_open_for_new_customers() and sim.has_counter_service() and sim.layout.tables.is_empty(),
-			"Las bebidas y las tapas se pueden servir en los taburetes sin mesas")
+	if with_stools:
+		t.check(sim.is_open_for_new_customers() and sim.has_counter_service() and sim.layout.tables.is_empty(),
+				"Las bebidas y las tapas se pueden servir en los taburetes sin mesas")
+	else:
+		t.check(not sim.is_open_for_new_customers(), "Solo con el mostrador todavía falta dónde atender a los clientes")
 	t.check(sim.buy_furniture("mesa_alta_2", Vector2i(4, 6), 0) == "", "Cabe una mesa alta frente a la barra")
+	if not with_stools:
+		t.check(sim.layout.counter_seats().is_empty() and not sim.has_counter_service()
+				and not sim.layout.bar_posts().is_empty(), "La barra sin taburetes tiene puesto de trabajo para servir al comedor")
 	t.check(not sim.layout.kitchen_works() and sim.is_open_for_new_customers(), "Con tapas frías y bebida se abre sin cocina")
 	sim.add_dish("patatas_bravas")
 	t.check(not sim.is_open_for_new_customers() and sim.missing_essentials().size() == 1
@@ -81,7 +93,7 @@ static func _bar_visit(t, role: String) -> void:
 	sim.open_today = false  # Una sola visita, sin nuevas llegadas.
 	sim._add_group(2, [])
 	var group := sim.groups[0]
-	var counter := sim.layout.furniture_in(sim.layout.rooms_of("barra")[0], "barra_bar")[0]
+	var counter: Dictionary = sim.layout.furniture.filter(func(f): return f["tipo"] == "barra_bar")[0]
 	t.check(sim.sell_problem(counter["uid"]) != "", "Durante la visita no se puede retirar el mostrador")
 	var picked := false
 	var seated := false
@@ -102,6 +114,52 @@ static func _bar_visit(t, role: String) -> void:
 	var expected := 2.0 * (float(sim.menu["pincho_queso"]) + float(sim.menu["agua_mineral"]))
 	t.check(is_equal_approx(sim.finances.income.get("ventas", 0.0), expected), "Se cobra una vez cada consumición")
 	t.check(sim.sell_problem(counter["uid"]) == "", "Con el bar vacío se puede retirar el mostrador")
+
+
+## La misma mesa y el mismo equipo. Solo cambia qué lleva la bandeja.
+static func _pickup_routes(t) -> void:
+	var routes := {
+		StaffAI.Pickup.BARRA: ["barra"],
+		StaffAI.Pickup.PASE: ["pase"],
+		StaffAI.Pickup.AMBOS: ["barra", "pase"],
+	}
+	for route in routes:
+		var sim := _small_bar(t)
+		sim.manager.mover = Mover.new(sim.layout.reception_cell)
+		var problem := RoomPresets.place(sim, "cocina_basica", Vector2i(0, 4))
+		var posts := sim.layout.bar_posts()
+		t.check(problem == "" and sim.layout.kitchen_works() and not posts.is_empty()
+				and sim.layout.pass_cell not in posts, "El pase y el mostrador están separados · " + problem)
+		sim.open_today = false
+		sim.add_dish("patatas_bravas")
+		if route != StaffAI.Pickup.PASE:
+			sim.add_dish("agua_mineral")
+		if route == StaffAI.Pickup.BARRA:
+			sim.prepared.add("patatas_bravas", 1, 76)
+		sim.inventory.restock_to(sim.stock_targets, sim.ingredients)
+		t.check(sim.hire(0) == "", "Una persona de sala para la ruta de recogida")
+		var waiter := sim.staff[0]
+		sim.set_manager_covering("cocina")
+		var group: CustomerGroup = t._seated_group(sim, 31, 1, 0)
+		group.set_state(CustomerGroup.State.ESPERANDO_PEDIR)
+		sim._take_order(group)
+		t.check(sim.staff_ai.pickup_for(group) == route, "Las bravas de vitrina y las recién hechas se recogen en su sitio · %s" % [group.dishes])
+		var stops: Array[String] = []
+		var picking := false
+		for i in 600:
+			sim.update(0.1)
+			var collecting: bool = waiter.task.get("fase", "") == "recoger"
+			if collecting and not picking:
+				var cell := waiter.mover.last_cell
+				if cell in posts:
+					var bar := sim.layout.furniture.filter(func(f): return f.tipo == "barra_bar").front() as Dictionary
+					t.check(sim.sell_problem(bar.uid) != "", "No se puede vender el mostrador mientras recogen la bandeja")
+				stops.append("barra" if cell in posts else ("pase" if cell == sim.layout.pass_cell else "otro"))
+			picking = collecting
+			if group.served_any or group.left_angry:
+				break
+		t.check(group.served_any and stops == routes[route] and waiter.mover.last_cell == group.table.service_cell,
+				"La bandeja llega a la mesa tras las paradas previstas · %s, se esperaba %s · %s" % [stops, routes[route], group.leave_reason])
 
 
 static func _drinks(t) -> void:
@@ -214,6 +272,76 @@ static func _quick_menu(t) -> void:
 	t.check(problem == "" and old.layout.kitchen_works() and not old.layout.bar_stove()
 			and old.menu.has("croquetas") and old.is_open_for_new_customers(),
 			"Una barra con cocina básica puede servir tapas sin despensa ni fogoncillo extra · " + problem)
+
+
+## Se compra para la carta entera. Editarla cambia la previsión, nunca lo que ya hay.
+static func _shared_ingredients(t) -> void:
+	var data = load("res://simulation/game_data.gd").new()
+	data.load_all()
+	var start: Dictionary = data.sim_data("universitario", "pequeno")
+	data.free()
+	var sim := RestaurantSim.new(start, 720, 71)
+	sim.set_stock_target("bebidas", 10)
+	sim.add_dish("tortilla_patatas", 8.5)
+	sim.set_stock_target("aceite_oliva", 0.0)
+	sim.add_dish("croquetas")
+	sim.add_dish("cafe")
+	t.check(sim.stock_targets.huevo == 80 and sim.stock_targets.leche == 3.5,
+			"Las compras a mano suman la tortilla y las croquetas, y redondean la leche tras añadir el café")
+	t.check(sim.stock_targets.aceite_oliva == 0 and sim.stock_targets.bebidas == 10 and sim.menu.tortilla_patatas == 8.5,
+			"Se respetan el objetivo a cero, las copas de espera y el precio elegido")
+	sim.pantry.add_lot("huevo", 12, 4)
+	sim.set_stock_target("leche", 5.0)
+	sim = SaveGame.restore(start, SaveGame.serialize(sim, sim.minutes))
+	t.check(sim.suppliers.needed().get("huevo") == 68, "Tras cargar solo se piden los huevos que faltan")
+	sim.remove_dish("croquetas")
+	t.check(sim.stock_targets.huevo == 60 and sim.stock_targets.leche == 5 and not sim.stock_targets.has("harina")
+			and sim.inventory.amount("huevo") == 12, "Al quitar croquetas baja la previsión de huevos y se conserva la leche ajustada")
+	sim.remove_dish("tortilla_patatas")
+	t.check(not sim.stock_targets.has("huevo") and sim.inventory.amount("huevo") == 12 and sim.stock_targets.bebidas == 10,
+			"Quitar la última receta deja de pedir huevos sin tirar los que quedan")
+
+	var bar := _small_bar(t)
+	bar.buy_furniture("fogoncillo_bar", Vector2i(2, 1), 3)
+	bar.add_dish("ensalada_mixta")
+	bar.prepared.set_target("ensalada_mixta", 4)
+	bar.set_stock_target("huevo", 60)
+	bar.use_bar_menu()
+	t.check(bar.stock_targets.huevo == 60 and not bar.stock_targets.has("lechuga") and not bar.prepared.targets.has("ensalada_mixta")
+			and bar.prepared.targets.size() == 3 and PreparedDishes._sum(bar.prepared.targets) <= bar.prepared.capacity(),
+			"El cambio completo de carta mantiene el ajuste de huevos y libera la vitrina antes de proponer tapas")
+	_fixed_ingredients(t, start)
+
+
+static func _fixed_ingredients(t, start: Dictionary) -> void:
+	var sim := RestaurantSim.new(start, 720, 72)
+	sim.add_dish("tortilla_patatas")
+	sim.set_stock_target("huevo", sim.stock_targets.huevo)
+	sim.set_stock_target("aceite_oliva", 0.0)
+	sim.pantry.add_lot("huevo", 12, 4)
+	var saved := SaveGame.serialize(sim, sim.minutes)
+	sim = SaveGame.restore(start, saved)
+	sim.add_dish("croquetas")
+	sim.set_portions(25)
+	t.check(sim.stock_targets.huevo == 60 and sim.stock_targets.aceite_oliva == 0 and sim.suppliers.needed().get("huevo") == 48,
+			"Fijar la cifra sugerida o cero resiste la carga, los cambios de carta y el ajuste de raciones")
+	sim.remove_dish("tortilla_patatas")
+	sim.remove_dish("croquetas")
+	t.check(not sim.stock_targets.has("huevo") and not sim.suppliers.needed().has("huevo") and sim.inventory.amount("huevo") == 12,
+			"Al retirar el último plato se suspende la compra también para las cantidades fijadas")
+	sim = SaveGame.restore(start, SaveGame.serialize(sim, sim.minutes))
+	sim.add_dish("croquetas")
+	t.check(sim.stock_targets.huevo == 60 and sim.stock_targets.aceite_oliva == 0, "Al volver a usar los ingredientes se recupera el ajuste")
+	sim.reset_stock_target("huevo")
+	t.check(sim.stock_targets.huevo == 30 and sim.stock_targets.aceite_oliva == 0, "Usar carta recalcula solo el producto elegido")
+	sim = SaveGame.restore(start, SaveGame.serialize(sim, sim.minutes))
+	sim.add_dish("tortilla_patatas")
+	t.check(sim.stock_targets.huevo == 100, "El cálculo automático vuelve a sumar las recetas tras cargar")
+	saved.erase("stock_fijado")
+	var legacy := SaveGame.restore(start, saved)
+	legacy.add_dish("croquetas")
+	t.check(legacy.stock_targets.huevo == 80 and legacy.stock_targets.aceite_oliva == 0,
+			"Una partida antigua conserva las cantidades que diferían de la previsión y actualiza las demás")
 
 
 static func _counter_cooking(t) -> void:
@@ -408,9 +536,9 @@ static func _across_border(t, start: Dictionary) -> void:
 				and sim.buy_furniture("barra_bar", at, 0) == "" and sim.buy_furniture("taburete", stool, 0) == "",
 				"Una mesa y una barra en la misma sala, con el taburete al otro lado del borde · " + problem)
 		var room := layout.room_at(at)
-		t.check(not room.is_empty() and layout.room_ready(room) == (not closed)
-				and layout.counter_seats().has(stool) == (not closed) and layout.bar_posts().is_empty() == closed,
-				"El rótulo y el servicio distinguen las marcas de suelo de las paredes")
+		t.check(not room.is_empty() and layout.room_ready(room) and not layout.bar_posts().is_empty()
+				and layout.counter_seats().has(stool) == (not closed),
+				"Se puede servir a la mesa, pero solo cuenta el taburete si no hay una pared en medio")
 		t.check(sim.buy_furniture("mesa_2", Vector2i(5, 3), 0) == "", "También caben mesas después de poner la barra")
 
 
