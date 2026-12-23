@@ -13,6 +13,8 @@ var traits: Array[Dictionary] = []
 var budget: float
 ## Platos favoritos (ids de receta).
 var favorites: Array[String] = []
+## Restricción de la carta declarada por este vecino. Vacía si no indica ninguna.
+var diet := ""
 ## Qué opina del restaurante, de 0 (no piensa volver) a 1 (le encanta). Empieza neutral.
 var opinion := 0.5
 var visits := 0

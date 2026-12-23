@@ -10,6 +10,7 @@ const BLACK := KitchenModels.BLACK
 ## hay al fuego) y `trozos` (los tropezones).
 const LOOKS := {
 	"ensalada_mixta": { "crudo": ["6fae4a", "d23c32"], "sarten": "8cc063", "trozos": ["6fae4a", "d23c32", "f3efe2"] },
+	"ensalada_huerta": { "crudo": ["6fae4a", "d23c32"], "sarten": "8cc063", "trozos": ["6fae4a", "d23c32", "585e25"] },
 	"tortilla_patatas": { "crudo": ["e6c878", "d9b45c"], "sarten": "f0bf3e", "trozos": ["ecd48c", "e0b95a"] },
 	"paella_marisco": { "crudo": ["d23c32", "7fae52"], "sarten": "e79b2c", "trozos": ["f08a68", "d23c32", "6fae4a"] },
 	"pollo_asado": { "crudo": ["e6c878", "e6c878"], "sarten": "c9853f", "trozos": ["e6c878"] },
@@ -23,7 +24,7 @@ const LOOKS := {
 ## Bebidas: color de la botella (o del grifo) y de lo que se sirve.
 const DRINKS := {
 	"agua_mineral": ["7fc4e8", "cfeaf6"], "refresco": ["c2352e", "6b2a18"], "cana": ["b98a2e", "f0b032"],
-	"copa_vino": ["2f4a34", "7b1f35"], "cafe": ["3a2418", "4a2b1a"],
+	"copa_vino": ["2f4a34", "7b1f35"], "cafe": ["3a2418", "ac7348"], "cafe_solo": ["3a2418", "4a2b1a"],
 }
 
 
@@ -43,10 +44,14 @@ static func color(hex: String) -> Color:
 static func served(recipe_id: String) -> Node3D:
 	var root := Node3D.new()
 	match recipe_id:
-		"ensalada_mixta":
+		"ensalada_mixta", "ensalada_huerta":
 			_bowl(root, 0.105, PLATE)
 			_scatter(root, Vector3(0, 0.055, 0), 0.075, 9, 0.032, ["6fae4a", "86c25a", "5c9a3c"])
-			_scatter(root, Vector3(0, 0.08, 0), 0.055, 5, 0.02, ["d23c32", "d23c32", "fbf6e6"])
+			if recipe_id == "ensalada_huerta":
+				_scatter(root, Vector3(0, 0.08, 0), 0.055, 5, 0.02, ["d23c32", "d23c32", "ecd4eb"])
+				_scatter(root, Vector3(0, 0.094, 0), 0.045, 4, 0.011, ["585e25", "7e8322"])
+			else:
+				_scatter(root, Vector3(0, 0.08, 0), 0.055, 5, 0.02, ["d23c32", "d23c32", "fbf6e6"])
 		"tortilla_patatas":
 			_plate(root)
 			Shapes.lathe(root, [[0.06, 0.0], [0.078, 0.012], [0.078, 0.03], [0.062, 0.042], [0.0, 0.043]], Vector3(0, 0.014, 0), color("eebb3a"), false)
@@ -132,10 +137,11 @@ static func served(recipe_id: String) -> Node3D:
 			Shapes.pad(root, Vector3(0.108, 0.04, 0.073), 0.012, 0.005, Vector3(0, 0.045, 0), color("f6e8c0"), false)
 			Shapes.pad(root, Vector3(0.108, 0.01, 0.073), 0.012, 0.004, Vector3(0, 0.068, 0), color("b92f42"), false)
 			_scatter(root, Vector3(0.01, 0.077, 0), 0.025, 3, 0.012, ["d8465a", "3a4a9a"])
-		"cafe":
+		"cafe", "cafe_solo":
 			FurnitureModels._cyl(root, 0.062, 0.05, 0.008, Vector3(0, 0.006, 0), PLATE, false)
 			Shapes.lathe(root, [[0.02, 0.0], [0.034, 0.018], [0.038, 0.05], [0.034, 0.05], [0.03, 0.02], [0.0, 0.014]], Vector3(0, 0.01, 0), PLATE, false)
-			FurnitureModels._cyl(root, 0.033, 0.033, 0.003, Vector3(0, 0.05, 0), color("5a3420"), false)
+			var height := 0.05 if recipe_id == "cafe" else 0.04
+			FurnitureModels._cyl(root, 0.033, 0.033, 0.003, Vector3(0, height, 0), color(DRINKS[recipe_id][1]), false)
 			FurnitureModels._ring(root, 0.015, 0.005, Vector3(0.046, 0.036, 0), PLATE, false).rotation.x = PI / 2.0
 		"agua_mineral", "refresco", "cana", "copa_vino":
 			glass(root, recipe_id, Vector3.ZERO, 1.0)

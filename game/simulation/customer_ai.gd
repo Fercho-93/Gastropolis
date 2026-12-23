@@ -229,6 +229,8 @@ func _update_needs(g: CustomerGroup, mind: CustomerMind, elapsed: float) -> void
 	if elapsed <= 0.0:
 		return
 	mind.needs.decay(elapsed, mind.rates)
+	if g.heat_stress > 0.0 and g.at_table():
+		mind.needs.change("sed", -sim.conditions.extra_thirst(g.heat_stress) * elapsed)
 	mind.needs.change("comodidad", -_comfort_loss(g, mind) * elapsed)
 	if mind.drink_left > 0.0:
 		var b := _drink
@@ -588,7 +590,7 @@ func plan_after_meal(g: CustomerGroup) -> bool:
 	var busy := float(visit("a_tope_postre", 0.4)) if swamped() and not treated else 1.0
 	for mind in g.minds:
 		var left := budget_of(g, mind)
-		if orders.offers("postre"):
+		if orders.offers("postre", mind.who, mind.is_child):
 			var p := float(visit("postre_prob", 0.25))
 			if mind.who != null:
 				p *= mind.who.factor("postre")
@@ -602,7 +604,7 @@ func plan_after_meal(g: CustomerGroup) -> bool:
 				p *= 0.3
 			if treated or mind.wants.get("postre", false) or sim.rng.randf() < p * busy:
 				mind.wants["postre"] = true
-		if orders.offers("cafe") and not mind.is_child:
+		if not mind.is_child and orders.offers("cafe", mind.who):
 			var c := float(visit("cafe_prob", 0.15))
 			if mind.who != null:
 				c += float(visit("cafe_perfiles", {}).get(mind.who.profile.get("id", ""), 0.0))

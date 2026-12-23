@@ -22,26 +22,60 @@ const CATEGORY_NAMES := {
 }
 
 var _body: VBoxContainer
+var _scroll: ScrollContainer
+var _service: VBoxContainer
+var _tabs: Array[Button] = []
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(980, 0)
+	custom_minimum_size = Vector2(1120, 0)
 	add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PAPER, 36, 36, true, UiStyle.LINE, 2))
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 18)
 	add_child(column)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 12)
+	column.add_child(tabs)
+	var group := ButtonGroup.new()
+	for i in 2:
+		var tab := UiStyle.button(["Balance", "Servicio"][i], "blanco", _select.bind(i), Vector2(0, 64), 25, ["wallet", "cloche"][i])
+		tab.toggle_mode = true
+		tab.button_group = group
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UiStyle.style_tab(tab)
+		_tabs.append(tab)
+		tabs.add_child(tab)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.custom_minimum_size.y = 680
+	column.add_child(_scroll)
+	var pages := VBoxContainer.new()
+	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(pages)
 	_body = VBoxContainer.new()
-	_body.add_theme_constant_override("separation", 14)
-	column.add_child(_body)
+	_service = VBoxContainer.new()
+	for page in [_body, _service]:
+		page.add_theme_constant_override("separation", 14)
+		pages.add_child(page)
 	var button := UiStyle.button("Continuar", "amarillo", func(): hide(); closed.emit(), Vector2(0, 80), 30, "chevron_right")
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	column.add_child(button)
 	hide()
 
 
+func _select(i: int) -> void:
+	_tabs[i].button_pressed = true
+	_body.visible = i == 0
+	_service.visible = i == 1
+	_scroll.scroll_vertical = 0
+
+
 func show_report(r: Dictionary) -> void:
-	for child in _body.get_children():
-		child.queue_free()
+	for page in [_body, _service]:
+		for child in page.get_children():
+			page.remove_child(child)
+			child.queue_free()
+	_select(0)
 	var profit: float = r["beneficio"]
 	# Cabecera: luna, título y beneficio del día.
 	var head := HBoxContainer.new()
@@ -110,7 +144,7 @@ func show_report(r: Dictionary) -> void:
 	money.add_child(costs.get_parent())
 
 	var foot := PackedStringArray(["Propinas para el personal: %s €" % _money(r["propinas_personal"])])
-	var dishes: Dictionary = r["platos"]
+	var dishes: Dictionary = r.get("raciones_servidas", r["platos"])
 	if not dishes.is_empty():
 		var keys := dishes.keys()
 		keys.sort_custom(func(a, b): return dishes[a] > dishes[b])
@@ -119,7 +153,31 @@ func show_report(r: Dictionary) -> void:
 			best.append("%s (%d)" % [GameData.recipes[k]["nombre"], dishes[k]])
 		foot.append("Más vendidos: " + ", ".join(best))
 	_body.add_child(UiStyle.label("  ·  ".join(foot), 19, UiStyle.MUTED, 700, true))
+	_service_page(r)
+	TouchList.prepare(_scroll)
 	show()
+
+
+func _service_page(r: Dictionary) -> void:
+	var log: Dictionary = r.get("servicio", ServiceLog.empty())
+	_service.add_child(UiStyle.label("Servicio del día %d" % r.dia, 34, UiStyle.NAVY, 900))
+	var tiles := HBoxContainer.new()
+	tiles.add_theme_constant_override("separation", 12)
+	_service.add_child(tiles)
+	tiles.add_child(_tile("cloche", UiStyle.BLUE, "Entregas", str(log.bandejas), "rondas servidas"))
+	tiles.add_child(_tile("clock", UiStyle.ORANGE, "Espera media", ShiftSection._mean(log.espera, log.bandejas), "hasta recoger"))
+	tiles.add_child(_tile("pin", UiStyle.GREEN, "Trayecto medio", ShiftSection._mean(log.transporte, log.bandejas), "hasta el cliente"))
+	for line in ShiftSection.highlights(r):
+		_service.add_child(UiStyle.label(line, 22, UiStyle.NAVY, 700, true))
+	if not log.pico.is_empty():
+		_service.add_child(UiStyle.label("Entregas por hora", 26, UiStyle.NAVY, 900))
+		var hours: Array = log.pico.keys()
+		hours.sort()
+		for h in hours:
+			var slot: Dictionary = log.pico[h]
+			var line := "%02d–%02d h     ·     %s     ·     %s de espera     ·     %s en camino" % [
+					h, (h + 1) % 24, ShiftSection.deliveries(slot.n), ShiftSection._mean(slot.espera, slot.n), ShiftSection._mean(slot.transporte, slot.n)]
+			_service.add_child(UiStyle.label(line, 21, UiStyle.MUTED, 700, true))
 
 
 ## Recuadro de una cifra: icono, rótulo, valor y nota.

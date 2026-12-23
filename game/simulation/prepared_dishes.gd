@@ -309,6 +309,8 @@ func close_day(served: Dictionary, was_open: bool) -> void:
 		for lot in ready[recipe_id]:
 			if sim.day() - int(lot["dia"]) >= limit:
 				sim.day_stats["platos_caducados"] += int(lot["cantidad"])
+				var counts: Dictionary = sim.day_stats["raciones_caducadas"]
+				counts[recipe_id] = int(counts.get(recipe_id, 0)) + int(lot["cantidad"])
 				sim.day_stats["merma"] += int(lot["cantidad"]) * RecipeCosting.cost(sim.recipes[recipe_id], sim.ingredients)
 			else:
 				keep.append(lot)

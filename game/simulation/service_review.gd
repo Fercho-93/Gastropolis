@@ -31,6 +31,15 @@ func _init(sim: RestaurantSim) -> void:
 		_supplies(sim)
 		_team(sim)
 		_walks(sim)
+		var diets := orders.diet_summary()
+		if diets != "":
+			_add("Opciones para los clientes", diets + ". Revisa los filtros de Carta.")
+		if sim.dishware.blocked():
+			_add("Falta vajilla limpia", "Asigna a alguien a lavar o compra más piezas en el panel de cocina.")
+	sim.dishware.stations()
+	if not sim.dishware.inaccessible.is_empty():
+		_add("Acceso al lavado", "Deja sitio para trabajar junto a " + ", ".join(sim.dishware.inaccessible) + ".", "equipo" if sim.uses_bar_setup() else "cocina")
+	_comfort(sim.conditions)
 	if not RoomReview.pending(sim).is_empty():
 		_add("Revisa las habitaciones", "Comprueba los huecos de los muros y el acceso a cada aparato.", "habitaciones")
 	if sim.bar_dirty >= RestaurantSim.BAR_MAX_DIRT:
@@ -45,6 +54,25 @@ func _init(sim: RestaurantSim) -> void:
 
 func _add(title: String, detail: String, tab := "") -> void:
 	rows.append({ "titulo": title, "detalle": detail, "tab": tab })
+
+
+func _comfort(env: RoomConditions) -> void:
+	var places := env.places()
+	if places.is_empty():
+		return
+	var frame := env.frame(true)
+	var noise := ""
+	var temperature := ""
+	for key in places:
+		var issues := env.warnings(env.sense(frame, places[key]))
+		if noise == "" and issues.contains("ruido"):
+			noise = key
+		if temperature == "" and (issues.contains("frío") or issues.contains("calor")):
+			temperature = key
+	if noise != "":
+		_add("Ruido con el local lleno", noise + " · Separa las máquinas, baja la música o coloca un biombo.", "ruido")
+	if temperature != "":
+		_add("Temperatura con el local lleno", temperature + " · Revisa la extracción, el sol o la calefacción.", "temperatura")
 
 
 func _opening(sim: RestaurantSim) -> void:

@@ -20,14 +20,18 @@ func build() -> void:
 		ui._card("Prepara la carta del bar" if ui.at_bar() else "Aún no hay nada que cocinar", "", "chef")
 		ui._line("Elige la carta y pide el género para ver aquí cuántas raciones puedes servir.", 22, ComputerScreen.WARN)
 		ui._row().add_child(ui._button("Ir a la carta", "primario", ui._show.bind("carta"), Vector2(240, 60)))
+		DishwareSection.build(ui)
 		return
 	if ui.at_bar():
 		_bar_card()
+		DishwareSection.build(ui)
 		if not sim.layout.bar_stove() and not sim.layout.kitchen_works():
 			ui._card("¿Quieres cocinar tapas?", "Coloca un fogoncillo en la barra para hacer tortilla, croquetas y bravas.", "chef")
 			ui._card_action("Ver equipo", "hammer", ui._go_build.bind("equipo"))
 			return
 	_dishes_card()
+	if not ui.at_bar():
+		DishwareSection.build(ui)
 	_kitchen_card()
 	if not ui.at_bar():
 		_fresh_card()
@@ -52,7 +56,8 @@ func _bar_card() -> void:
 	_stock_column(columns, "Tapas y raciones", snacks)
 	var waiting := floori(sim.inventory.amount("bebidas"))
 	if waiting > 0 or sim.stock_targets.get("bebidas", 0) > 0:
-		ui._line("Copas reservadas para la espera · %d disponibles" % waiting, 19, ComputerScreen.DIM if waiting > 0 else ComputerScreen.WARN)
+		var ready := mini(waiting, sim.dishware.clean("vasos"))
+		ui._line("Bebidas de espera · %d en stock · %d con vaso disponible" % [waiting, ready], 19, ComputerScreen.DIM if ready > 0 else ComputerScreen.WARN)
 
 
 func _stock_column(parent: Container, title: String, ids: Array[String]) -> void:

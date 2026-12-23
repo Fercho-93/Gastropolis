@@ -11,6 +11,7 @@ const KIND_NAMES := { "frio": "En frío", "seco": "En seco" }
 var ui: ComputerScreen
 ## Reparto que tiene abierta la lista de proveedores ("" = ninguno).
 var _open_category := ""
+var _forecast_details := false
 
 
 func _init(screen: ComputerScreen) -> void:
@@ -21,6 +22,7 @@ func build() -> void:
 	_order_card()
 	if not Game.sim.pantry.boxes.is_empty():
 		_boxes_card()
+	_forecast_card()
 	_storage_card()
 	_portions_card()
 	_inventory_card()
@@ -138,6 +140,93 @@ func _two_lines(title: String, note: String) -> VBoxContainer:
 	if note != "":
 		box.add_child(ui._label(note, 17, ComputerScreen.DIM))
 	return box
+
+
+## Se compara el pedido completo, incluidos los portes y los objetivos fijos.
+## Consultar o aplicar una previsión no encarga género a los proveedores.
+func _forecast_card() -> void:
+	var sim := Game.sim
+	var plan := sim.forecast.preview()
+	var active := not sim.forecast.previous.is_empty()
+	var weekday: String = Calendar.WEEKDAYS[Calendar.weekday(plan.dia)]
+	var title := "Previsión del %s" % weekday
+	if plan.cerrado and not active:
+		ui._card(title, "Ese día el local está cerrado según el planificador.", "calendar")
+		return
+	if plan.muestras == 0 and not active:
+		ui._card(title, "Al terminar tu primer servicio verás una propuesta de compra basada en lo que has servido.", "chart")
+		return
+	var days := "%d %s" % [plan.muestras, "servicio" if plan.muestras == 1 else "servicios"]
+	var note := "Basada en %s del mismo día de la semana." % days
+	if not plan.mismo_dia:
+		note = "Aún sin datos del %s. Usamos el único servicio registrado." % weekday if plan.muestras == 1 \
+				else "Aún sin datos del %s. Usamos la media de %s." % [weekday, days]
+	ui._card(title, note, "chart")
+	if active:
+		ui._card_action("Quitar previsión", "close", _toggle_forecast.bind(true))
+	elif not plan.cambios.is_empty():
+		ui._card_action("Aplicar al próximo reparto", "check", _toggle_forecast.bind(false))
+	if plan.muestras > 0:
+		var stats := ui._row(14)
+		stats.add_child(ui._chip("Venta media · %s €" % ComputerScreen._euros(plan.ventas / plan.muestras), ComputerScreen.GOOD))
+		stats.add_child(ui._chip("Merma media · %s €" % ComputerScreen._euros(plan.merma / plan.muestras), ComputerScreen.WARN))
+		stats.add_child(ui._chip("Sin servir por falta de género · %d en total" % plan.faltas, ComputerScreen.DIM))
+	var row := ui._row()
+	if active:
+		var message := "Ya se aplica al reparto de %s. Después vuelve el cálculo de la carta." % sim.next_delivery_text()
+		if sim.order_cost() < 0.5:
+			message = "Con las existencias actuales ya tienes todo lo necesario."
+		elif not sim.ordering_automatic() and not sim.order_placed:
+			message = "Para recibirlo %s, pulsa «Hacer el pedido» arriba." % sim.next_delivery_text()
+		row.add_child(_two_lines("Previsión aplicada · %s €" % ComputerScreen._euros(sim.order_cost()), message))
+	elif plan.cambios.is_empty():
+		row.add_child(_two_lines("Sin cambios", "Los objetivos actuales ya coinciden o están fijados."))
+	else:
+		var message := "Solo cambia las cantidades del próximo reparto. Se respetan los objetivos fijados."
+		if sim.order_placed:
+			message = "Cambiará las cantidades del pedido pendiente, salvo los productos fijados."
+		row.add_child(_two_lines("Pedido actual · %s €     Con previsión · %s €" % [ComputerScreen._euros(sim.order_cost()),
+				ComputerScreen._euros(plan.coste)], message))
+	if plan.consumo.is_empty():
+		return
+	row.add_child(ui._button("Ocultar cálculo" if _forecast_details else "Ver cálculo", "secundario", func():
+		_forecast_details = not _forecast_details
+		ui._show("pedidos"), Vector2(206, 56), 20))
+	if _forecast_details:
+		_forecast_rows(plan, active)
+
+
+func _toggle_forecast(active: bool) -> void:
+	var sim := Game.sim
+	if active:
+		sim.forecast.reset()
+		ui._notify("Se recuperan las cantidades anteriores.")
+	elif sim.forecast.apply():
+		var pending := not sim.ordering_automatic() and not sim.order_placed and sim.order_cost() >= 0.5
+		ui._notify("Previsión aplicada. Falta hacer el pedido." if pending else "Previsión aplicada al próximo reparto.")
+	ui._show("pedidos")
+
+
+func _forecast_rows(plan: Dictionary, active: bool) -> void:
+	var sim := Game.sim
+	var targets: Dictionary = sim.stock_targets if active else plan.objetivos
+	var order: Dictionary = sim.suppliers.needed() if active else plan.pedido
+	ui._line("Sumamos a la media lo que faltó si sabemos qué plato era. El margen sube si varía la demanda y baja con la merma. Restamos las raciones que seguirán frescas, redondeamos el objetivo y pedimos solo lo que falta.", 18, ComputerScreen.DIM)
+	var heading := ui._row()
+	for col in [["Producto", 320], ["Servido", 135], ["Sin servir", 145], ["Merma", 125], ["Tienes", 135], ["Objetivo", 140], ["A pedir", 155]]:
+		heading.add_child(ui._fixed_label(col[0], 18, ComputerScreen.FAINT, col[1]))
+	for id in plan.consumo:
+		var row := ui._row()
+		var ing: Dictionary = sim.ingredients[id]
+		row.add_child(ui._fixed_label("%s (%s)" % [ing.nombre, ing.unidad], 20, ComputerScreen.TEXT, 320))
+		row.add_child(ui._fixed_label(ComputerScreen._amount(plan.consumo[id]), 20, ComputerScreen.DIM, 135))
+		row.add_child(ui._fixed_label(ComputerScreen._amount(plan.sin_servir[id]), 20, ComputerScreen.DIM, 145))
+		row.add_child(ui._fixed_label(ComputerScreen._amount(plan.desecho.get(id, 0.0)), 20, ComputerScreen.DIM, 125))
+		row.add_child(ui._fixed_label(ComputerScreen._amount(sim.inventory.amount(id)), 20, ComputerScreen.DIM, 135))
+		row.add_child(ui._fixed_label(ComputerScreen._amount(targets.get(id, 0.0)), 20, ComputerScreen.TEXT, 140))
+		row.add_child(ui._fixed_label(ComputerScreen._amount(order.get(id, 0.0)), 20, ComputerScreen.ACCENT, 155))
+		if sim.fixed_stock_targets.has(id):
+			row.add_child(ui._chip("Fijo", ComputerScreen.MUTED))
 
 
 # --- Guardar --------------------------------------------------------------------------------

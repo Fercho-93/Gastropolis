@@ -84,6 +84,15 @@ Para preparar tortilla, croquetas y bravas, añade un **Fogoncillo de barra** en
 **Pruebas → Bar de tapas con terraza** o **Pruebas → Bar con fogoncillo**.
 En **Pedidos** pulsa **Fijar** para conservar la cantidad de un ingrediente aunque
 cambies la carta. **Usar carta** vuelve a calcularla a partir de las recetas.
+
+Abre **Turno** desde la barra o la oficina para ver qué pedidos tardan más,
+los pasos que da el personal y el ambiente de cada mesa y taburete. En
+**Construir → Ambiente** puedes ver el ruido y la temperatura con el local lleno.
+El lavado a mano está incluido. En **Vitrina y tandas** o **Cocina** puedes
+comprar más vasos y platos. **Carta y precios** permite comprobar las opciones
+para distintos clientes. Tras el primer servicio, consulta en **Pedidos** qué
+conviene comprar para el próximo reparto.
+
 [Guía de construcción](docs/CONSTRUCCION.md) · [Cómo organizar el servicio](docs/SERVICIO.md).
 
 Si montas un restaurante, elige los platos en **Carta**, mira qué falta y a qué proveedor se lo

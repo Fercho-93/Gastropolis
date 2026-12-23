@@ -199,6 +199,19 @@ static func build(root: Node3D, style: String, ghost: bool) -> bool:
 			for x in [-0.215, 0.215]:
 				Shapes.panel(root, Vector3(0.4, 0.62, 0.025), 0.05, 0.01, Vector3(x, 0.43, 0.452), _enamel(BRIGHT, 0.07), ghost)
 				_handle(root, Vector3(x * 0.35, 0.54, 0.462), 0.18, false, ghost)
+		"lavavasos":
+			# Puerta ahumada, cesta de vasos y escurridor de acero sobre el bajo.
+			_body(root, TOP - 0.03, _enamel(BRIGHT), ghost)
+			_worktop(root, BRIGHT, ghost)
+			Shapes.panel(root, Vector3(0.82, 0.55, 0.04), 0.06, 0.014, Vector3(0, 0.37, 0.452), STEEL, ghost)
+			Shapes.panel(root, Vector3(0.72, 0.36, 0.025), 0.045, 0.01, Vector3(0, 0.33, 0.478), Color("254454"), ghost)
+			_handle(root, Vector3(0, 0.58, 0.468), 0.55, true, ghost)
+			Shapes.panel(root, Vector3(0.82, 0.12, 0.03), 0.04, 0.01, Vector3(0, 0.755, 0.455), BLACK, ghost)
+			for k in 3:
+				FurnitureModels._glow(FurnitureModels._sphere(root, 0.018, Vector3(0.1 + 0.07 * k, 0.755, 0.47), Color("6bdfdf"), ghost), ghost)
+			Shapes.pad(root, Vector3(0.78, 0.05, 0.54), 0.04, 0.012, Vector3(0, TOP + 0.026, -0.07), Color("208b99"), ghost)
+			for k in 12:
+				_glass(root, Vector3(-0.27 + (k % 4) * 0.18, TOP + 0.05, -0.24 + (k / 4) * 0.17), ghost)
 		"lavavajillas":
 			_body(root, TOP - 0.03, _enamel(BRIGHT), ghost)
 			_worktop(root, BRIGHT, ghost)

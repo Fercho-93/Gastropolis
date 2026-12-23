@@ -41,6 +41,8 @@ const TESTS := [
 	"res://tests/test_acabados_posiciones.gd", "res://tests/test_puertas_posiciones.gd",
 	"res://tests/test_plantillas_posiciones.gd", "res://tests/test_entrada_abierta.gd",
 	"res://tests/test_servicio_local.gd",
+	"res://tests/test_vajilla.gd", "res://tests/test_prevision.gd",
+	"res://tests/test_dietas.gd", "res://tests/test_turno.gd",
 ]
 
 

@@ -10,10 +10,12 @@ const CATEGORIES := ["bebida", "entrante", "principal", "postre", "cafe"]
 const FOOD := ["entrante", "principal", "postre"]
 
 var sim: RestaurantSim
+var diets: DietaryMenu
 
 
-func _init(restaurant: RestaurantSim) -> void:
+func _init(restaurant: RestaurantSim, profiles: Dictionary = {}) -> void:
 	sim = restaurant
+	diets = DietaryMenu.new(profiles, sim.recipes, sim.ingredients)
 
 
 func category(recipe_id: String) -> String:
@@ -87,8 +89,9 @@ func has_mains() -> bool:
 	return false
 
 
-## ¿Se puede servir ahora? (en la carta, con equipo e ingredientes).
-func available(recipe_id: String) -> bool:
+## Para identificar una falta de género comprobamos si, con existencias,
+## habría sido posible servir el plato con el mismo equipo y personal.
+func available(recipe_id: String, ignore_stock := false) -> bool:
 	if not sim.menu.has(recipe_id) or not sim.can_cook(recipe_id):
 		return false
 	if sim.prepared.count(recipe_id) > 0:
@@ -98,15 +101,107 @@ func available(recipe_id: String) -> bool:
 	if hot_snack(recipe_id) and not sim.layout.kitchen_works() and sim.cooks().is_empty() \
 			and sim.manager.covering not in ["cocina", "todo"]:
 		return false
-	return sim.inventory.can_make(sim.recipes[recipe_id])
+	return ignore_stock or sim.inventory.can_make(sim.recipes[recipe_id])
 
 
 ## ¿Hay algo de esa categoría en la carta que se pueda servir ahora?
-func offers(cat: String) -> bool:
+func offers(cat: String, who: Neighbor = null, child := false) -> bool:
 	for recipe_id in sim.menu:
-		if category(recipe_id) == cat and available(recipe_id):
+		if category(recipe_id) == cat and compatible(recipe_id, who, child) and available(recipe_id):
 			return true
 	return false
+
+
+## Se revisa la receta incluso si ya está hecha. Toda la mesa debe poder
+## probar un entrante compartido antes de pedirlo.
+func compatible(id: String, who: Neighbor = null, child := false, shared: Array = []) -> bool:
+	if not sim.recipes.has(id) or (child and sim.recipes[id].get("alcohol", false)):
+		return false
+	if who != null and not diets.allows(id, who.diet):
+		return false
+	for mind in shared:
+		if not compatible(id, mind.who, mind.is_child):
+			return false
+	return true
+
+
+## Se compara la misma ronda que pedirán. Una bebida no sustituye al plato,
+## pero si el local solo ofrece bebidas, esas son las opciones que cuentan.
+func meal_categories() -> Array[String]:
+	if has_mains():
+		return ["principal", "entrante"]
+	for id in sim.menu:
+		if category(id) in FOOD:
+			return ["entrante", "postre"]
+	return ["bebida", "cafe"]
+
+
+func meal_options(diet: String, ready_only := false) -> Array[String]:
+	var options: Array[String] = []
+	var categories := meal_categories()
+	for id in sim.menu:
+		if category(id) in categories and diets.allows(id, diet) and (not ready_only or available(id)):
+			options.append(id)
+	return options
+
+
+func diet_summary() -> String:
+	var missing: Array[String] = []
+	if not sim.menu.is_empty():
+		for diet in diets.profiles:
+			if meal_options(diet).is_empty():
+				missing.append(diets.name_of(diet).to_lower())
+	return "" if missing.is_empty() else "Faltan opciones en la carta · " + ", ".join(missing)
+
+
+func person_options(mind: CustomerMind) -> String:
+	if mind == null or mind.who == null or mind.who.diet == "":
+		return ""
+	var diet := mind.who.diet
+	var head := diets.name_of(diet) + " · "
+	if mind.marks.has("sin_opcion"):
+		return head + "No encontró una opción en la carta"
+	if mind.main_dish != "":
+		return head + "Ha pedido " + String(sim.recipes[mind.main_dish]["nombre"]).to_lower()
+	var options := meal_options(diet, true)
+	if options.is_empty():
+		return head + ("Sin opciones en la carta" if meal_options(diet).is_empty() else "Sin opciones disponibles ahora")
+	var names: Array[String] = []
+	for id in options:
+		names.append(sim.recipes[id]["nombre"])
+	return head + "Puede pedir " + ", ".join(names).to_lower()
+
+
+## El género agotado se registra aparte en la previsión de compras.
+func note_unmet(g: CustomerGroup) -> bool:
+	var unmet := false
+	for mind in g.minds:
+		if mind.who == null or mind.who.diet == "" or mind.main_dish != "" or sim.menu.is_empty():
+			continue
+		if not meal_options(mind.who.diet).is_empty():
+			continue
+		unmet = true
+		if mind.marks.has("sin_opcion"):
+			continue
+		sim.customers.moment(g, "sin_opcion", mind.member)
+		var missed: Dictionary = sim.day_stats.get("sin_opcion", {})
+		var name := diets.name_of(mind.who.diet)
+		missed[name] = int(missed.get(name, 0)) + 1
+		sim.day_stats["sin_opcion"] = missed
+	return unmet
+
+
+func can_invite(g: CustomerGroup, birthday := false) -> bool:
+	for who in g.people:
+		if who == null or who.diet == "":
+			continue
+		if birthday:
+			# La tarta de celebración se compra aparte y es para toda la mesa.
+			if not compatible(sim.customers.ai.visit("tarta_cumple", ""), who):
+				return false
+		elif not offers("postre", who):
+			return false
+	return true
 
 
 func average_price(cat: String) -> float:
@@ -123,17 +218,15 @@ func average_price(cat: String) -> float:
 ## prefiere sus favoritos y evita lo que se sale de su presupuesto (solo en el principal: una
 ## bebida o un café no se miran tanto). Los niños no beben alcohol; de noche se bebe más vino
 ## y cerveza. Devuelve "" si no hay nada.
-func choose(cat: String, who: Neighbor = null, child := false) -> String:
+func choose(cat: String, who: Neighbor = null, child := false, shared: Array = []) -> String:
 	var options: Array[String] = []
 	var weights: Array[float] = []
 	var total := 0.0
 	var night := sim.hour() >= 20
 	for recipe_id in sim.menu:
-		if category(recipe_id) != cat or not available(recipe_id):
+		if category(recipe_id) != cat or not compatible(recipe_id, who, child, shared) or not available(recipe_id):
 			continue
 		var recipe: Dictionary = sim.recipes[recipe_id]
-		if child and recipe.get("alcohol", false):
-			continue
 		var price := float(sim.menu[recipe_id])
 		var value: float = float(recipe["precio_sugerido"]) * sim.price_level / price
 		var sensitivity := 2.0
@@ -172,7 +265,8 @@ func order_round(g: CustomerGroup) -> Array[Dictionary]:
 			if not has_mains():
 				return _snacks(g)
 			for mind in g.minds:
-				var dish := _take("principal", mind.who, mind.is_child, mind.member)
+				var alternative := "entrante" if mind.who != null and mind.who.diet != "" else ""
+				var dish := _take("principal", mind.who, mind.is_child, mind.member, alternative)
 				if not dish.is_empty():
 					mind.main_dish = dish["receta"]
 					list.append(dish)
@@ -185,7 +279,7 @@ func order_round(g: CustomerGroup) -> Array[Dictionary]:
 			hungry /= maxf(1.0, g.minds.size())
 			if g.size >= int(ai.visit("entrante_desde", 3)) and sim.rng.randf() < float(ai.visit("entrante_prob", 0.55)) * (0.6 + hungry):
 				for i in ceili(g.size / 4.0):
-					var starter := _take("entrante", null, false, -1)
+					var starter := _take("entrante", null, false, -1, "", g.minds)
 					if not starter.is_empty():
 						list.append(starter)
 			# Si no pidieron antes las bebidas, las piden ahora con la comida.
@@ -209,18 +303,20 @@ func order_round(g: CustomerGroup) -> Array[Dictionary]:
 func _snacks(g: CustomerGroup) -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	for mind in g.minds:
-		var snack := _take("entrante", mind.who, mind.is_child, mind.member)
-		if snack.is_empty():
-			snack = _take("postre", mind.who, mind.is_child, mind.member)
+		var snack := _take("entrante", mind.who, mind.is_child, mind.member, "postre")
 		if not snack.is_empty():
 			mind.main_dish = snack["receta"]
 			list.append(snack)
 		if g.rounds_done.has("bebidas"):
+			# Sus acompañantes ya tienen bebida. Si no había ninguna para
+			# este comensal, aún puede pedir su café con la tapa.
+			if mind.served_at < 0.0 and not mind.is_child and mind.who != null and mind.who.diet != "" \
+					and not offers("bebida", mind.who) and offers("cafe", mind.who):
+				list.append(_take("cafe", mind.who, false, mind.member))
 			continue
 		var coffee := not mind.is_child and sim.rng.randf() < float(sim.customers.ai.visit("cafe_prob", 0.15))
-		var drink := _take("cafe" if coffee else "bebida", mind.who, mind.is_child, mind.member)
-		if drink.is_empty() and not mind.is_child:
-			drink = _take("bebida" if coffee else "cafe", mind.who, false, mind.member)
+		var other := "" if mind.is_child else ("bebida" if coffee else "cafe")
+		var drink := _take("cafe" if coffee else "bebida", mind.who, mind.is_child, mind.member, other)
 		if not drink.is_empty():
 			list.append(drink)
 	return list
@@ -238,9 +334,15 @@ func _drinks(g: CustomerGroup, list: Array[Dictionary], chance: float) -> void:
 ## Elige y lo saca de la despensa (así dos del mismo grupo no cuentan con el mismo huevo) o de
 ## los platos ya hechos, si queda alguno. Devuelve la línea del pedido: {receta, quien} y, si ya
 ## estaba hecho, {hecho, calidad, dia}; si no, los puntos que da el género {genero}. {} = nada.
-func _take(cat: String, who: Neighbor, child: bool, member: int) -> Dictionary:
-	var recipe_id := choose(cat, who, child)
+func _take(cat: String, who: Neighbor, child: bool, member: int, alternative := "", shared: Array = []) -> Dictionary:
+	var recipe_id := choose(cat, who, child, shared)
+	if recipe_id == "" and alternative != "":
+		recipe_id = choose(alternative, who, child, shared)
 	if recipe_id == "":
+		var categories: Array[String] = [cat]
+		if alternative != "":
+			categories.append(alternative)
+		sim.forecast.shortage(categories, who, child, member, shared)
 		return {}
 	var line := { "receta": recipe_id, "quien": member }
 	var portion: Dictionary = sim.prepared.take(recipe_id)

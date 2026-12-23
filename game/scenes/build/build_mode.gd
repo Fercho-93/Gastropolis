@@ -75,6 +75,7 @@ var carrying := false
 ## (como las vistas de los juegos de ciudades) y sale sola al colocar o mover un mueble,
 ## que es cuando importa ver cómo cambia.
 var show_ambience := false
+var ambience_layer := "ambiente"
 var _grab_offset := Vector2i.ZERO
 ## Ampliación del local que se está preparando: columnas y filas de más.
 ## Fila adonde se quiere llevar la puerta de la calle (herramienta Puerta).
@@ -1782,8 +1783,9 @@ func refresh_budget() -> void:
 	_refresh()
 
 
-func set_show_ambience(on: bool) -> void:
+func set_show_ambience(on: bool, layer := "ambiente") -> void:
 	show_ambience = on
+	ambience_layer = layer
 	_refresh()
 
 
@@ -1864,22 +1866,47 @@ func _refresh() -> void:
 
 ## Mapa de ambiente: encima de cada mesa, su ambiente (rojo poco, verde mucho).
 func _draw_table_ambience() -> void:
+	if show_ambience and ambience_layer != "ambiente" and mode == Mode.NADA:
+		var env := sim.conditions
+		var full := env.frame(true)
+		for cell in env.places().values():
+			var value := env.sense(full, cell)
+			var noise := ambience_layer == "ruido"
+			var reading := value.x if noise else value.y
+			var issues := env.warnings(value)
+			var risk := issues.contains("ruido") if noise else (issues.contains("calor") or issues.contains("frío"))
+			var color := Color("2a8953")
+			if risk:
+				color = Color("3282dc") if not noise and issues.contains("frío") else Color("d63a40")
+			_ambience_number(cell, str(roundi(reading)), color)
+		return
 	for t in sim.layout.tables:
 		if t.uid == uid:
 			continue
-		var label := Label3D.new()
-		label.text = str(roundi(t.ambience))
-		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.no_depth_test = true
-		label.text = "♥ " + label.text
-		label.font_size = 72
-		label.outline_size = 22
-		label.pixel_size = 0.0055
-		var k := clampf((t.ambience - 35.0) / 50.0, 0.0, 1.0)
-		label.modulate = Color("e5484d").lerp(Color("f2b233"), minf(1.0, k * 2.0)).lerp(Color("2fa84f"), maxf(0.0, k * 2.0 - 1.0))
-		label.outline_modulate = Color.WHITE
-		label.position = Vector3(t.cell.x, 1.05, t.cell.y)
-		_tiles.add_child(label)
+		_ambience_score(t.cell, t.ambience)
+	if mode == Mode.NADA:
+		for seat in sim.layout.counter_seats():
+			_ambience_score(seat, sim.layout.ambiente)
+
+
+func _ambience_score(at: Vector2i, score: float) -> void:
+	var k := clampf((score - 35.0) / 50.0, 0.0, 1.0)
+	var color := Color("e5484d").lerp(Color("f2b233"), minf(1.0, k * 2.0)).lerp(Color("2fa84f"), maxf(0.0, k * 2.0 - 1.0))
+	_ambience_number(at, "♥ " + str(roundi(score)), color)
+
+
+func _ambience_number(at: Vector2i, text: String, color: Color) -> void:
+	var label := Label3D.new()
+	label.text = text
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.font_size = 72
+	label.outline_size = 22
+	label.pixel_size = 0.0075 if show_ambience and ambience_layer != "ambiente" else 0.0055
+	label.modulate = color
+	label.outline_modulate = Color.WHITE
+	label.position = Vector3(at.x, 1.05, at.y)
+	_tiles.add_child(label)
 
 
 ## Hasta dónde llega el ambiente del mueble: un halo suave en las casillas de su radio.

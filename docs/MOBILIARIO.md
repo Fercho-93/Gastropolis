@@ -38,7 +38,7 @@ y las tapas. La isla refrigerada de 2×1 combina encimera y nevera y aporta capa
 
 ### 1.1 Inventario
 
-Las siete familias de [muebles.json](../game/data/muebles.json) suman 80 artículos.
+Las siete familias de [muebles.json](../game/data/muebles.json) suman 81 artículos.
 Los adornos de pared y los acabados tienen catálogo aparte.
 
 | Bloque | Piezas | Notas |
@@ -48,7 +48,7 @@ Los adornos de pared y los acabados tienen catálogo aparte.
 | Decoración | 11 | Incluye sombrilla, biombo, acuario, carrito de postres y piano. |
 | Luces | 9 | Farolillo, lámparas de pie y de arco y seis modelos de techo. |
 | Servicio | 6 | Papelera, banco de espera, estación de camareros, sofá, aparador y sillón. |
-| Equipo | 12 | Seis piezas de baño, perchero, barra, fogoncillo, taburete, escritorio y estantería de despensa. |
+| Equipo | 13 | Seis piezas de baño, perchero, barra, fogoncillo, lavavasos, taburete, escritorio y estantería de despensa. |
 | Cocina | 19 | Cocción, refrigeración, preparación, lavado, campana, pases, isla y cafetera. |
 
 ### 1.2 Qué hace cada mueble en la simulación hoy
@@ -442,7 +442,7 @@ botellero de pared figuran como propuestas en la tabla.
 | 🆕 | `cafetera_espresso` | Cafetera de barra | E | encimera | 1.200 | Vende **cafés** (nuevo producto de margen alto); el gestor también recupera energía |
 | 🆕 | `grifo_cerveza` | Tirador de cerveza | E | encimera | 650 | Vende cañas; −30 % tiempo por bebida |
 | 🆕 | `vitrina_tapas` | Vitrina refrigerada | E | encimera | 780 | Vende tapas sin pasar por la cocina; Amb 1 |
-| 🆕 | `lavavasos` | Lavavasos | B | bajo barra | 420 | La barra se ensucia un 50 % menos |
+| ✅ | `lavavasos` | Lavavasos | E | 1 | 540 | 12 vasos en 2 min por ciclo, con espacio de carga delante |
 | 🆕 | `caja_registradora` | Caja registradora / TPV | B | encimera | 300 | −25 % tiempo de cobro en todo el local |
 
 Fichas:
@@ -515,8 +515,8 @@ nuevas** y los tipos de cocina del GDD (italiana, asiática, hamburguesería, as
 | ✅ | `mesa_acero_balda` | Mesa con balda y tabla | E | 1 | 520 | Vel 7 % |
 | ✅ | `estanteria_cocina` | Estantería de cocina | B | 1 | 160 | Vel 2 % (lo previsto, +20 % de despensa si no hay una grande, queda pendiente) |
 | ✅ | `fregadero` | Fregadero industrial | B | 1 | 300 | Lim +2 |
-| ✅ | `lavavajillas` | Lavavajillas | E | 1 | 950 | Lim +4 · Kw 3 |
-| ✅ | `lavavajillas_capota` | Lavavajillas de capota | P | 1 | 2.100 | Lim +6 · Vel 3 % · Kw 5 |
+| ✅ | `lavavajillas` | Lavavajillas | E | 1 | 950 | Lim +4 · hasta 16 piezas en 2,5 min |
+| ✅ | `lavavajillas_capota` | Lavavajillas de capota | P | 1 | 2.100 | Lim +6 · Vel 3 % · hasta 24 piezas en 1 min |
 | ✅ | `campana` | Campana extractora | E | techo | 700 | Lim +3 · quita el calor de 4 fuegos |
 | 🆕 | `campana_mural` | Campana mural grande | P | techo, 2 | 1.300 | Lim +5 · quita el calor de 8 fuegos |
 | ✅ | `pase` | Mostrador de pase | B | 1 | 320 | Pase de platos |
@@ -708,14 +708,14 @@ quita la luz real y se deja el brillo de la bombilla).
 |---|---|---|---|---|---|---|
 | ✅🔁 | `estanteria` | Estantería con libros | E | 2 | 220 | Amb 4 R2 · Abs 1 · contra pared |
 | ✅ | `acuario` | Acuario | P | 2 | 650 | Amb 8 R3 · niños +10 · Kw 1 · limpiar cada semana |
-| 🆕 | `biombo` | Biombo | E | 2 | 180 | Amb 2 R1 · tapa molestias (baño, cocina) en su línea |
+| ✅ | `biombo` | Biombo | E | 2 | 180 | Amb 2 R1 · reduce a la mitad el ruido que cruza el biombo |
 | 🆕 | `alfombra` | Alfombra | E | calca 2×3 | 160 | Amb 3 R2 · Abs 2 · Lim −1 |
 | 🆕 | `barril_vino` | Barril de vino | B | 1 | 120 | Amb 2 R2 · Taberna |
 | ✅ | `aparador` | Aparador con vajilla | E | 2 | 450 | Amb 3 R2 · **estación de camareros** (ver 4.12) |
 | 🆕 | `escultura` | Escultura en peana | P | 1 | 700 | Amb 6 R3 · Artistas +10 |
-| 🆕 | `chimenea` | Chimenea | P | 2 | 2.800 | Amb 8 R4 · Cal 15 R4 · contra pared |
+| ✅ | `chimenea` | Chimenea | P | 2 | 2.800 | Amb 8 R4 · encendido en Turno · el calor se disipa poco a poco |
 | 🆕 | `piano` | Piano vertical | P | 2 | 3.500 | Amb 7 R4 · Música en vivo si hay pianista (evento) |
-| 🆕 | `gramola` | Gramola | P | 1 | 1.600 | Amb 5 R3 · música · Retro · ruido +1 |
+| ✅ | `gramola` | Gramola | P | 1 | 1.600 | Amb 5 R3 · apagada, suave o alta · ruido en sala y molestias vecinales |
 | 🆕 | `carrito_postres` | Carrito de postres | E | 1 | 380 | +10 % pedidos de postre en su radio |
 | 🆕 | `maquina_chicles` | Máquina de bolas | B | 1 | 90 | Niños +5 · da 1-2 € al día |
 

@@ -1,6 +1,17 @@
 {
 	"_comentario": "IA de los clientes (docs/IA_PERSONAJES.md, fases 1 y 2). Necesidades de 0 a 100 (100 = cubierta); ritmos en puntos por minuto de juego. Los momentos valen puntos de satisfacción (40 puntos = todo el ánimo).",
 	"pensar_cada": [0.5, 1.0],
+	"_dietas": "Pesos de juego para los vecinos y los visitantes. El resto no declara restricciones. Se utilizan los ingredientes del juego y no se simulan las trazas.",
+	"dietas": {
+		"vegetariana": { "nombre": "Vegetariana", "evita": ["carne", "crustáceos"], "parte": 0.045 },
+		"vegana": { "nombre": "Vegana", "evita": ["carne", "crustáceos", "leche", "huevo"], "parte": 0.025 },
+		"sin_gluten": { "nombre": "Sin gluten", "evita": ["gluten"], "parte": 0.025 },
+		"sin_leche": { "nombre": "Sin leche", "evita": ["leche"], "parte": 0.025 },
+		"sin_huevo": { "nombre": "Sin huevo", "evita": ["huevo"], "parte": 0.015 },
+		"sin_crustaceos": { "nombre": "Sin crustáceos", "evita": ["crustáceos"], "parte": 0.01 },
+		"sin_frutos": { "nombre": "Sin frutos de cáscara", "evita": ["frutos de cáscara"], "parte": 0.015 },
+		"sin_sulfitos": { "nombre": "Sin sulfitos", "evita": ["sulfitos"], "parte": 0.005 }
+	},
 	"_banos": "Minutos que se tarda: en una cabina o inodoro, en un urinario y en lavarse las manos. Con urinarios libres, los hombres los prefieren con esa probabilidad.",
 	"banos": { "cabina": [1.2, 2.4], "urinario": [0.7, 1.2], "lavarse": [0.4, 0.8], "prefiere_urinario": 0.7 },
 	"necesidades": {
@@ -49,6 +60,7 @@
 		"prisa": 1.5, "con_ganas": 0.4
 	},
 	"visita": {
+		"tarta_cumple": "tarta_queso",
 		"pedir_al_traer_bebidas": 0.8,
 		"paciencia_otra_ronda": 0.6,
 		"pedir_todo_junto": 0.65,
@@ -93,6 +105,7 @@
 		"copa_barra": { "texto": "Tomó algo en la barra", "valor": 1.2, "en_satisfaccion": true, "recuerdo": "La espera en la barra fue agradable" },
 		"barra_sin_bebida": { "texto": "La barra sin bebidas", "valor": -1.2, "en_satisfaccion": true, "recuerdo": "En la barra no quedaba nada" },
 		"sin_postre": { "texto": "Se quedó sin postre", "valor": -2, "en_satisfaccion": true, "recuerdo": "No quedaba lo que quería" },
+		"sin_opcion": { "texto": "Sin opción para su dieta", "valor": -8, "en_satisfaccion": true, "recuerdo": "La carta no se adaptaba a mi dieta" },
 		"cumpleanos": { "texto": "Están de cumpleaños", "valor": 4, "recuerdo": "Celebró un cumpleaños" },
 		"buena_charla": { "texto": "Buena conversación", "valor": 3, "duracion": 20, "recuerdo": "Qué buen rato de charla" },
 		"aburrido": { "texto": "Se aburre", "valor": -3, "duracion": 10, "recuerdo": "Se aburrió" },

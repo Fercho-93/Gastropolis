@@ -34,7 +34,7 @@ const CANDIDATE_NAMES := ["Carmen", "Javier", "Rocío", "Álvaro", "Nuria", "Hug
 const CANDIDATES_PER_DAY := 3
 ## Tareas de sala que se reparten entre el personal y su prioridad (menos = antes).
 const WAITER_PRIORITY := { "servir": 0, "cobrar": 1, "acomodar": 2, "cocinar": 2.5, "pedido": 3,
-	"recoger_mesa": 4, "fregar": 5, "barra": 2, "limpiar_barra": 6, "limpiar_bano": 5.5, "guardar": 4.5 }
+	"recoger_mesa": 4, "fregar": 5, "barra": 2, "limpiar_barra": 6, "limpiar_bano": 5.5, "guardar": 4.5, "lavar": 5 }
 ## Cuando cocina el gestor, cada plato pasa por tres pasos: preparar (cortar, sofreír: con
 ## él delante), hacerse solo en el fuego/horno/plancha y recogerlo al terminar.
 ## Parte del tiempo de un plato que es de preparación (el resto se hace solo).
@@ -53,7 +53,7 @@ const COLLECT_DISTANCE := 2.0
 const ORDER_REMINDER_HOUR := RESTOCK_HOUR - 1
 ## Lo máximo que se puede ahorrar de tiempo de cocina con equipo.
 const MAX_KITCHEN_SPEED := 0.25
-const CLEANING_TASKS := ["recoger_mesa", "fregar", "limpiar_barra", "limpiar_bano"]
+const CLEANING_TASKS := ["recoger_mesa", "fregar", "limpiar_barra", "limpiar_bano", "lavar"]
 ## Manchas en el suelo como mucho (y cuánto restan a la limpieza cada una).
 const MAX_STAINS := 12
 const REGULAR_NAMES := ["Don Ramón", "Doña Encarna", "Pepe el del quiosco", "Sofía", "Tomás", "Luisa"]
@@ -107,6 +107,7 @@ var manager: Manager
 var groups: Array[CustomerGroup] = []
 ## La visita de los clientes y su IA (customers.gd, customer_ai.gd).
 var customers: Customers
+var dishware: Dishware
 ## Platos pendientes de empezar: [{grupo, receta}]
 var kitchen_queue: Array[Dictionary] = []
 var inventory := Inventory.new()
@@ -198,12 +199,14 @@ var _next_group_id := 1
 ## IA del personal (docs/IA_PERSONAJES.md, fases 4 y 5): tareas de los camareros, vida propia
 ## (necesidades, descansos, relaciones) y cocina. Datos en personal_ia.json y rasgos_personal.json.
 var staff_ai: StaffAI
+var conditions: RoomConditions
 var staff_life: StaffLife
 var kitchen: Kitchen
 ## El camino de la comida (GDD 5.5): a quién se compra, cómo se guarda y lo que hay ya hecho.
 ## Datos en proveedores.json y despensa.json.
 var suppliers: Suppliers
 var pantry: Pantry
+var forecast: PurchaseForecast
 var prepared: PreparedDishes
 ## Rasgos de carácter del personal: id -> datos.
 var staff_traits: Dictionary = {}
@@ -220,6 +223,7 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 	customers = Customers.new(self, data.get("clientes_ia", {}), data.get("acciones_clientes", []))
 	var start: Dictionary = data["start"]
 	layout = RestaurantLayout.new(start["local"], data.get("muebles", {}), data.get("acabados", {}))
+	conditions = RoomConditions.new(self, data.get("ambiente_local", {}))
 	demand = Demand.new(data["demand"])
 	finances = Finances.new(float(start["dinero_inicial"]))
 	opening_hour = int(start["hora_apertura"])
@@ -231,7 +235,7 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 		demand = Demand.new(barrio)
 		fixed_costs["alquiler"] = float(barrio["alquiler_dia"])
 		price_level = float(barrio["nivel_precios"])
-		population = Population.new(barrio, data["perfiles"], data["rasgos"], rng, data.get("vida_barrio", {}))
+		population = Population.new(barrio, data["perfiles"], data["rasgos"], rng, data.get("vida_barrio", {}), customers.orders.diets)
 		street = StreetCrowd.new(hash([rng.seed, "calle"]))
 		competition = Competition.new(barrio.get("competencia", []), data["perfiles"])
 		rules = barrio.get("normativa", {})
@@ -259,6 +263,8 @@ func _init(data: Dictionary, start_minutes: float, random_seed: int = -1) -> voi
 	kitchen = Kitchen.new(self, staff_cfg.get("cocina", {}))
 	suppliers = Suppliers.new(self, data.get("proveedores", {}))
 	pantry = Pantry.new(self, data.get("despensa", {}))
+	dishware = Dishware.new(self, data.get("despensa", {}).get("vajilla", {}))
+	forecast = PurchaseForecast.new(self)
 	prepared = PreparedDishes.new(self, data.get("despensa", {}).get("tandas", {}))
 	for d in start["personal"]:
 		var member := StaffMember.new(d, staff.size() + 1, layout.waiter_homes[0])
@@ -284,7 +290,9 @@ func update(dt: float) -> void:
 		_deliver_order()
 	pantry.update_boxes()
 	_spawn_customers(dt)
+	conditions.update(dt)
 	_update_groups(dt)
+	dishware.update(dt)
 	_update_waiters(dt)
 	_update_cooks(dt)
 	_update_manager_dishes(dt)
@@ -456,6 +464,8 @@ func order_manager_talk(entity, member: int = 0) -> void:
 ## El gestor deja lo que estaba haciendo (levantarse, terminar la conversación).
 func stop_manager() -> void:
 	_end_talk()
+	if not manager.task.is_empty():
+		_end_waiter_task(manager)
 	manager.stop()
 
 
@@ -670,7 +680,7 @@ func _unblock(m: Mover, key: String) -> void:
 			sides[j] = tmp
 		for d in sides:
 			var c := m.last_cell + d
-			if layout.can_stand(c) and cell_free_for(c, key) and not others.has(c) and not layout.find_path(c, m.goal).is_empty():
+			if layout.can_step(m.last_cell, c) and cell_free_for(c, key) and not others.has(c) and not layout.find_path(c, m.goal).is_empty():
 				m.path.clear()
 				m.path.append(c)
 				return
@@ -756,6 +766,7 @@ func _update_manager_energy(dt: float) -> void:
 	var drain: float = ENERGY_DRAIN["base"]
 	if m.state == Manager.State.TRABAJANDO:
 		drain += ENERGY_DRAIN["trabajando"]
+		drain *= conditions.manager_effort
 	elif m.mover.is_moving():
 		drain += ENERGY_DRAIN["andando"]
 	if m.state == Manager.State.USANDO and m.using == "cafetera":
@@ -800,8 +811,9 @@ func _update_manager_work(dt: float) -> void:
 		if manager.task.is_empty() and manager.state == Manager.State.TRABAJANDO and manager.covering == "":
 			manager.state = Manager.State.LIBRE
 		return
-	# Si le han pedido paso estando libre, se aparta.
-	if manager.state == Manager.State.LIBRE and manager.mover.is_moving():
+	# Al ceder el paso puede quedarse sin ruta en un hueco provisional.
+	# Debe seguir buscando su destino hasta llegar o bloqueará el pasillo.
+	if manager.state == Manager.State.LIBRE and not manager.mover.arrived():
 		_walk(manager.mover, "m", dt)
 		return
 	var target: Dictionary = manager.talk_target
@@ -837,7 +849,7 @@ func _manager_tasks() -> Array:
 			return ["guardar"]
 		"todo":
 			return ["servir", "cobrar", "acomodar", "pedido", "cocinar", "barra", "guardar"] + CLEANING_TASKS
-	return ["servir", "cobrar", "acomodar", "pedido", "limpiar_barra"]
+	return ["servir", "cobrar", "acomodar", "pedido", "limpiar_barra", "recoger_mesa", "lavar"]
 
 
 func _end_talk() -> void:
@@ -903,6 +915,8 @@ func buy_furniture(tipo: String, cell: Vector2i, rot: int, variant: String = "")
 
 ## Un mueble que no se puede tocar ahora mismo (una mesa con gente...): el motivo, o "".
 func furniture_locked(uid: int) -> String:
+	if dishware.busy(uid):
+		return "Espera a que termine el lavado"
 	var item := layout.furniture_by_uid(uid)
 	var def: Dictionary = layout.catalog.get(item.get("tipo", ""), {})
 	if def.has("objeto") and def["objeto"] in [manager.using, manager.target_object] \
@@ -1079,6 +1093,7 @@ func notify_layout_changed() -> void:
 ## Tras una reforma, quien iba andando recalcula su camino con los muebles nuevos (y el
 ## personal va a su puesto, que puede haber cambiado: un fogón nuevo, el pase movido...).
 func _after_layout_change() -> void:
+	conditions.invalidate()
 	# Al reformar se limpia el suelo que ha quedado cubierto o sin acceso.
 	# La tarea de fregar termina en cuanto desaparece la mancha.
 	for c in stains.keys():
@@ -1113,7 +1128,9 @@ func _allowed_for(w) -> Array:
 			tasks.append("acomodar")
 		if not _has_role("limpieza"):
 			tasks.append_array(["recoger_mesa", "fregar", "limpiar_bano"])
-			if not _has_role("barra") and has_counter_service():
+			if not tasks.has("lavar"):
+				tasks.append("lavar")
+			if not _has_role("barra") and (has_counter_service() or dishware.bar_waiting()):
 				tasks.append("limpiar_barra")
 	if tasks.is_empty():
 		tasks = ["__ninguna__"]
@@ -1864,7 +1881,8 @@ func _update_rules(previous: float, dt: float) -> void:
 		for g in groups:
 			if g.state != CustomerGroup.State.SALIENDO and g.state != CustomerGroup.State.FUERA:
 				people += g.size * (1.8 if g.has_trait("ruidoso") else 1.0)
-		_noise += people * dt
+		if people > 0.0:
+			_noise += (people + conditions.music_noise()) * dt
 	if floori(previous / 60.0) != floori(minutes / 60.0):
 		if _noise > 0.0 and rng.randf() < noise_complaint_chance(_noise):
 			_noise_complaint()
@@ -2552,6 +2570,7 @@ func set_portions(amount: int) -> void:
 
 
 func _refresh_stock_targets() -> void:
+	forecast.reset()
 	var suggested := _menu_targets()
 	for id in stock_targets.keys():
 		if id != "bebidas" and not suggested.has(id):
@@ -2580,6 +2599,7 @@ func needs_order() -> bool:
 ## Cantidad que se quiere tener de un ingrediente tras cada pedido.
 func set_stock_target(ingredient_id: String, amount: float) -> void:
 	if stock_targets.has(ingredient_id):
+		forecast.previous.erase(ingredient_id)
 		stock_targets[ingredient_id] = maxf(0.0, amount)
 		# Las bebidas de espera tienen un objetivo propio, independiente de la carta.
 		if ingredient_id != "bebidas":
@@ -2596,6 +2616,7 @@ func reset_stock_target(ingredient_id: String) -> void:
 func _deliver_order() -> void:
 	if ordering_automatic() or order_placed:
 		suppliers.deliver(true)
+	forecast.reset()
 	order_placed = false
 
 
@@ -2613,6 +2634,7 @@ func _close_day() -> void:
 	refresh_candidates()
 	_warned_no_drinks = false
 	bar_dirty = 0  # El servicio de limpieza de la noche también deja la barra impecable.
+	dishware.close_day()
 	wc_dirt.clear()
 	rooms_changed.emit()
 	# Por la noche el gestor descansa.
@@ -2637,6 +2659,7 @@ func _close_day() -> void:
 	# Lo caducado y lo que no cabe se tira: se ve en el informe del día.
 	prepared.close_day(day_stats["platos"], was_open)
 	pantry.close_day()
+	forecast.close_day()
 	var report := finances.close_day()
 	var served: int = day_stats["grupos_servidos"]
 	report.merge(day_stats)
@@ -2654,6 +2677,7 @@ func _close_day() -> void:
 
 func _reset_day_stats() -> void:
 	day_stats = {
+		"servicio": ServiceLog.empty(),
 		"grupos_servidos": 0,
 		"clientes_servidos": 0,
 		"grupos_perdidos": 0,
@@ -2662,9 +2686,16 @@ func _reset_day_stats() -> void:
 		"propinas_personal": 0.0,
 		"platos": {},
 		"platos_tirados": 0,
+		"piezas_lavadas": 0,
+		"minutos_sin_vajilla": 0.0,
+		"coste_lavado": 0.0,
 		# Género y platos hechos que se han echado a perder (en euros y qué ha sido).
 		"merma": 0.0,
 		"merma_detalle": {},
+		"raciones_caducadas": {},
+		"raciones_servidas": {},
+		"faltas_genero": 0,
+		"agotados": {},
 		"platos_caducados": 0,
 		"platos_preparados": 0,
 		"invitaciones": 0.0,

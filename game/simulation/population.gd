@@ -23,16 +23,18 @@ var profiles: Dictionary
 var traits: Dictionary
 ## Vida del barrio (vida_barrio.json): vínculos, cómo se forman los grupos, boca a boca, calle.
 var social: Dictionary = {}
+var diets: DietaryMenu
 ## Parejas, familias, pandillas y compañeros de trabajo.
 var ties := SocialTies.new()
 
 
 ## barrio: de barrios.json. profiles/traits: id -> diccionario. social: vida_barrio.json.
-func _init(barrio_data: Dictionary, profile_data: Dictionary, trait_data: Dictionary, rng: RandomNumberGenerator, social_data: Dictionary = {}) -> void:
+func _init(barrio_data: Dictionary, profile_data: Dictionary, trait_data: Dictionary, rng: RandomNumberGenerator, social_data: Dictionary = {}, dietary_menu: DietaryMenu = null) -> void:
 	barrio = barrio_data
 	profiles = profile_data
 	traits = trait_data
 	social = social_data
+	diets = dietary_menu
 	for i in int(barrio["vecinos"]):
 		neighbors.append(_make_neighbor(i, rng))
 	# Los vínculos salen de su propio generador (derivado de la semilla) para no alterar el
@@ -63,6 +65,8 @@ func _make_neighbor(index: int, rng: RandomNumberGenerator, profile_weights: Dic
 	var likes: Array = n.profile["gustos"].duplicate()
 	while n.favorites.size() < 2 and not likes.is_empty():
 		n.favorites.append(likes.pop_at(rng.randi() % likes.size()))
+	if diets != null:
+		diets.assign(n, float(hash([rng.seed, index, n.nombre, "dieta"]) & 0x7fffffff) / 2147483648.0)
 	return n
 
 

@@ -109,7 +109,7 @@ func _add_counter_orders(wanted: Dictionary) -> void:
 			var drink := DishModels.is_drink(id)
 			var mind := g.mind_of(i)
 			if mind != null:
-				var left := mind.drink_left if drink and id != "cafe" else mind.eat_left
+				var left := mind.drink_left if drink and sim.customers.orders.category(id) == "bebida" else mind.eat_left
 				if left <= 0.0:
 					continue
 			var cell := g.table.counter_cells[i]
@@ -129,10 +129,7 @@ func _add_owner(wanted: Dictionary, id: int, home: Vector2i, tickets: Array, ste
 		if t.get("listo", false):
 			at = sim.kitchen.appliance("fuego", id, home)
 		else:
-			var done := clampf(1.0 - float(t["tiempo"]) / maxf(0.01, float(t.get("total", t["tiempo"]))), 0.0, 1.0)
-			if gestor:
-				done = RestaurantSim.PREP_SHARE + done * (1.0 - RestaurantSim.PREP_SHARE)
-			var heat := RecipeSteps.heat_step(t["receta"], done, gestor)
+			var heat := RecipeSteps.ticket_heat(t, gestor)
 			# El que tiene entre manos ya lo dibuja BotCooking.
 			if heat.is_empty() or (busy and is_same(step.get("plato"), t) and step["sitio"] in RecipeSteps.HEAT):
 				continue

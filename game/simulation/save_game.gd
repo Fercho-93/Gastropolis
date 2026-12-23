@@ -19,7 +19,8 @@ extends RefCounted
 ## La IA de clientes, barrio y personal (vínculos, recuerdos de oídas, rasgos, necesidades,
 ## momentos y relaciones) no sube la versión: lo que falte en una partida antigua se crea
 ## al cargar (vínculos nuevos, rasgos fijos por el nombre de cada empleado, sin roces).
-const VERSION := 6
+## 7: el turno conserva el ambiente, el lavado, las dietas y el historial de compras.
+const VERSION := 7
 
 
 ## La partida en un diccionario guardable (solo tipos básicos de Godot).
@@ -41,7 +42,7 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 			for t in n.traits:
 				trait_ids.append(t["id"])
 			neighbors.append({ "id": n.id, "nombre": n.nombre, "perfil": n.profile["id"], "rasgos": trait_ids,
-					"presupuesto": n.budget, "favoritos": n.favorites.duplicate(), "opinion": n.opinion,
+					"presupuesto": n.budget, "favoritos": n.favorites.duplicate(), "opinion": n.opinion, "dieta": n.diet,
 					"visitas": n.visits, "ultima_satisfaccion": n.last_satisfaction,
 					"ultima_visita": n.last_visit_day, "recuerdos": n.memories.duplicate(),
 					"de_oidas": n.hearsay.duplicate(), "salida": n.outing_day })
@@ -72,16 +73,19 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 		"caja": { "dinero": sim.finances.money, "ingresos": sim.finances.income.duplicate(),
 				"gastos": sim.finances.expenses.duplicate() },
 		"historial": sim.history.duplicate(true),
+		"ambiente_local": sim.conditions.serialize(),
 		"costes_fijos": sim.fixed_costs.duplicate(),
 		"local_comprado": sim.property_local.duplicate(true),
 		"reputacion": sim.reputation,
 		"carta": sim.menu.duplicate(),
 		"existencias": stock,
 		"despensa": pantry,
+		"vajilla": sim.dishware.serialize(),
 		"proveedores": sim.suppliers.serialize(),
 		"platos_hechos": prepared,
 		"stock_objetivo": sim.stock_targets.duplicate(),
 		"stock_fijado": sim.fixed_stock_targets.duplicate(),
+		"prevision": sim.forecast.serialize(),
 		"raciones": sim.portions,
 		"pedido_automatico": sim.automatic_orders,
 		"pedido_hecho": sim.order_placed,
@@ -197,9 +201,11 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	sim.inventory.stock = state["existencias"].duplicate()
 	# En las partidas de antes de los proveedores no hay nada de esto: se empieza de cero.
 	sim.pantry.restore(state.get("despensa", {}))
+	sim.dishware.restore(state.get("vajilla", {}))
 	sim.suppliers.restore(state.get("proveedores", {}))
 	sim.prepared.restore(state.get("platos_hechos", {}))
 	sim.stock_targets = state["stock_objetivo"].duplicate()
+	sim.forecast.restore(state.get("prevision", {}))
 	sim.portions = int(state["raciones"])
 	if state.has("stock_fijado"):
 		sim.fixed_stock_targets = state["stock_fijado"].duplicate()
@@ -265,6 +271,7 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 					n.traits.append(traits[trait_id])
 			n.budget = float(d["presupuesto"])
 			n.favorites.assign(d["favoritos"])
+			n.diet = d.get("dieta", "")
 			n.opinion = float(d["opinion"])
 			n.visits = int(d["visitas"])
 			n.last_satisfaction = float(d["ultima_satisfaccion"])
@@ -280,6 +287,7 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 
 	sim._reset_day_stats()  # Por si la partida es de antes de que se apuntase algún dato.
 	sim.day_stats.merge(state["hoy"].duplicate(true), true)
+	sim.conditions.restore(state.get("ambiente_local", {}))
 	sim._next_group_id = int(state["siguiente_grupo"])
 	if sim.competition != null:
 		sim._update_market(true)

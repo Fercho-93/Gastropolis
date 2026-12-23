@@ -96,7 +96,15 @@ static func build(def: Dictionary, rot: int = 0, ghost: bool = false, variant: S
 		_contact_shadow(root, def)
 	if merge and not ghost:
 		# Un mismo módulo de barra cambia de aspecto al juntarlo con otro.
-		MeshMerge.merge(root, "%s|%s|%s" % [def.get("id", ""), def.get("estilo", ""), variant])
+		var key := "%s|%s|%s" % [def.get("id", ""), def.get("estilo", ""), variant]
+		# Mantener independientes las llamas y los tubos de la gramola.
+		var lights := root.get_node_or_null("Encendido") as Node3D
+		if lights != null:
+			root.remove_child(lights)
+			MeshMerge.merge(lights, key + "|luz")
+		MeshMerge.merge(root, key)
+		if lights != null:
+			root.add_child(lights)
 	_pal = {}
 	_slot_of = {}
 	return root

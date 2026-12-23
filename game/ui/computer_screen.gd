@@ -4,7 +4,7 @@ extends PanelContainer
 ## módulos de gestión. El tiempo sigue corriendo mientras está abierto (se puede pausar).
 ##
 ## El Resumen dice qué queda por hacer y lleva a cada sitio con un botón; las pestañas
-## avisan con un número cuando algo necesita atención. Teclas: 1-8 cambian de sección,
+## avisan con un número cuando algo necesita atención. Teclas: 1-9 cambian de sección,
 ## Esc cierra.
 
 signal closed
@@ -21,15 +21,17 @@ const MODULES := {
 	"personal": ["Personal", "Tu equipo y la gente que busca trabajo."],
 	"barrio": ["Barrio", "Licencia, competencia y clientela de la zona."],
 	"finanzas": ["Finanzas", "Ingresos, gastos y cómo van los últimos días."],
+	"turno": ["Turno", "Tiempos de servicio, equipo y ambiente de cada mesa."],
 }
 ## El mostrador da acceso a las gestiones del servicio sin mandar al gestor al despacho.
 const BAR_MODULES := {
 	"carta": ["Carta y precios", "Con la carta de bar, los clientes pueden comer y beber en los taburetes del mostrador."],
 	"pedidos": ["Pedidos", "Compra género y consulta el espacio que queda bajo la barra."],
 	"cocina": ["Vitrina y tandas", "Consulta las existencias durante el servicio y prepara más raciones."],
+	"turno": ["Turno", "Tiempos de servicio, equipo y ambiente de cada puesto."],
 }
 ## Secciones que cambian solas con el tiempo y se refrescan mientras se miran.
-const LIVE_MODULES := ["resumen", "pedidos", "cocina", "finanzas"]
+const LIVE_MODULES := ["resumen", "pedidos", "cocina", "finanzas", "turno"]
 
 const DESK := UiStyle.DESK
 const CARD := UiStyle.DESK_CARD
@@ -46,7 +48,7 @@ const BLUE := UiStyle.BLUE
 ## Icono de cada sección.
 const MODULE_ICONS := {
 	"resumen": "home", "carta": "fork_knife", "pedidos": "box", "cocina": "chef", "planificador": "calendar",
-	"personal": "people", "barrio": "pin", "finanzas": "coins",
+	"personal": "people", "barrio": "pin", "finanzas": "coins", "turno": "cloche",
 }
 
 var _tabs := {}
@@ -72,6 +74,7 @@ var _sliding := false
 ## Secciones con archivo propio.
 var _pantry := PantrySection.new(self)
 var _kitchen := KitchenSection.new(self)
+var _service := ShiftSection.new(self)
 
 
 func _ready() -> void:
@@ -116,7 +119,7 @@ func _ready() -> void:
 	# Menú lateral: una pestaña por sección (la elegida, amarilla), con aviso si algo
 	# necesita atención.
 	var menu := VBoxContainer.new()
-	menu.add_theme_constant_override("separation", 10)
+	menu.add_theme_constant_override("separation", 8)
 	body.add_child(menu)
 	var group := ButtonGroup.new()
 	for id in MODULES:
@@ -128,7 +131,7 @@ func _ready() -> void:
 		b.toggle_mode = true
 		b.button_group = group
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(340, 70)
+		b.custom_minimum_size = Vector2(340, 64)
 		b.add_theme_font_size_override("font_size", 25)
 		UiStyle.style_tab(b, UiStyle.BLUE, Color.WHITE, CARD, MUTED)
 		b.pressed.connect(_show.bind(id))
@@ -274,6 +277,7 @@ func _show(id: String) -> void:
 		"personal": _staff_module()
 		"barrio": _district_module()
 		"finanzas": _finances_module()
+		"turno": _service.build()
 	_target = _content
 	TouchList.prepare(_scroll)
 	_update_header()
@@ -750,6 +754,7 @@ func _menu_module() -> void:
 			head.add_child(_fixed_label(col[0], 18, FAINT, col[1]))
 		for id in on_menu:
 			_dish_row(id)
+		_diet_options(orders)
 
 	_card("Añadir platos", "Al añadir un plato, sus ingredientes pasan solos a tu lista de la compra.", "plus")
 	if others.is_empty():
@@ -772,6 +777,53 @@ func _menu_module() -> void:
 	actions.add_child(_button("Comprar equipo de cocina", "secundario", _go_build.bind("cocina"), Vector2(360, 56)))
 
 
+func _diet_options(orders: CustomerOrders) -> void:
+	var kind := "bebidas" if "bebida" in orders.meal_categories() else "platos"
+	_card("Dietas y alérgenos", "Toca una dieta para ver los %s que se pueden pedir. El juego usa los ingredientes de cada receta y no simula las trazas." % kind)
+	var buttons := HFlowContainer.new()
+	buttons.add_theme_constant_override("h_separation", 10)
+	buttons.add_theme_constant_override("v_separation", 8)
+	_target.add_child(buttons)
+	var summary := orders.diet_summary()
+	var detail := _label(summary, 20, WARN)
+	detail.visible = summary != ""
+	_target.add_child(detail)
+	for diet in orders.diets.profiles:
+		var title := orders.diets.name_of(diet)
+		var options := orders.meal_options(diet)
+		var caption := "%s · %d" % [title, options.size()]
+		var button := _button(caption, "secundario", _show_options.bind(detail, diet), Vector2(0, 52), 20)
+		buttons.add_child(button)
+
+
+func _show_options(detail: Label, diet: String) -> void:
+	var sim := Game.sim
+	var orders := sim.customers.orders
+	var categories := orders.meal_categories()
+	var names: Array[String] = []
+	var ideas: Array[String] = []
+	for id in sim.recipes:
+		if orders.category(id) not in categories or not orders.diets.allows(id, diet):
+			continue
+		var title: String = sim.recipes[id]["nombre"]
+		if sim.menu.has(id):
+			names.append(title + ("" if orders.available(id) else " (no disponible)"))
+		elif ideas.size() < 3 and sim.kitchen.missing_for(id).is_empty():
+			ideas.append(title)
+	detail.text = orders.diets.name_of(diet) + " · " + (", ".join(names) if not names.is_empty() else "Sin opciones en la carta")
+	if not ideas.is_empty():
+		detail.text += "\nPuedes añadir " + ", ".join(ideas).to_lower()
+	detail.add_theme_color_override("font_color", WARN if names.is_empty() else TEXT)
+	detail.show()
+
+
+func _diet_line(container: VBoxContainer, id: String) -> void:
+	var orders := Game.sim.customers.orders
+	var tags := orders.diets.description(id, not orders.poured(id))
+	if tags != "":
+		container.add_child(_label(tags, 18, DIM))
+
+
 func _dish_row(id: String) -> void:
 	var sim := Game.sim
 	var recipe: Dictionary = sim.recipes[id]
@@ -785,6 +837,7 @@ func _dish_row(id: String) -> void:
 	name.add_child(_label(recipe["nombre"], 24, TEXT, false))
 	var price_note := "precio normal" if absf(price - fair) < 0.6 else ("más barato de lo normal" if price < fair else "más caro de lo normal")
 	name.add_child(_label("lo normal: %s € · %s" % [_euros(fair), price_note], 17, FAINT, false))
+	_diet_line(name, id)
 	row.add_child(name)
 	row.add_child(_stepper(_euros(price) + " €", 230,
 			func():
@@ -854,6 +907,7 @@ func _new_dish_row(id: String) -> void:
 	if sim.customers.orders.hot_snack(id):
 		equipment = "Fogoncillo o cocina"
 	name.add_child(_label(equipment + (" · se puede adelantar" if sim.prepared.can_prepare(id) else ""), 17, FAINT, false))
+	_diet_line(name, id)
 	row.add_child(name)
 	row.add_child(_fixed_label("se suele cobrar %s €" % _euros(_fair_price(id)), 20, DIM, 230))
 	row.add_child(_fixed_label("coste %s €" % _euros(sim.suppliers.dish_cost(recipe)), 20, DIM, 170))

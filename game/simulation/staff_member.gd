@@ -13,16 +13,16 @@ const ROLES := {
 	"sala": ["Sala", "Toma nota, sirve y cobra en las mesas y en la barra."],
 	"barra": ["Barra", "Toma nota, sirve, cobra y limpia la barra. En un bar sin personal de sala también atiende las mesas."],
 	"acomodador": ["Acompañar", "Recibe a los clientes y los lleva a su sitio."],
-	"limpieza": ["Limpieza", "Recoge las mesas, friega el suelo, limpia la barra y guarda el pedido."],
+	"limpieza": ["Limpieza", "Recoge mesas, lava la vajilla, limpia el local y guarda el pedido."],
 	"compras": ["Compras", "Hace el pedido a los proveedores cada día, negocia mejores precios y lo guarda en su sitio."],
 }
 ## Tareas de sala que hace cada rol (los demás roles no las hacen).
 const ROLE_TASKS := {
 	"cocina": [],
 	"sala": ["servir", "cobrar", "pedido", "guardar"],
-	"barra": ["barra", "limpiar_barra"],
+	"barra": ["barra", "limpiar_barra", "lavar"],
 	"acomodador": ["acomodar"],
-	"limpieza": ["recoger_mesa", "fregar", "limpiar_barra", "limpiar_bano", "guardar"],
+	"limpieza": ["recoger_mesa", "fregar", "limpiar_barra", "limpiar_bano", "guardar", "lavar"],
 	"compras": ["guardar"],
 }
 
@@ -260,6 +260,7 @@ func describe_task() -> String:
 		"cobrar": return "Cobrando"
 		"acomodar": return "Acompañando a unos clientes"
 		"recoger_mesa": return "Recogiendo una mesa"
+		"lavar": return "Lavando vajilla"
 		"fregar": return "Fregando el suelo"
 		"barra": return "Sirviendo en la barra"
 		"limpiar_barra": return "Limpiando la barra"

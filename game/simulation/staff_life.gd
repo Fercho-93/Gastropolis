@@ -149,7 +149,9 @@ func _spend(s: StaffMember, dt: float) -> void:
 		still = 0.0
 	var e := float(energy.get("trabajando", 0.1)) * s.worked + float(energy.get("andando", 0.06)) * s.walked \
 			+ float(energy.get("libre", 0.025)) * still
-	s.needs.change("energia", -e)
+	var heat := sim.conditions.heat_at(s.mover.last_cell)
+	s.needs.change("energia", -e * sim.conditions.effort(heat))
+	s.needs.change("sed", -sim.conditions.extra_thirst(heat) * dt)
 	for need in ["hambre", "sed", "vejiga", "social"]:
 		var rate := float(spend.get(need, 0.0))
 		if need == "social":

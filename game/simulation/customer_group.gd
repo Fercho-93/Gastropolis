@@ -54,6 +54,10 @@ const PATIENCE := {
 
 var id: int
 var size: int
+## Acumulados de la visita para que un instante de ruido no marque toda la comida.
+var exposure_time := 0.0
+var exposure_loss := 0.0
+var heat_stress := 0.0
 var members: Array[Mover] = []
 var state: State = State.LLEGANDO
 ## Minutos que lleva en el estado actual.

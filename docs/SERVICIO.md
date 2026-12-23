@@ -74,6 +74,83 @@ En partidas anteriores solo se pueden identificar como manuales las cantidades
 que se apartaban de la sugerencia guardada. En las nuevas se guarda la elección
 incluso si ambas cantidades son iguales.
 
+## Seguir un turno en el móvil
+
+En **Pruebas → Bar con fogoncillo**, deja pasar varias rondas. Toca la barra
+y abre **Turno**. Si tienes despacho, también puedes entrar desde la oficina.
+
+![Tiempos de espera, recorrido de las bandejas y controles del turno](captura_turno.png)
+
+**Espera** cuenta desde que la ronda está lista hasta la primera recogida.
+**Trayecto** mide desde ahí hasta llegar al cliente. En una ronda mixta incluye
+la parada para completar la bandeja. Los minutos dedicados a atender junto a
+la mesa quedan fuera. Solo suman las entregas completadas.
+
+En **Recorridos por destino** compara los pasos de la ruta inicial con los que
+se dieron al esquivar a otras personas. Si hay desvíos, despeja el pasillo. Si
+el recorrido ya era largo, prueba a acercar la mesa o a mover una puerta.
+En **Cierre → Servicio** revisa la hora punta y cuánto duró cada fase por hora.
+
+### Ruido y temperatura
+
+**Construir → Ambiente** estima la sala con todas las plazas y aparatos en uso
+a la hora actual. **Turno → Ahora** tiene en cuenta las mesas ocupadas, los
+fogones que se están usando, las máquinas de lavado y el calor que queda al
+terminar. Son índices del juego, de 0 a 100. El ruido molesta por encima de 50
+y la zona de confort térmico va de 32 a 68. En el cierre se mide qué porcentaje
+del tiempo de los comensales transcurrió fuera de esos márgenes.
+
+![Ruido previsto en las mesas y los taburetes de un bar con terraza](captura_ruido.png)
+
+- Baja el volumen de la gramola o pon un biombo entre la música y la mesa.
+  Los muros amortiguan el ruido. La música también cuenta para las quejas
+  nocturnas mientras haya público.
+- La campana hace ruido cuando extrae calor del fogón situado debajo o al lado.
+  Un puesto caluroso aumenta la sed y el esfuerzo del personal.
+- Las terrazas cambian con el mes y la hora. Prueba a colocar una sombrilla
+  cerca de los veladores. En invierno puedes encender la chimenea. Los ajustes
+  de **Turno** afectan a todas las gramolas o chimeneas del local.
+
+### Del vaso limpio al siguiente cliente
+
+En **Vitrina y tandas** o **Cocina**, abre **Vajilla y lavado**. El local empieza
+con 24 vasos y 24 platos. Las tazas se cuentan con los vasos y los cuencos con
+los platos. El camarero reserva las piezas al salir a servir. Al recoger, pasan
+al lavado. Si falta una pieza, la comanda espera y el personal da prioridad
+a lavar. El lavado manual está disponible desde el inicio.
+
+| Equipo | Carga máxima | Tiempo de máquina tras la carga |
+| --- | --- | --- |
+| Lavavasos de barra | 12 vasos o tazas | 2 min |
+| Lavavajillas | 16 piezas | 2,5 min |
+| Lavavajillas de capota | 24 piezas | 1 min |
+
+El fregadero acelera el lavado a mano. Los ciclos automáticos dejan al empleado
+libre tras cargar la cesta. El coste del lavado figura en **Suministros**.
+Al guardar se conservan las máquinas en marcha. Como los clientes se van al
+cargar, las piezas que estaban usando pasan a la cola de lavado.
+
+### Carta y previsión del reparto
+
+Los filtros de **Carta y precios** cruzan las recetas con las preferencias y
+restricciones de los clientes del juego. Comprueba también las raciones
+compartidas y las invitaciones. Una persona sin opción compatible y un plato
+agotado se registran por separado. Los ocho perfiles y sus frecuencias son
+parámetros de juego. Se usan los ingredientes declarados, sin simular trazas
+ni contaminación cruzada.
+
+En **Pedidos** o **Despensa**, consulta la previsión después del primer cierre.
+El juego busca jornadas del mismo día de la semana en los últimos 28 días.
+Si aún no hay ninguna, utiliza los demás servicios disponibles. Considera
+raciones entregadas, peticiones sin existencias, variación entre jornadas,
+merma, raciones preparadas que seguirán frescas y existencias del local.
+Una petición con varias alternativas agotadas se suma al total sin atribuirse
+a un plato al azar. Las novedades conservan la referencia de la carta.
+
+**Aplicar al próximo reparto** cambia las cantidades automáticas una sola vez.
+Puedes retirar la previsión. Se respetan las cantidades fijadas y, si haces
+los pedidos a mano, aún debes confirmar la compra.
+
 ## Criterios de diseño y referencias
 
 La formación de [servicio de alimentos y bebidas en barra y mesa](https://www.boe.es/eli/es/rd/2009/07/24/1256)
@@ -88,17 +165,7 @@ Las cantidades, los tiempos y los requisitos de apertura son reglas de juego.
 | Referente | Qué aporta al diseño | Aplicación en Gastrópolis |
 | --- | --- | --- |
 | [Tavern Master](https://store.steampowered.com/app/1525700/Tavern_Master/) | Se puede empezar por las bebidas y ampliar después la cocina. | El jugador elige cuánto equipar la barra según su carta. |
-| [ProSim Restaurant](https://www.knowledgematters.com/college/prosim/) | Relaciona previsión de ventas, rotación y consumo de ingredientes con la compra. | Ya se agregan consumos por receta y se pueden fijar objetivos. Queda por investigar el cálculo con ventas históricas. |
-| [Restaurant Empire II, manual de juego](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/32900/manuals/RE2%20Manual_8.pdf?t=1681490080#page=24) | Permite consultar platos pendientes de recoger y vajilla pendiente de lavado. | El plano muestra la recogida. Falta representar la capacidad del lavado y la disponibilidad de vajilla limpia. |
-| [Recipe for Disaster](https://store.steampowered.com/app/1492360/Recipe_for_Disaster/) | Combina aptitudes, prioridad de las tareas y preferencias de los clientes. | Ya hay reparto de tareas y avisos de puestos sin cubrir. Las restricciones alimentarias quedan para otro desarrollo. |
-| [Tavern Keeper](https://store.steampowered.com/app/436780/Tavern_Keeper/) | Relaciona la actividad del local con suciedad, ruido y calor. | Ya hay limpieza y ambiente por mesa. Queda por probar cómo afectan el ruido y el calor de cada aparato. |
-
-## Qué medir antes de ampliar la simulación
-
-- **Servicio.** Comparar pasos previstos, tiempo real en tránsito y tiempo en el
-  pase. Mover una puerta debería reducir los rodeos sin acelerar la cocción.
-- **Compras.** Comparar por día de la semana raciones vendidas, solicitudes que
-  no se pudieron atender y caducidades. Una rotura de existencias puede ocultar demanda.
-- **Lavado.** Seguir un vaso desde la entrega hasta su vuelta a la barra.
-  Antes de añadir una máquina nueva, comprobar que el jugador puede distinguir
-  entre falta de cristalería, falta de personal y un mal recorrido.
+| [ProSim Restaurant](https://www.knowledgematters.com/college/prosim/) | Relaciona previsión de ventas, rotación y consumo de ingredientes con la compra. | El historial de servicio orienta el siguiente reparto. |
+| [Restaurant Empire II, manual de juego](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/32900/manuals/RE2%20Manual_8.pdf?t=1681490080#page=24) | Permite consultar platos pendientes de recoger y vajilla pendiente de lavado. | La vajilla circula entre la sala y los puestos de lavado. |
+| [Recipe for Disaster](https://store.steampowered.com/app/1492360/Recipe_for_Disaster/) | Combina aptitudes, prioridad de las tareas y preferencias de los clientes. | Se filtran las comandas individuales y compartidas por ingredientes. |
+| [Tavern Keeper](https://store.steampowered.com/app/436780/Tavern_Keeper/) | Relaciona la actividad del local con suciedad, ruido y calor. | Se mide la exposición durante la visita en mesas y taburetes. |

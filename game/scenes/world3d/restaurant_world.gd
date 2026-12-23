@@ -395,6 +395,14 @@ func _rebuild_placed_furniture() -> void:
 		elif bar_styles.has(f["celda"]) and f["tipo"] == "barra_bar":
 			def = def.merged({"estilo": bar_styles[f["celda"]]}, true)
 		var model := FurnitureModels.build(def, f["rot"], false, f.get("variante", ""), true)
+		if f.tipo == "chimenea" or f.tipo == "gramola":
+			var lights := model.get_node("Encendido") as Node3D
+			if f.tipo == "chimenea":
+				lights.visible = sim.conditions.fire
+				sim.conditions.fire_changed.connect(lights.set_visible)
+			else:
+				lights.visible = sim.conditions.volume > 0
+				sim.conditions.music_changed.connect(lights.set_visible)
 		if f["tipo"] == "barra_bar" and model.has_node("Encimera/Vitrina"):
 			for slot in model.get_node("Encimera/Vitrina").get_children():
 				_bar_slots.append(slot)

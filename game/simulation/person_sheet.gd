@@ -141,7 +141,7 @@ static func _customer(g: CustomerGroup, member: int, sim: RestaurantSim) -> Dict
 		traits.append([t["nombre"], t["descripcion"]])
 	var likes := []
 	for recipe_id in who.favorites:
-		if sim.recipes.has(recipe_id):
+		if sim.customers.orders.compatible(recipe_id, who):
 			likes.append(sim.recipes[recipe_id]["nombre"])
 	var visits := "Primera vez aquí" if who.visits == 0 else "Ha venido %d %s" % [who.visits, "vez" if who.visits == 1 else "veces"]
 	if who.de_paso:
@@ -151,6 +151,7 @@ static func _customer(g: CustomerGroup, member: int, sim: RestaurantSim) -> Dict
 		opinion += " · Le han contado: «%s»" % who.hearsay[0]
 	return {
 		"perfil": who.profile["nombre"],
+		"dieta": sim.customers.orders.person_options(mind),
 		"resumen": "%s%s · Suele gastar unos %d € · %s · %s" % [who.nombre, company, roundi(who.budget), visits, doing],
 		"necesidades": needs,
 		"rasgos": traits,

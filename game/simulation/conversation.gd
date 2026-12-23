@@ -110,9 +110,9 @@ static func options(target: Dictionary, sim: RestaurantSim) -> Array:
 	if waiting and g.mood() < 0.9 and not g.talked.has("disculpa"):
 		list.append({ "id": "disculpa", "texto": "Disculpen la espera" })
 	var at_table := g.at_table() and g.state != CustomerGroup.State.ESPERANDO_PEDIR and g.state != CustomerGroup.State.PAGANDO
-	if at_table and g.birthday and not g.talked.has("tarta"):
+	if at_table and g.birthday and not g.talked.has("tarta") and sim.customers.orders.can_invite(g, true):
 		list.append({ "id": "tarta", "texto": "¡Felicidades! Tarta invitada (%.0f €)" % RestaurantSim.CAKE_COST })
-	if at_table and not g.talked.has("invitar"):
+	if at_table and not g.talked.has("invitar") and sim.customers.orders.can_invite(g):
 		list.append({ "id": "invitar", "texto": "Les invito al postre (%.2f €)" % TREAT_COST })
 	if g.state == CustomerGroup.State.SALIENDO and g.left_angry and not g.talked.has("compensar"):
 		list.append({ "id": "compensar", "texto": "Lo siento mucho, la próxima vez invita la casa" })
@@ -215,6 +215,8 @@ static func choose(target: Dictionary, option_id: String, sim: RestaurantSim) ->
 	if e is StaffMember:
 		return _staff_choice(e, option_id, sim)
 	var g: CustomerGroup = e
+	if option_id in ["invitar", "tarta"] and not sim.customers.orders.can_invite(g, option_id == "tarta"):
+		return "Gracias, pero no todos podemos tomar ese postre."
 	if option_id == "preparar_mesa":
 		var table := sim.dirty_table_for(g)
 		sim.customers.moment(g, "gestor_atento")
@@ -378,8 +380,10 @@ static func worst_aspect(g: CustomerGroup, sim: RestaurantSim) -> String:
 static func _food_opinion(g: CustomerGroup, sim: RestaurantSim, member: int) -> String:
 	var quality := sim.customers.meal_quality(g)
 	var mind := g.mind_of(member)
+	if mind != null and mind.marks.has("sin_opcion"):
+		return "No encontré nada en la carta para mi dieta."
 	var dish := mind.main_dish if mind != null else ""
-	if dish == "" and not g.dishes.is_empty():
+	if mind == null and not g.dishes.is_empty():
 		dish = g.dishes[member % g.dishes.size()]
 	if quality < 0.0 or dish == "":
 		return "Aún no hemos comido."

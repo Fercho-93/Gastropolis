@@ -40,6 +40,7 @@ var fachada: Dictionary = {}
 var habitaciones: Dictionary = {}
 ## Luz a lo largo del día (iluminacion.json, tal cual; lo interpreta LightCycle).
 var iluminacion: Dictionary = {}
+var ambiente_local: Dictionary = {}
 ## IA de los clientes: necesidades, momentos y guion de la visita; y lo que pueden hacer.
 var clientes_ia: Dictionary = {}
 var acciones_clientes: Array = []
@@ -79,6 +80,7 @@ func load_all() -> void:
 			"puertas": _by_id(walls.get("puertas", [])), "puerta_de_serie": walls.get("puerta_de_serie", {}) }
 	fachada = _load_json("fachada.json")
 	iluminacion = _load_json("iluminacion.json")
+	ambiente_local = _load_json("ambiente_local.json")
 	clientes_ia = _load_json("clientes_ia.json")
 	acciones_clientes = _load_json("acciones_clientes.json")
 	for error in validate():
@@ -94,6 +96,7 @@ func sim_data(barrio_id: String = "", local_id: String = "") -> Dictionary:
 			"acabados": { "suelos": suelos, "paredes": paredes, "habitaciones": habitaciones, "colecciones": colecciones },
 			"clientes_ia": clientes_ia, "acciones_clientes": acciones_clientes }
 	data["planos_antiguos"] = planos_antiguos
+	data["ambiente_local"] = ambiente_local
 	data["personal_ia"] = personal_ia
 	data["proveedores"] = proveedores
 	data["despensa"] = despensa
@@ -204,6 +207,35 @@ func validate() -> Array[String]:
 	errors.append_array(_validate_customers())
 	errors.append_array(_validate_staff_ai())
 	errors.append_array(_validate_pantry())
+	errors.append_array(_validate_service())
+	return errors
+
+
+func _validate_service() -> Array[String]:
+	var errors: Array[String] = []
+	var config := ambiente_local
+	if config.get("exterior_mes", []).size() != 12 or config.get("volumen", []).size() != 3:
+		errors.append("Faltan meses del año o niveles de la gramola en ambiente_local.json")
+	if float(config.get("inercia_minutos", 0)) <= 0 or float(config.get("intervalo", 0)) <= 0:
+		errors.append("Los intervalos de ambiente deben ser positivos")
+	for id in config.get("fuentes", {}):
+		var values: Array = config.fuentes[id]
+		if not muebles.has(id) or values.size() != 2 or values[0] < 0 or values[1] < 0:
+			errors.append("Revisa el ruido y el calor de '%s'" % id)
+	var stock: Dictionary = despensa.get("vajilla", {})
+	for key in ["vasos", "platos"]:
+		var pack: Dictionary = stock.get(key, {})
+		if pack.get("inicio", 0) <= 0 or pack.get("lote", 0) <= 0 or pack.get("precio", 0) <= 0:
+			errors.append("Falta cantidad inicial, lote o precio de '%s'" % key)
+	var washing: Dictionary = stock.get("equipos", {})
+	for id in ["manual", "fregadero"] + RoomConditions.WASHING:
+		var spec: Dictionary = washing.get(id, {})
+		if id != "manual" and not muebles.has(id):
+			errors.append("Falta la pieza de lavado '%s' en el catálogo" % id)
+		var fields := ["cesta", "por_pieza", "euros_pieza"] if id in ["manual", "fregadero"] else ["cesta", "carga", "ciclo", "euros_ciclo"]
+		for field in fields:
+			if spec.get(field, 0) <= 0:
+				errors.append("Revisa '%s' del lavado con '%s'" % [field, id])
 	return errors
 
 
@@ -239,6 +271,7 @@ func _validate_pantry() -> Array[String]:
 ## IA de los clientes: categorías de las recetas, necesidades, momentos y acciones coherentes.
 func _validate_customers() -> Array[String]:
 	var errors: Array[String] = []
+	errors.append_array(DietaryMenu.validate(clientes_ia.get("dietas", {}), ingredients))
 	for recipe_id in recipes:
 		if not CustomerOrders.CATEGORIES.has(recipes[recipe_id].get("categoria", "principal")):
 			errors.append("Receta '%s' con categoría desconocida '%s'" % [recipe_id, recipes[recipe_id]["categoria"]])

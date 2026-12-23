@@ -428,7 +428,7 @@ func _build_header() -> void:
 	_ambience_toggle.add_theme_font_override("font", UiStyle.font(800))
 	_ambience_toggle.add_theme_font_size_override("font_size", 20)
 	_ambience_toggle.custom_minimum_size = Vector2(0, 50)
-	_ambience_toggle.tooltip_text = "Ver el ambiente de cada mesa"
+	_ambience_toggle.tooltip_text = "Ver ambiente, ruido y temperatura de las mesas y la barra"
 	UiStyle.style_tab(_ambience_toggle, UiStyle.PINK, Color.WHITE, UiStyle.SOFT, INK)
 	_ambience_toggle.toggled.connect(func(on: bool): build.set_show_ambience(on))
 	row.add_child(_ambience_toggle)
@@ -488,13 +488,19 @@ func _close_review(tab: String) -> void:
 	_review = null
 	if tab == "":
 		return
-	if tab != "recorrido":
+	if tab not in ["recorrido", "ruido", "temperatura"]:
 		_show_tab(tab)
 		return
 	build.cancel()
 	_show_tab("mesas")
 	_set_collapsed(true)
 	build.camera.set_plan_view(true)
+	if tab != "recorrido":
+		_route.clear()
+		build.set_show_ambience(true, tab)
+		_frame_local.call_deferred()
+		return
+	build.set_show_ambience(false)
 	_route = report.route
 	build.message = "Desde %s hasta la mesa %d · %d pasos" % [report.source, report.far_table, report.longest_walk]
 	_refresh()
@@ -766,6 +772,8 @@ func _show_tab(tab: String) -> void:
 						info = "Junto al mostrador"
 					elif id == "fogoncillo_bar":
 						info = "Tapas calientes"
+					elif id == "lavavasos":
+						info = "Lava vasos"
 					_add_card("m:" + id, def["nombre"], "%d € · %s" % [int(def["precio"]), info], _catalog_thumb(def, _thumbnail(def)), build.choose.bind(id))
 		_:
 			for id in layout.catalog:
@@ -1688,6 +1696,14 @@ func _refresh() -> void:
 		BuildMode.Mode.NADA:
 			if not _route.is_empty():
 				_button("Ocultar recorrido", Color.TRANSPARENT, UiStyle.MUTED, _clear_route, "close")
+			elif build.show_ambience:
+				var labels := { "ambiente": "Ambiente", "ruido": "Ruido", "temperatura": "Temperatura" }
+				for key in labels:
+					_choice(labels[key], build.ambience_layer == key, build.set_show_ambience.bind(true, key))
+				match build.ambience_layer:
+					"ruido": text = "Local lleno · ruido de 0 a 100 · molesta por encima de %d" % int(build.sim.conditions.cfg.get("umbral_ruido", 50))
+					"temperatura": text = "Local lleno · confort entre %d y %d de 100" % [int(build.sim.conditions.cfg.get("umbral_frio", 32)), int(build.sim.conditions.cfg.get("umbral_calor", 68))]
+					_: text = "Ambiente de cada mesa y taburete de 0 a 100"
 			if _tab == "salas" and text == "":
 				text = "Coloca un conjunto o dibuja tu propia terraza junto a la calle o al fondo."
 		BuildMode.Mode.COLOCANDO:
@@ -1706,6 +1722,7 @@ func _refresh() -> void:
 						"barra_bar": hint = "deja sitio para servir en mesa o en taburete"
 						"taburete": hint = "junto al mostrador para comer y beber"
 						"fogoncillo_bar": hint = "deja libre la casilla de delante para cocinar"
+						"lavavasos": hint = "deja sitio delante para cargar los vasos"
 					text = "%s · %s · %s" % [build.display_name(), "%d €" % int(price) if price > 0.0 else "gratis", hint]
 				var reach := "" if build.tipo == "barra_bar" else build.reach_summary()
 				if reach != "":

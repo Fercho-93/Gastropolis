@@ -391,6 +391,9 @@ static func _sculpture(root: Node3D, ghost: bool) -> void:
 
 static func _jukebox(root: Node3D, ghost: bool) -> void:
 	# Mueble en arco con tubos de luz que lo rodean, ventana de los discos y rejilla cromada.
+	var lights := Node3D.new()
+	lights.name = "Encendido"
+	root.add_child(lights)
 	var wood := Color("8a3b2a")
 	Shapes.pad(root, Vector3(0.74, 0.1, 0.56), 0.1, 0.03, Vector3(0, 0.05, -0.05), CHROME, ghost)
 	FurnitureModels._box(root, Vector3(0.66, 0.82, 0.44), Vector3(0, 0.5, -0.06), wood, ghost)
@@ -404,7 +407,7 @@ static func _jukebox(root: Node3D, ghost: bool) -> void:
 			var a := PI - PI * k / 8.0
 			arch.append(Vector3(cos(a) * r, 0.91 + sin(a) * r, 0.165))
 		arch.append_array([Vector3(r, 0.88, 0.165), Vector3(r, 0.5, 0.165), Vector3(r, 0.14, 0.165)])
-		var light := Shapes.tube(root, arch, 0.019, colors[i], ghost)
+		var light := Shapes.tube(lights, arch, 0.019, colors[i], ghost)
 		if not ghost:
 			FurnitureModels._shine(light, colors[i], 0.9)
 	var back := FurnitureModels._cyl(root, 0.2, 0.2, 0.01, Vector3(0, 0.92, 0.163), Color("f4efe6"), ghost)
@@ -421,7 +424,7 @@ static func _jukebox(root: Node3D, ghost: bool) -> void:
 	for k in 5:
 		FurnitureModels._rod(root, Vector3(-0.14 + k * 0.07, 0.19, 0.18), Vector3(-0.14 + k * 0.07, 0.55, 0.18), 0.011, CHROME, ghost)
 	if not ghost:
-		FurnitureModels._light(root, Vector3(0, 0.9, 0.5), 2.0, 0.5)
+		FurnitureModels._light(lights, Vector3(0, 0.9, 0.5), 2.0, 0.5)
 
 
 static func _fireplace(root: Node3D, ghost: bool) -> void:
@@ -446,11 +449,14 @@ static func _fireplace(root: Node3D, ghost: bool) -> void:
 		var log_at := c + Vector3(0, 0.13 + (i / 2) * 0.09, 0.27 - (i % 2) * 0.09)
 		var wood_log := FurnitureModels._cyl(root, 0.05, 0.05, 0.54, log_at, Color("5a3b23"), ghost)
 		wood_log.rotation = Vector3(0, 0.15 * (i - 1), PI / 2.0)
+	var flames := Node3D.new()
+	flames.name = "Encendido"
+	root.add_child(flames)
 	for i in 5:
 		# Llamas en forma de gota, las del centro más altas.
 		var h := 0.34 - 0.07 * absf(i - 2.0)
 		var color := Color("ff7a3a") if i % 2 == 0 else Color("ffd166")
-		var flame := Shapes.lathe(root, [[0.02, 0.0], [0.062, h * 0.25], [0.04, h * 0.6], [0.0, h]], c + Vector3(-0.2 + i * 0.1, 0.16, 0.24 + 0.03 * (i % 2)), color, ghost)
+		var flame := Shapes.lathe(flames, [[0.02, 0.0], [0.062, h * 0.25], [0.04, h * 0.6], [0.0, h]], c + Vector3(-0.2 + i * 0.1, 0.16, 0.24 + 0.03 * (i % 2)), color, ghost)
 		if not ghost:
 			FurnitureModels._shine(flame, color, 2.0)
 	# Cosas en la repisa: una vela, un reloj y un jarrón.
@@ -471,7 +477,7 @@ static func _fireplace(root: Node3D, ghost: bool) -> void:
 		fire.position = c + Vector3(0, 0.4, 0.6)
 		fire.set_meta("base", 1.4)
 		fire.add_to_group("luz_ambiente")
-		root.add_child(fire)
+		flames.add_child(fire)
 
 
 static func _piano(root: Node3D, ghost: bool) -> void:

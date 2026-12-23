@@ -6,6 +6,11 @@
 		"tanda": { "raciones": 4, "acabado_min": 1, "dura_dias": 1 }
 	},
 	{
+		"id": "ensalada_huerta", "nombre": "Ensalada de la huerta", "tipo_cocina": "mediterranea", "categoria": "principal",
+		"ingredientes": { "lechuga": 0.5, "tomate": 0.2, "cebolla": 0.05, "aceitunas": 0.03, "aceite_oliva": 0.02 },
+		"tiempo_prep_min": 4, "dificultad": 1, "precio_sugerido": 7.5, "minutos_comer": 13
+	},
+	{
 		"id": "tortilla_patatas", "nombre": "Tortilla de patatas", "tipo_cocina": "mediterranea", "categoria": "principal", "tapa_caliente": true,
 		"ingredientes": { "patata": 0.25, "huevo": 3, "cebolla": 0.05, "aceite_oliva": 0.05 },
 		"equipo": ["fuego"], "tiempo_prep_min": 15, "dificultad": 2, "precio_sugerido": 9.0, "minutos_comer": 16,
@@ -61,9 +66,14 @@
 		"tiempo_prep_min": 0.5, "dificultad": 0, "precio_sugerido": 3.0
 	},
 	{
-		"id": "cafe", "nombre": "Café", "tipo_cocina": "bebidas", "categoria": "cafe",
+		"id": "cafe", "nombre": "Café cortado", "tipo_cocina": "bebidas", "categoria": "cafe",
 		"ingredientes": { "cafe": 0.008, "leche": 0.02 },
 		"tiempo_prep_min": 1, "dificultad": 1, "precio_sugerido": 1.6, "minutos_comer": 5
+	},
+	{
+		"id": "cafe_solo", "nombre": "Café solo", "tipo_cocina": "bebidas", "categoria": "cafe",
+		"ingredientes": { "cafe": 0.008 },
+		"tiempo_prep_min": 0.75, "dificultad": 1, "precio_sugerido": 1.4, "minutos_comer": 4
 	},
 	{
 		"id": "pincho_queso", "nombre": "Pincho de queso y tomate", "tipo_cocina": "mediterranea", "categoria": "entrante",

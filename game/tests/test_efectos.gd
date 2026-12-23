@@ -150,6 +150,11 @@ static func _stage(t) -> void:
 static func _cake_event(t) -> void:
 	var sim := RestaurantSim.new(t.load_data("universitario"), 11 * 60, 5)
 	var g := DebugActions.spawn_group(sim, 4, "cumple")
+	# Aquí se comprueba el confeti de una invitación aceptada. El rechazo
+	# cuando la tarta es incompatible se comprueba en test_dietas.
+	for person in g.people:
+		person.diet = ""
+	t.check(sim.customers.orders.can_invite(g, true), "Todos pueden probar la tarta del cumpleaños")
 	var seen: Array = []
 	sim.service_event.connect(func(kind: String, cell: Vector2i): seen.append([kind, cell]))
 	Conversation.choose({ "entity": g, "member": 0 }, "tarta", sim)

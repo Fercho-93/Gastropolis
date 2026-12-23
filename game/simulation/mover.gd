@@ -16,6 +16,8 @@ var facing := Vector2.DOWN
 var jitter := Vector2.ZERO
 ## Última casilla en la que ha estado parado del todo.
 var last_cell: Vector2i
+## Las casillas realmente recorridas incluyen los rodeos y los cambios de ruta.
+var steps_walked := 0
 ## Adonde quiere llegar.
 var goal: Vector2i
 ## Adonde iba de verdad cuando, por estar ocupado su destino, se conformó con la casilla de
@@ -114,6 +116,7 @@ func try_go_to(layout: RestaurantLayout, target: Vector2i, occupied: Array[Vecto
 ## Se detiene en cuanto pueda (si va a medio camino, termina de llegar a esa casilla).
 func halt() -> void:
 	_keep_only_current_step()
+	detour_to = NO_DETOUR
 	goal = path[0] if not path.is_empty() else last_cell
 
 
@@ -150,6 +153,8 @@ func step(minutes: float, can_enter: Callable = Callable()) -> void:
 		if d <= distance:
 			pos = target
 			distance -= d
+			if last_cell != path[0]:
+				steps_walked += 1
 			last_cell = path.pop_front()
 			ghost = false
 		else:

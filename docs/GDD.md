@@ -696,6 +696,21 @@ Cada hito termina en algo que se prueba en el móvil.
 
 ## 10. Estado actual
 
+**Durante el turno** se registran esperas, pasos previstos y reales, tiempo
+de transporte, entregas por hora y molestias de los clientes. Desde la barra
+y la oficina se consulta **Turno**. Al cerrar, **Servicio** conserva las cifras
+de la jornada. Los equipos en uso, las conversaciones, el sol, la sombra y la
+distribución del local influyen en la comodidad, la sed y el esfuerzo del personal.
+La gramola y la chimenea se controlan desde el panel. El editor permite comparar
+mapas de ambiente, ruido y temperatura con el local lleno.
+
+**Vajilla, carta y compras.** Hay 24 vasos y 24 platos iniciales, recogida,
+lavado manual, máquinas con ciclos y compra de lotes. La carta cruza los
+ingredientes con ocho perfiles alimentarios. Hay ensalada de la huerta, café
+solo y cortado. Las compras pueden basarse en 28 días de raciones entregadas,
+peticiones sin género y merma. Aplicar una previsión solo afecta al próximo
+reparto y respeta las cantidades fijadas por el jugador.
+
 **Antes de abrir**. En **Construir → Revisar**, el montaje, las existencias,
 el personal y los recorridos se comprueban con la carta actual. Se distingue
 entre lo que impide abrir y los avisos de servicio. La ruta de una bandeja mixta

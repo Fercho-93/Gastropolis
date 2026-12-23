@@ -24,7 +24,7 @@ var orders: CustomerOrders
 func _init(restaurant: RestaurantSim, config: Dictionary = {}, actions: Array = []) -> void:
 	sim = restaurant
 	ai = CustomerAI.new(restaurant, config, actions)
-	orders = CustomerOrders.new(restaurant)
+	orders = CustomerOrders.new(restaurant, ai.cfg.get("dietas", {}))
 
 
 ## Algo concreto que le pasa a un grupo (o a uno de sus miembros): ver CustomerAI.add_moment.
@@ -271,6 +271,9 @@ func serve_bar(g: CustomerGroup) -> void:
 			sim._warned_no_drinks = true
 			sim.announcement.emit("¡Se han acabado las bebidas de la barra!", g.bar_cells[0])
 		return
+	if not sim.dishware.deliver(g, true):
+		g.bar_paid = false
+		return
 	sim.inventory.stock["bebidas"] = sim.inventory.amount("bebidas") - float(g.size)
 	sim.finances.earn("barra", RestaurantSim.BAR_DRINK_PRICE * g.size * sim.price_level)
 	sim.bar_dirty += g.size
@@ -285,6 +288,8 @@ func serve_bar(g: CustomerGroup) -> void:
 ## Lleva al grupo a su mesa (ya reservada en g.table). Si traen abrigo (según el tiempo) y
 ## hay ropero, quien lidera el grupo pasa antes a dejarlos.
 func seat(g: CustomerGroup) -> void:
+	if g.at_bar:
+		sim.dishware.leave_bar(g)
 	ai.ensure(g)
 	if g.birthday:
 		sim.announcement.emit("¡Hay un cumpleaños en la barra!" if g.table.counter else "¡Hay un cumpleaños en una mesa!", g.table.cell)
@@ -619,6 +624,7 @@ func bother_neighbors(g: CustomerGroup, moment_id: String, radius: float) -> voi
 ## En la ronda principal quieren comer o tomar algo. Si no queda nada que puedan
 ## pedir, se marchan. Las rondas de postre y de copas son opcionales.
 func take_order(g: CustomerGroup) -> void:
+	sim.dishware.next_round(g)
 	ai.ensure(g)
 	g.dishes.clear()
 	g.items.clear()
@@ -631,12 +637,13 @@ func take_order(g: CustomerGroup) -> void:
 		# Nadie quiere beber (o no hay bebidas): piden directamente la comida.
 		g.round = "comida"
 		list = orders.order_round(g)
+	var unmet := g.round == "comida" and orders.note_unmet(g)
 	if g.round == "comida" and list.is_empty():
 		# La carta puede haber cambiado después de servir la primera ronda.
-		if g.served_any and not orders.has_mains():
+		if g.served_any and (unmet or not orders.has_mains()):
 			start_sobremesa(g)
 			return
-		leave_angry(g, "No quedaba comida")
+		leave_angry(g, "La carta no se adaptaba a su dieta" if unmet else "No quedaba comida")
 		return
 	if list.is_empty():
 		if g.round == "postre":
@@ -653,7 +660,9 @@ func take_order(g: CustomerGroup) -> void:
 		g.dishes.append(recipe_id)
 		g.items.append(it)
 		# El postre al que invita el gestor no se cobra.
-		if not (treated and orders.category(recipe_id) == "postre"):
+		if treated and orders.category(recipe_id) == "postre":
+			price = 0.0
+		else:
 			g.bill += price
 			g.fair_bill += float(recipe["precio_sugerido"]) * sim.price_level
 		var who := g.mind_of(int(it["quien"]))
@@ -692,6 +701,10 @@ func choose_dish(who: Neighbor = null) -> String:
 ## Llega a la mesa lo de esta ronda: cada uno recibe lo suyo, empieza a comer o a beber a su
 ## ritmo y vive el momento (plato buenísimo, flojo, frío si se quedó esperando en el pase).
 func serve(g: CustomerGroup) -> void:
+	if not sim.dishware.deliver(g):
+		return
+	if g.waiter != null:
+		ServiceLog.served(sim, g.waiter, g)
 	ai.ensure(g)
 	sim.kitchen.clear_pass(g)
 	var now := sim.minutes
@@ -707,6 +720,7 @@ func serve(g: CustomerGroup) -> void:
 	var has_food := false
 	for it in g.items:
 		var recipe_id: String = it["receta"]
+		sim.forecast.served(recipe_id)
 		var cat := orders.category(recipe_id)
 		var recipe: Dictionary = sim.recipes[recipe_id]
 		var mind := g.mind_of(int(it["quien"]))
@@ -850,6 +864,7 @@ func leave_angry(g: CustomerGroup, reason: String) -> void:
 
 
 func leave(g: CustomerGroup) -> void:
+	sim.dishware.leave(g)
 	if g.table != null:
 		# Si han llegado a tomar algo, dejan la mesa con platos sucios (y a veces alguna mancha).
 		if not g.dishes.is_empty() or g.served_any:
@@ -928,6 +943,8 @@ func ambience_score(g: CustomerGroup) -> float:
 		comfort = g.table.comfort
 		style = g.table.style
 	var place := 0.7 * amb + 0.3 * comfort
+	if g.exposure_time > 0.0:
+		place -= g.exposure_loss / g.exposure_time
 	var weight := g.factor("valor_ambiente") * style_affinity(g, style)
 	return clampf(50.0 + (place - 50.0) * weight, 0.0, 100.0)
 

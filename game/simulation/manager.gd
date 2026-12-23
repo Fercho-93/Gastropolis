@@ -235,6 +235,7 @@ func _task_text() -> String:
 		"cobrar": return "Cobrando"
 		"acomodar": return "Acompañando a unos clientes"
 		"recoger_mesa": return "Recogiendo una mesa"
+		"lavar": return "Lavando vajilla"
 		"fregar": return "Fregando el suelo"
 		"cocinar": return cooking["texto"] if cooking.get("texto", "") != "" else task.get("texto", "Recogiendo platos de la cocina")
 		"barra": return "Sirviendo en la barra"

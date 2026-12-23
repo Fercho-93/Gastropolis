@@ -1,6 +1,12 @@
 {
 	"_nota": "Cómo se hace cada receta, paso a paso: lo siguen los cocineros y el gestor cuando cocina él. 'hasta' = fracción del plato hecha al acabar el paso; 'sitio' = dónde se pone (nevera, encimera, fuego, horno, plancha, freidora, cafetera, pase; si la cocina no lo tiene, el que haga sus veces); 'actividad' = gesto y utensilios (BotCooking); 'texto' = lo que se lee en su ficha. No cambian lo que tarda el plato.",
 	"recetas": {
+		"ensalada_huerta": [
+			{ "hasta": 0.15, "sitio": "nevera", "actividad": "nevera", "texto": "Sacando la verdura" },
+			{ "hasta": 0.55, "sitio": "encimera", "actividad": "cortar", "texto": "Cortando lechuga, tomate y cebolla" },
+			{ "hasta": 0.8, "sitio": "encimera", "actividad": "alinar", "texto": "Añadiendo aceitunas y aliño" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Emplatando la ensalada" }
+		],
 		"ensalada_mixta": [
 			{ "hasta": 0.15, "sitio": "nevera", "actividad": "nevera", "texto": "Cogiendo la verdura" },
 			{ "hasta": 0.5, "sitio": "encimera", "actividad": "cortar", "texto": "Cortando lechuga y tomate" },
@@ -111,6 +117,11 @@
 			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Dejándolo en el pase" }
 		],
 		"cafe": [
+			{ "hasta": 0.6, "sitio": "cafetera", "actividad": "cafe_maquina", "texto": "Haciendo el café" },
+			{ "hasta": 0.8, "sitio": "cafetera", "actividad": "servir", "texto": "Añadiendo la leche" },
+			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Dejándolo en el pase" }
+		],
+		"cafe_solo": [
 			{ "hasta": 0.8, "sitio": "cafetera", "actividad": "cafe_maquina", "texto": "Haciendo el café" },
 			{ "hasta": 1.0, "sitio": "pase", "actividad": "emplatar", "texto": "Dejándolo en el pase" }
 		]

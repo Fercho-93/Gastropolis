@@ -2,6 +2,19 @@
 	"_comentario": "Almacén y platos hechos (Pantry y PreparedDishes). Capacidades en kg (o litros): cada ingrediente dice lo que ocupa una unidad suya (ocupa).",
 	"capacidad_base": { "frio": 20, "seco": 45, "platos": 12 },
 	"seco_por_casilla_de_almacen": 8,
+	"vajilla": {
+		"_comentario": "Juego inicial incluido. Los minutos de lavado a mano son por pieza. Las máquinas se cargan y luego trabajan solas por cesta.",
+		"vasos": { "inicio": 24, "lote": 12, "precio": 24 },
+		"platos": { "inicio": 24, "lote": 12, "precio": 36 },
+		"equipos": {
+			"manual": { "cesta": 6, "por_pieza": 0.46, "euros_pieza": 0.03 },
+			"fregadero": { "cesta": 8, "por_pieza": 0.28, "euros_pieza": 0.02 },
+			"lavavasos": { "cesta": 12, "carga": 0.35, "ciclo": 2, "euros_ciclo": 0.12, "solo_vasos": true },
+			"lavavajillas": { "cesta": 16, "carga": 0.5, "ciclo": 2.5, "euros_ciclo": 0.20 },
+			"lavavajillas_capota": { "cesta": 24, "carga": 0.4, "ciclo": 1, "euros_ciclo": 0.24 }
+		}
+	},
+	"dias_prevision": 28,
 	"cajas": { "volumen": 18, "maximo": 6, "minutos_guardar": 0.5, "minutos_llevar_max": 12, "minutos_sin_frio": 180 },
 	"tandas": {
 		"tiempo_por_racion_extra": 0.15,

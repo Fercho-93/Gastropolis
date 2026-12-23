@@ -5,7 +5,8 @@ extends ColorRect
 signal selected(tab: String)
 
 const TABS := { "mesas": "Mesas", "equipo": "Equipo", "habitaciones": "Habitaciones",
-		"cocina": "Cocina", "tabiques": "Muros", "recorrido": "Ver recorrido" }
+		"cocina": "Cocina", "tabiques": "Muros", "recorrido": "Ver recorrido",
+		"ruido": "Ver ruido", "temperatura": "Ver clima" }
 
 var report: ServiceReview
 

@@ -89,9 +89,15 @@ func refresh_pending() -> void:
 		if b["quien"] == null:
 			_add({ "tipo": "guardar", "caja": b, "edad": 0.0 }, sim.pantry.boxes_cell())
 	var posts := layout.bar_posts()
-	if sim.bar_dirty >= RestaurantSim.BAR_CLEAN_AT and sim.bar_cleaner == null and not posts.is_empty():
-		var urgent_bar := sim.bar_dirty >= RestaurantSim.BAR_MAX_DIRT
-		_add({ "tipo": "limpiar_barra", "edad": float(sim.bar_dirty), "prioridad": 1.5 if urgent_bar else 6.0 }, posts[0])
+	var waiting := sim.dishware.blocked()
+	var clear_bar := sim.bar_dirty >= RestaurantSim.BAR_CLEAN_AT or sim.dishware.bar_waiting()
+	if clear_bar and sim.bar_cleaner == null and not posts.is_empty():
+		var urgent_bar := sim.bar_dirty >= RestaurantSim.BAR_MAX_DIRT or waiting
+		_add({ "tipo": "limpiar_barra", "edad": float(sim.bar_dirty), "prioridad": 1.5 if urgent_bar else 6.0,
+				"solo_retirar": sim.bar_dirty < RestaurantSim.BAR_CLEAN_AT }, posts[0])
+	var wash := sim.dishware.next_wash()
+	if not wash.is_empty():
+		_add(wash, wash.estacion.sitio)
 	# Los baños urgen cuando les quedan dos usos para quedar fuera de servicio: con las rondas de
 	# bebida se usan mucho más y, si se espera a que estén inservibles, ya hay quejas.
 	for room in layout.rooms_of("aseos"):
@@ -104,7 +110,7 @@ func refresh_pending() -> void:
 	for table in layout.tables:
 		if table.dirty and table.cleaner == null:
 			var cleanup := { "tipo": "recoger_mesa", "mesa": table, "edad": 0.0 }
-			if queue_waiting and table.capacity() >= queue_head.size:
+			if waiting or (queue_waiting and table.capacity() >= queue_head.size):
 				cleanup["prioridad"] = 1.5
 			_add(cleanup, table.service_cell)
 	for cell in sim.stains:
@@ -229,7 +235,11 @@ func task_free(t: Dictionary) -> bool:
 	match t["tipo"]:
 		"servir", "cobrar", "pedido", "barra":
 			var g: CustomerGroup = t["grupo"]
+			if t["tipo"] in ["servir", "barra"] and not sim.dishware.can_serve(g, t["tipo"] == "barra"):
+				return false
 			return g.waiter == null and g.state != CustomerGroup.State.SALIENDO and g.state != CustomerGroup.State.FUERA
+		"lavar":
+			return sim.dishware.can_start(t)
 		"acomodar":
 			var g: CustomerGroup = t["grupo"]
 			return g.waiter == null and g.state == CustomerGroup.State.EN_COLA and sim.free_table_for(g) != null
@@ -481,6 +491,9 @@ func start_task(w, task: Dictionary) -> void:
 	var layout := sim.layout
 	w.task = task
 	w.task["tiempo"] = 0.0
+	if task["tipo"] in ["servir", "barra"] and not sim.dishware.reserve(task["grupo"], task["tipo"] == "barra"):
+		end_task(w)
+		return
 	match task["tipo"]:
 		"servir":
 			task["grupo"].waiter = w
@@ -512,6 +525,12 @@ func start_task(w, task: Dictionary) -> void:
 			task["mesa"].cleaner = w
 			task["fase"] = "ir_mesa"
 			w.mover.go_to(layout, task["mesa"].service_cell)
+		"lavar":
+			if not sim.dishware.can_start(task) or not w.mover.go_to(layout, task.estacion.sitio):
+				w.task = {}
+				return
+			sim.dishware.start(task)
+			task["fase"] = "ir_lavado"
 		"fregar":
 			sim.stains[task["celda"]] = w
 			task["fase"] = "ir_mesa"
@@ -546,6 +565,10 @@ func progress(w, dt: float) -> void:
 	if w.task["tipo"] == "limpiar_barra" and sim.layout.bar_posts().is_empty():
 		end_task(w)
 		return
+	# Una reforma puede cambiar el acceso a un fregadero o el lugar de lavado manual.
+	if w.task["tipo"] == "lavar" and not sim.dishware.stations().has(w.task.estacion):
+		end_task(w)
+		return
 	if w.task["tipo"] == "guardar" and not sim.pantry.has_box(w.task["caja"]):
 		end_task(w)
 		return
@@ -554,6 +577,10 @@ func progress(w, dt: float) -> void:
 		end_task(w)
 		return
 	match w.task["fase"]:
+		"ir_lavado":
+			if w.mover.arrived():
+				w.task["fase"] = "atender"
+				w.task["tiempo"] = w.task["trabajo"] / w.speed_factor()
 		"ir_cocina":
 			if w.mover.arrived():
 				sim.kitchen.manager_collect_ready()
@@ -576,6 +603,7 @@ func progress(w, dt: float) -> void:
 		"recoger":
 			w.task["tiempo"] -= dt
 			if w.task["tiempo"] <= 0.0:
+				ServiceLog.pickup(w, sim.minutes)
 				if w.task.get("falta_pase", false):
 					w.task.erase("falta_pase")
 					w.task["fase"] = "ir_pase"
@@ -583,10 +611,14 @@ func progress(w, dt: float) -> void:
 				else:
 					w.task["fase"] = "ir_mesa"
 					w.mover.go_to(sim.layout, _group_spot(g, "pedido"))
+				# El plan de cada tramo aún no tiene desvíos por el tráfico.
+				ServiceLog.planned_leg(w)
 		"ir_barra":
 			if w.mover.arrived():
 				w.task["fase"] = "atender"
 				w.task["tiempo"] = (RestaurantSim.BAR_SERVE_TIME if w.task["tipo"] == "barra" else RestaurantSim.BAR_CLEAN_TIME) / w.speed_factor()
+				if w.task.get("solo_retirar", false):
+					w.task["tiempo"] = WAITER_ACTION_TIME["recoger"] / w.speed_factor()
 		"ir_bano":
 			if w.mover.arrived():
 				w.task["fase"] = "atender"
@@ -598,6 +630,8 @@ func progress(w, dt: float) -> void:
 		"ir_mesa":
 			if w.mover.arrived():
 				var action: String = w.task["tipo"]
+				if action == "servir":
+					ServiceLog.arrival(w, sim.minutes)
 				if action == "recoger_mesa":
 					action = "limpiar_mesa"
 				w.task["fase"] = "atender"
@@ -626,7 +660,9 @@ func finish(w) -> void:
 				sim.announcement.emit("¡A %s se le ha caído un plato!" % who if who != "ti" else "¡Se te ha caído un plato!", w.mover.last_cell)
 				g.food_quality_sum -= g.food_quality_sum / maxf(1.0, float(g.dishes_ready))
 				g.dishes_ready -= 1
+				g.ready_since = -1.0
 				sim.kitchen.clear_pass(g, 1)
+				sim.dishware.cancel_tray(g, true)
 				sim.day_stats["platos_tirados"] += 1
 				sim.kitchen.repeat_dish(g, g.dishes[0])
 				g.mood_bonus -= 0.08
@@ -644,7 +680,10 @@ func finish(w) -> void:
 			g.service_scores.append(w.effective_trato())
 			sim._seat(g)
 		"recoger_mesa":
+			sim.dishware.collect_table(w.task["mesa"].uid)
 			w.task["mesa"].dirty = false
+		"lavar":
+			sim.dishware.finish(w.task)
 		"fregar":
 			sim.stains.erase(w.task["celda"])
 		"guardar":
@@ -657,7 +696,9 @@ func finish(w) -> void:
 			g.service_scores.append(w.effective_trato())
 			sim._serve_bar(g)
 		"limpiar_barra":
-			sim.bar_dirty = 0
+			sim.dishware.collect_bar()
+			if not w.task.get("solo_retirar", false):
+				sim.bar_dirty = 0
 		"limpiar_bano":
 			sim.wc_dirt[w.task["sala_id"]] = 0
 			sim.rooms_changed.emit()
@@ -668,7 +709,10 @@ func finish(w) -> void:
 
 func end_task(w) -> void:
 	var g: CustomerGroup = w.task.get("grupo")
+	if w.task.get("tipo") == "lavar":
+		sim.dishware.cancel(w.task)
 	if g != null and g.waiter == w:
+		sim.dishware.cancel_tray(g)
 		g.waiter = null
 		# Si iba a acompañarles y no llegó a hacerlo, la mesa vuelve a quedar libre.
 		if w.task["tipo"] == "acomodar" and g.state in [CustomerGroup.State.LLEGANDO, CustomerGroup.State.EN_COLA] and g.table != null:

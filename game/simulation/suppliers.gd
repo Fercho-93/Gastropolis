@@ -72,11 +72,13 @@ func quality_of(ingredient_id: String) -> float:
 
 ## Lo que falta para llegar a lo que se quiere tener: id -> cantidad. Si los pedidos se hacen
 ## solos, no se pide más de lo que cabe: quien compra sabe lo que hay en el almacén.
-func needed() -> Dictionary:
+func needed(targets = null) -> Dictionary:
+	if targets == null:
+		targets = sim.stock_targets
 	var out := {}
 	var volume := { "frio": 0.0, "seco": 0.0 }
-	for ingredient_id in sim.stock_targets:
-		var missing := float(sim.stock_targets[ingredient_id]) - sim.inventory.amount(ingredient_id)
+	for ingredient_id in targets:
+		var missing := float(targets[ingredient_id]) - sim.inventory.amount(ingredient_id)
 		if missing > MIN_AMOUNT:
 			out[ingredient_id] = missing
 			volume[sim.pantry.storage_kind(ingredient_id)] += missing * sim.pantry.volume_of(ingredient_id)

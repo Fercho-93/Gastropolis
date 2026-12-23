@@ -59,6 +59,15 @@ static func heat_step(recipe_id: String, done: float, waiting := false) -> Dicti
 	return before
 
 
+## La vista de cocina y el calor que llega a la sala usan la misma fase de cocción.
+static func ticket_heat(ticket: Dictionary, manager: bool) -> Dictionary:
+	var left := float(ticket.get("tiempo", 0.0))
+	var done := clampf(1.0 - left / maxf(0.01, float(ticket.get("total", left))), 0.0, 1.0)
+	if manager:
+		done = RestaurantSim.PREP_SHARE + done * (1.0 - RestaurantSim.PREP_SHARE)
+	return heat_step(ticket["receta"], done, manager)
+
+
 ## Comprueba que todas las recetas tienen pasos coherentes. Devuelve la lista de errores.
 static func validate(all_recipes: Dictionary) -> Array[String]:
 	var errors: Array[String] = []
