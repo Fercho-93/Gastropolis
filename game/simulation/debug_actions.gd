@@ -206,7 +206,7 @@ static func spoil_office(sim: RestaurantSim) -> String:
 		var old_rot: int = desk["rot"]
 		var before := layout.walls.duplicate(true)
 		for e in RoomDoor.existing(layout, rect):
-			WallPlan.build(layout, [e], "pared")
+			WallPlan.build(layout, [e], "tapiar")
 		for e in RoomDoor.around(rect):
 			if WallPlan.is_shell(layout, e):
 				continue

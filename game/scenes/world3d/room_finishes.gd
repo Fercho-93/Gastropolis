@@ -318,18 +318,14 @@ func _segment(e: Vector2i, seg: Dictionary) -> void:
 ## dan al exterior o al comedor, nunca un ventanal hacia un baño o un almacén.
 func _terrace_edge(e: Vector2i) -> String:
 	var layout := sim.layout
-	var shell := WallPlan.is_shell(layout, e)
-	var railing: bool = shell and layout.walls.get(e, {}).get("barandilla", false)
+	if WallPlan.is_railing(layout, e):
+		return "terraza"
 	var gallery := false
 	for c in EdgeGrid.edge_cells(e):
 		if not layout.inside(c):
 			continue
 		var room := layout.room_at(c)
 		var tipo: String = room.get("tipo", "comedor")
-		if shell and tipo == "terraza":
-			return "terraza"
-		if railing and (room.is_empty() or room.get("abierta", false) or (tipo == "comedor" and not RoomReview.is_walled(layout, room["rect"]))):
-			return "terraza"
 		if not layout.dining_at(c):
 			return ""
 		if tipo == "galeria":
@@ -513,9 +509,12 @@ func _lot_corners() -> void:
 		if not (layout.walls.has(c[0]) or layout.walls.has(c[1])):
 			continue
 		var key: Vector2i = c[0] if layout.walls.has(c[0]) else c[1]
+		# Si se unen una valla y un muro, el pilar remata el lado alto.
+		if WallPlan.is_railing(layout, key) and layout.walls.has(c[1]) and not WallPlan.is_railing(layout, c[1]):
+			key = c[1]
 		var mat := _style_mat(_style_of(key))
 		var at: Vector3 = c[2]
-		var height := 0.66 if _terrace_edge(key) == "terraza" else H
+		var height := 0.66 if WallPlan.is_railing(layout, key) else H
 		_box(Vector3(THICKNESS, height, THICKNESS), at + Vector3(0, height / 2.0, 0), mat, _side_full[c[3]])
 		_box(Vector3(THICKNESS, STUB, THICKNESS), at + Vector3(0, STUB / 2.0, 0), mat, _side_stub[c[3]])
 
@@ -524,17 +523,22 @@ func _lot_corners() -> void:
 func _inner_posts() -> void:
 	var layout := sim.layout
 	var posts := {}
+	var tall := {}
 	for key in layout.walls:
 		var e: Vector2i = key
 		if _group(e) != "I":
 			continue
 		var step := Vector2i(1, 0) if EdgeGrid.runs_along_x(e) else Vector2i(0, 1)
 		for v in [e - step, e + step]:
-			posts[v] = layout.walls[e]["estilo"]
+			if not layout.walls[e].get("barandilla", false):
+				tall[v] = true
+			if not posts.has(v) or not layout.walls[e].get("barandilla", false):
+				posts[v] = layout.walls[e]["estilo"]
 	for v in posts:
 		var pos := Vector3(v.x / 2.0, 0.0, v.y / 2.0)
 		var mat := _style_mat(posts[v])
-		_box(Vector3(INNER_THICKNESS + 0.02, H + 0.06, INNER_THICKNESS + 0.02), pos + Vector3(0, (H + 0.06) / 2.0, 0), mat, _side_full["I"])
+		var height := H + 0.06 if tall.has(v) else 0.68
+		_box(Vector3(INNER_THICKNESS + 0.02, height, INNER_THICKNESS + 0.02), pos + Vector3(0, height / 2.0, 0), mat, _side_full["I"])
 		_box(Vector3(INNER_THICKNESS + 0.02, STUB + 0.03, INNER_THICKNESS + 0.02), pos + Vector3(0, (STUB + 0.03) / 2.0, 0), mat, _side_stub["I"])
 
 

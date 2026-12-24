@@ -37,6 +37,93 @@ static func is_entrance(layout: RestaurantLayout, e: Vector2i) -> bool:
 	return e.x == -1 and posmod(e.y, 2) == 0 and layout.door_rows.has(e.y / 2)
 
 
+## Un sector de sala abierto comparte el clima y la valla del patio.
+static func open_to_patio(layout: RestaurantLayout, room: Dictionary) -> bool:
+	return room.is_empty() or (room.tipo != "terraza" and (room.get("abierta", false)
+			or (room.tipo == "comedor" and not RoomReview.is_walled(layout, room.rect))))
+
+
+## El patio exterior solo afecta a las zonas sin cierre propio. Los muros
+## de cocina o la valla de una terraza no deciden el clima del resto de la sala.
+static func is_patio(layout: RestaurantLayout) -> bool:
+	if not is_lot(layout):
+		return false
+	var sides := 0
+	var rail := 0
+	for e in perimeter(layout):
+		for c in EdgeGrid.edge_cells(e):
+			if layout.inside(c) and open_to_patio(layout, layout.room_at(c)):
+				sides += 1
+				if layout.walls.get(e, {}).get("barandilla", false):
+					rail += 1
+	return rail * 2 > sides
+
+
+## Se comparte con la herramienta de tramos. La puerta de la calle es un
+## hueco del plano y las puertas de servicio son tramos con modelo propio.
+static func perimeter_kind_problem(layout: RestaurantLayout, e: Vector2i, patio: bool) -> String:
+	if not is_lot(layout) or not EdgeGrid.is_edge(e) or not WallPlan.is_shell(layout, e):
+		return "Elige un tramo del perímetro del solar"
+	if is_entrance(layout, e):
+		return "Es la entrada del local"
+	var seg: Dictionary = layout.walls.get(e, {})
+	if seg.get("tipo", "") == "puerta":
+		return "Mueve antes la puerta de servicio"
+	if seg.get("abertura", "") == WallPlan.HATCH:
+		return "Es la ventanilla del pase"
+	if seg.get("abertura", "") != "" or seg.get("adorno", "") != "":
+		return "Retira antes la ventana o el adorno"
+	for c in EdgeGrid.edge_cells(e):
+		if not layout.inside(c):
+			continue
+		var room := layout.room_at(c)
+		if open_to_patio(layout, room):
+			return ""
+		# La estancia pudo colocarse sobre un cierre anterior. La vista ya
+		# representa su propio muro o valla, independientemente de lo que
+		# vuelva a verse al quitar la estancia. No cobrar ese tramo otra vez.
+		if room.tipo == "terraza":
+			if not patio:
+				return "La terraza necesita barandilla. Cambia su uso antes de cerrarla"
+			return "" if seg.is_empty() else "La terraza ya tiene barandilla"
+		if patio:
+			return "Esa habitación necesita un muro"
+		return "" if seg.is_empty() else "La habitación ya tiene muro"
+	return "Elige un tramo del perímetro del solar"
+
+
+## El modo normal completa huecos respetando los tramos hechos a mano.
+## En una reforma solo se cambia el material de cierre, nunca los accesos,
+## la pintura ni el uso de una sala.
+static func perimeter_work(layout: RestaurantLayout, patio: bool, convert: bool) -> Dictionary:
+	var missing: Array[Vector2i] = []
+	var railings: Array[Vector2i] = []
+	var changes: Array[Vector2i] = []
+	var keep: Array[Vector2i] = []
+	var possible := 0
+	for e in perimeter(layout):
+		var seg: Dictionary = layout.walls.get(e, {})
+		if seg.is_empty():
+			missing.append(e)
+			# Si se ha demolido un tramo de terraza o habitación, se
+			# restituye el cierre que necesita, incluso en un local mixto.
+			var compatible := perimeter_kind_problem(layout, e, patio) == ""
+			var use_railing := patio if compatible else not patio
+			if use_railing:
+				railings.append(e)
+			continue
+		if seg.get("barandilla", false) == patio:
+			continue
+		if perimeter_kind_problem(layout, e, patio) != "":
+			keep.append(e)
+			continue
+		possible += 1
+		if convert:
+			changes.append(e)
+	return { "patio": patio, "paredes": missing, "nuevas_vallas": railings, "cambios": changes,
+			"protegidos": keep, "posibles": possible, "vallas": railings.size(), "muros": missing.size() - railings.size() }
+
+
 ## Tramos del contorno que aún no tienen pared.
 static func missing_walls(layout: RestaurantLayout) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
@@ -69,12 +156,22 @@ static func missing(layout: RestaurantLayout) -> Array[String]:
 	return out
 
 
-## Levanta lo que falta del edificio: paredes de bloque alrededor (con el hueco de la entrada)
-## y solera donde hay césped. Sin comprobar nada ni cobrar (eso lo hace la simulación).
-static func raise_building(layout: RestaurantLayout) -> void:
-	for e in missing_walls(layout):
+## Aplica el cierre presupuestado, con solera solo donde hay césped.
+## Sin plan completa el edificio. Las comprobaciones y el cobro se hacen en LotBuilder.
+static func raise_building(layout: RestaurantLayout, plan: Dictionary = {}) -> void:
+	if plan.is_empty():
+		plan = perimeter_work(layout, false, false)
+		plan["suelo"] = grass_cells(layout)
+	for e in plan.paredes:
 		layout.walls[e] = WallPlan.segment("pared", RestaurantLayout.RAW_WALL)
-	for c in grass_cells(layout):
+	for e in plan.nuevas_vallas:
+		layout.walls[e]["barandilla"] = true
+	for e in plan.cambios:
+		if plan.patio:
+			layout.walls[e]["barandilla"] = true
+		else:
+			layout.walls[e].erase("barandilla")
+	for c in plan.suelo:
 		layout.floors[c] = SLAB
 	layout._rebuild()
 	layout._recompute_finish_effects()

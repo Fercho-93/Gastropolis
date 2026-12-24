@@ -40,6 +40,8 @@ var wall_scope := "tramo"
 ## Paredes (en el borde entre casillas, como en los Sims): herramienta ("pared", "puerta",
 ## "quitar" o "rodear") y primer extremo de la pared, que es un vértice de la rejilla (ver
 ## EdgeGrid). Al dibujar paredes, drag_from y drag_to también son vértices.
+const WallDraft = preload("res://scenes/build/wall_draft.gd")
+var wall_draft := WallDraft.new()
 var inner_tool := ""
 var inner_corner := Vector2i(-999, -999)
 ## Al crear una habitación se pone su suelo y se levantan sus paredes con una puerta, sin
@@ -403,33 +405,41 @@ func _stamp_at(c: Vector2i, as_pending: bool) -> void:
 
 
 func choose_inner(tool: String) -> void:
+	if tool == "sala":
+		choose_room(RoomStamp.FREE)
+		return
 	_put_back()
 	inner_tool = tool
+	wall_draft = WallDraft.new()
 	preset_id = ""
 	door_choice = RoomDoor.NONE
-	_moving_door = {}
-	inner_corner = Vector2i(-999, -999)
-	message = ""
-	match tool:
-		"pared":
-			message = "Pared: arrastra por las líneas del suelo, de esquina a esquina (o toca el principio y el final)."
-		"puerta":
-			message = "Puerta: toca un tramo de pared para abrir una puerta."
-			if LotPlan.is_lot(sim.layout):
-				message += " En las paredes de fuera sale una puerta trasera; en la fachada, se muda ahí la entrada."
-		"quitar":
-			message = "Toca la pared o la puerta que quieras tirar."
-		"rodear":
-			message = "Toca dentro de una habitación para rodearla con paredes y una puerta."
-		"mover":
-			message = "Mover puerta: toca la puerta (o la habitación) que quieras cambiar."
-		"sala":
-			message = "Habitación: arrastra un rectángulo (o toca dos esquinas). Salen sus paredes, una puerta y solera."
+	_moving_door.clear()
+	inner_corner = RestaurantLayout.NONE
+	message = wall_draft.hint(tool, LotPlan.is_lot(sim.layout))
 	_set_mode(Mode.TABIQUE)
 	if tool in ["edificio", "patio"]:
-		_plan_building()
+		wall_draft.convert = WallDraft.conversion_only(LotBuilder.quote(sim, tool == "patio"))
+		_set_pending(Vector2i.ZERO, sim.layout.size - Vector2i.ONE)
 	elif tool == "revisar":
 		_plan_review()
+
+
+func wall_option(key: String, value: Variant) -> void:
+	if mode != Mode.TABIQUE:
+		return
+	wall_draft.set(key, value)
+	if pending or dragging:
+		_update_preview()
+	else:
+		message = wall_draft.hint(inner_tool, LotPlan.is_lot(sim.layout))
+	_refresh()
+
+
+func preview_whole_lot() -> void:
+	if mode == Mode.HABITACION and room_type in [RoomStamp.OPEN, RoomStamp.FREE] and LotPlan.is_lot(sim.layout):
+		room_size = 0
+		door_choice = RoomDoor.NONE
+		_set_pending(Vector2i.ZERO, sim.layout.size - Vector2i.ONE)
 
 
 ## «Revisar habitaciones»: marca en rojo las que tienen algo mal puesto y dice qué les pasa;
@@ -478,22 +488,6 @@ static func _sentence(text: String) -> String:
 
 func _room_name(room: Dictionary) -> String:
 	return String(sim.layout.room_types.get(room["tipo"], {}).get("nombre", "habitación")).to_lower()
-
-
-## «Edificio entero»: se enseña en el plano todo lo que falta (paredes y solera) y su precio;
-## con el tic verde se levanta.
-func _plan_building() -> void:
-	var plan := LotBuilder.building_plan(sim, inner_tool == "patio")
-	_clear_preview()
-	_preview_cells.assign(plan["suelo"])
-	_preview_edges.assign(plan["paredes"])
-	_preview_ok = plan["problema"] == ""
-	pending = _preview_ok
-	var walls: int = (plan["paredes"] as Array).size()
-	var kind := "barandilla" if inner_tool == "patio" else "pared"
-	message = plan["problema"] if not _preview_ok else "%d tramos de %s y %d casillas de solera · %d €" % [
-			walls, kind, (plan["suelo"] as Array).size(), int(plan["coste"])]
-	_refresh()
 
 
 ## Guarda cómo está el local antes de una reforma, para poder deshacerla.
@@ -573,7 +567,7 @@ func _room_options() -> Dictionary:
 ## ¿Se dibuja arrastrando con la herramienta actual?
 func is_drag_tool() -> bool:
 	return active and ((mode == Mode.HABITACION and room_type not in ["", "__equipar", EDIT_ROOM]) \
-			or (mode == Mode.TABIQUE and inner_tool in ["pared", "sala"]) or (mode == Mode.PINTANDO and brush == "rect"))
+			or (mode == Mode.TABIQUE and inner_tool in ["pared", "quitar"]) or (mode == Mode.PINTANDO and brush == "rect"))
 
 
 func _cell_at(screen_pos: Vector2) -> Vector2i:
@@ -583,7 +577,7 @@ func _cell_at(screen_pos: Vector2) -> Vector2i:
 
 ## Lo que se marca al arrastrar: el vértice más cercano dibujando paredes; si no, la casilla.
 func _drag_point(screen_pos: Vector2) -> Vector2i:
-	if mode == Mode.TABIQUE and inner_tool == "pared":
+	if mode == Mode.TABIQUE and inner_tool in ["pared", "quitar"]:
 		var ground := camera.screen_to_ground(screen_pos)
 		return EdgeGrid.nearest_vertex(Vector2(ground.x, ground.z))
 	return _cell_at(screen_pos)
@@ -607,6 +601,8 @@ func drag_begin(screen_pos: Vector2) -> void:
 	pending = false
 	room_corner = Vector2i(-999, -999)
 	inner_corner = Vector2i(-999, -999)
+	if mode == Mode.TABIQUE:
+		wall_draft.edge = RoomDoor.NONE
 	if _stamping():
 		_last_drag_cell = _cell_at(screen_pos)
 		_stamp_offset = _stamp_cell() - _last_drag_cell
@@ -687,6 +683,9 @@ func _set_pending(a: Vector2i, b: Vector2i) -> void:
 func accept_plan() -> void:
 	if not pending:
 		return
+	if mode == Mode.TABIQUE and inner_tool == "mover":
+		_confirm_door_move()
+		return
 	if mode == Mode.PUERTA:
 		_move_door()
 		return
@@ -703,22 +702,21 @@ func accept_plan() -> void:
 		_demolish()
 	elif mode == Mode.HABITACION:
 		_make_room(drag_from, drag_to)
-	elif inner_tool in ["edificio", "patio"]:
-		var snap := _checkpoint()
-		var result := LotBuilder.raise_building(sim, inner_tool == "patio")
-		message = "Perímetro listo. En Habitaciones puedes dibujar cuartos o zonas abiertas." if result == "" else result
-		if result == "":
-			_commit(snap)
 	elif inner_tool == "revisar":
 		_fix_rooms()
-	elif inner_tool == "sala":
-		var snap2 := _checkpoint()
-		var result2 := LotBuilder.build_room(sim, RestaurantLayout.rect_between(drag_from, drag_to), door_choice)
-		message = FREE_ROOM_DONE if result2 == "" else result2
-		if result2 == "":
-			_commit(snap2)
 	else:
-		_make_wall(drag_from, drag_to)
+		var snap := _checkpoint()
+		var result := wall_draft.apply(sim, inner_tool, door_choice)
+		if result == "":
+			_commit(snap, "quitar" if wall_draft.removing(inner_tool) else "colocar")
+			message = "Hecho · " + wall_draft.summary
+			wall_draft.whole_line = false
+			wall_draft.bend = 0
+			if inner_tool in ["edificio", "patio"]:
+				_set_mode(Mode.NADA)
+				return
+		else:
+			message = result
 	_refresh()
 
 
@@ -728,6 +726,16 @@ func discard_plan() -> void:
 	_clear_preview()
 	door_choice = RoomDoor.NONE
 	message = ""
+	if mode == Mode.TABIQUE and inner_tool == "mover":
+		_moving_door.clear()
+		message = "Toca otra puerta o el suelo de una habitación."
+	elif mode == Mode.TABIQUE:
+		if inner_tool in ["edificio", "patio"]:
+			cancel()
+			return
+		wall_draft.whole_line = false
+		wall_draft.bend = 0
+		message = wall_draft.hint(inner_tool, LotPlan.is_lot(sim.layout))
 	if mode == Mode.HABITACION and room_type == EDIT_ROOM:
 		choose_room(EDIT_ROOM)
 		return
@@ -790,6 +798,9 @@ func _add_preview_rect(rect: Rect2i) -> void:
 ## Calcula qué se vería: las casillas y si se puede, con el precio.
 func _update_preview() -> void:
 	_clear_preview()
+	if mode == Mode.TABIQUE and inner_tool == "mover":
+		_preview_door_move()
+		return
 	if mode == Mode.PINTANDO:
 		var rect := RestaurantLayout.rect_between(drag_from, drag_to).intersection(Rect2i(Vector2i.ZERO, sim.layout.size))
 		_add_preview_rect(rect)
@@ -821,21 +832,19 @@ func _update_preview() -> void:
 		_preview_ok = problem == ""
 		var head := "%s %d×%d" % [def["nombre"], rect.size.x, rect.size.y]
 		message = "%s · %d €" % [head, int(total)] if problem == "" else "%s: %s" % [head, problem]
-	elif inner_tool in ["edificio", "patio"]:
-		_plan_building()
 	elif inner_tool == "revisar":
 		_plan_review()
-	elif inner_tool == "sala":
-		_preview_free_room(RestaurantLayout.rect_between(drag_from, drag_to))
 	else:
-		var line := EdgeGrid.line_edges(drag_from, drag_to)
-		_preview_edges = WallPlan.changed_edges(sim.layout, line, "pared")
-		var problem := WallPlan.build_problem(sim.layout, line, "pared", sim.people_cells()) if not line.is_empty() else "Arrastra hasta otra esquina"
-		var cost := 0.0 if sim.free_build else sim.inner_cost(line, "pared")
-		if problem == "" and cost > sim.finances.money:
-			problem = "No hay dinero suficiente"
-		_preview_ok = problem == ""
-		message = "Pared de %d tramo%s · %d €" % [_preview_edges.size(), "" if _preview_edges.size() == 1 else "s", int(cost)] if problem == "" else "Pared: " + problem
+		var work := wall_draft.plan(sim, inner_tool, drag_from, drag_to, door_choice)
+		_preview_cells.assign(work.get("suelo", []))
+		_preview_edges.assign(work.get("bordes", []))
+		_preview_ok = work.problema == ""
+		_preview_door = work.get("puerta", RoomDoor.NONE)
+		if inner_tool == "rodear" and not wall_draft.open_zone:
+			_set_door_options(work.get("puertas", []))
+			if work.get("con_puerta", false):
+				_extra_doors = RoomDoor.existing(sim.layout, work.rect)
+		message = wall_draft.summary + _door_hint() if _preview_ok else work.problema
 
 
 ## Plano de una habitación libre (LotBuilder.room_plan): paredes, puerta, solera y precio.
@@ -851,6 +860,11 @@ func _preview_free_room(rect: Rect2i) -> void:
 			_extra_doors = RoomDoor.existing(sim.layout, rect)
 	_preview_ok = plan["problema"] == ""
 	var head := "%s %d×%d" % ["Zona abierta" if open else "Habitación", rect.size.x, rect.size.y]
+	if _preview_ok and not open:
+		if rect.size == sim.layout.size:
+			head = "Edificio entero"
+		elif _preview_edges.is_empty():
+			head = "Registrar habitación · Muros existentes"
 	message = "%s · %d €%s" % [head, int(plan["coste"]), _door_hint()] if _preview_ok else "%s: %s" % [head, plan["problema"]]
 	if open and _preview_ok and rect.has_point(sim.layout.reception_cell):
 		message += " · Se mantiene libre la entrada"
@@ -930,20 +944,6 @@ func _make_room(a: Vector2i, b: Vector2i) -> void:
 	else:
 		message = result
 	room_corner = Vector2i(-999, -999)
-
-
-func _make_wall(a: Vector2i, b: Vector2i) -> void:
-	var snap := _checkpoint()
-	var line := EdgeGrid.line_edges(a, b)
-	var count := WallPlan.changes(sim.layout, line, "pared")
-	var cost := sim.inner_cost(line, "pared")
-	var result := sim.build_inner(line, "pared")
-	if result == "":
-		_commit(snap)
-		message = "Pared de %d tramo%s%s." % [count, "" if count == 1 else "s", "" if sim.free_build else " (−%d €)" % int(cost)]
-	else:
-		message = result
-	inner_corner = Vector2i(-999, -999)
 
 
 func set_wall_scope(scope: String) -> void:
@@ -1131,7 +1131,6 @@ func carry_end() -> void:
 ## Paredes interiores: líneas (dos toques), puertas, derribos y rodear una habitación.
 func _tap_inner(screen_pos: Vector2) -> void:
 	var c := _cell_at(screen_pos)
-	var result := ""
 	match inner_tool:
 		"edificio", "patio":
 			return
@@ -1140,18 +1139,6 @@ func _tap_inner(screen_pos: Vector2) -> void:
 			return
 		"mover":
 			_tap_move_door(screen_pos)
-			return
-		"sala":
-			if _tap_plan_door(screen_pos):
-				return
-			door_choice = RoomDoor.NONE
-			if inner_corner == Vector2i(-999, -999):
-				pending = false
-				inner_corner = c
-				message = "Toca la esquina de enfrente para cerrar la habitación (o arrastra)."
-				_refresh()
-				return
-			_set_pending(inner_corner, c)
 			return
 		"pared":
 			var v := _drag_point(screen_pos)
@@ -1163,72 +1150,92 @@ func _tap_inner(screen_pos: Vector2) -> void:
 				return
 			_set_pending(inner_corner, v)
 			return
-		"puerta":
+		"puerta", "quitar":
 			var e := _edge_at(screen_pos)
-			# En la fachada de un solar, la puerta es la entrada de los clientes: se lleva ahí
-			# (es una obra que rehace el local, así que no se deshace).
-			if LotPlan.is_lot(sim.layout) and WallPlan.is_facade(e) and sim.layout.walls.has(e) and not LotPlan.is_entrance(sim.layout, e):
+			if inner_tool == "puerta" and not wall_draft.close_door and LotPlan.is_lot(sim.layout) \
+					and WallPlan.is_facade(e) and sim.layout.walls.has(e) and not LotPlan.is_entrance(sim.layout, e):
 				choose_door()
 				_preview_entrance(e.y / 2)
 				return
-			var snap := _checkpoint()
-			result = sim.build_inner([e], "puerta")
-			message = "Puerta abierta." if result == "" else result
-			if result == "":
-				_commit(snap)
-			elif finishes != null:
-				finishes.highlight_wall(e if sim.layout.walls.has(e) else RoomFinishes.NONE)
-		"quitar":
-			var snap2 := _checkpoint()
-			result = sim.demolish_inner([_edge_at(screen_pos)])
-			message = "Derribado." if result == "" else result
-			if result == "":
-				_commit(snap2)
+			wall_draft.edge = e
+			_set_pending(c, c)
 		"rodear":
-			var snap3 := _checkpoint()
-			result = sim.surround_room(c)
-			message = "Habitación rodeada con una puerta." if result == "" else result
-			if result == "":
-				_commit(snap3)
-	_refresh()
+			if _tap_plan_door(screen_pos):
+				return
+			var room := sim.layout.room_at(c)
+			door_choice = RoomDoor.NONE
+			if room.is_empty() and LotPlan.is_lot(sim.layout) and not wall_draft.open_zone:
+				var found := WallDraft.enclosed_room(sim.layout, c)
+				if found.has_area():
+					choose_room(RoomStamp.FREE)
+					room_size = 0
+					_set_pending(found.position, found.end - Vector2i.ONE)
+					return
+			wall_draft.target = c
+			var rect: Rect2i = room.get("rect", Rect2i(c, Vector2i.ONE))
+			_set_pending(rect.position, rect.end - Vector2i.ONE)
 
 
-## Mover puerta: el primer toque elige la puerta y enseña los tramos en los que puede ir; el
-## segundo la lleva allí (y sigue elegida, por si se quiere probar otro sitio).
+## El primer toque elige la puerta, el segundo propone destino. Dos puertas
+## pegadas o una esquina no deben convertir un toque en una compra.
 func _tap_move_door(screen_pos: Vector2) -> void:
-	if LotPlan.is_lot(sim.layout) and LotPlan.is_entrance(sim.layout, _edge_at(screen_pos)):
+	var edge := _edge_at(screen_pos)
+	if LotPlan.is_lot(sim.layout) and LotPlan.is_entrance(sim.layout, edge):
 		choose_door()
 		return
 	var at := camera.screen_to_ground(screen_pos)
 	var ground := Vector2(at.x, at.z)
-	# Si se toca la pared en alto, cuenta esa pared y no el suelo que queda detrás.
-	var wall := finishes.pick_wall(camera, screen_pos) if finishes != null else RoomFinishes.NONE
-	if wall != RoomFinishes.NONE:
-		ground = EdgeGrid.world_center(wall)
-	if not _moving_door.is_empty():
-		var to := RoomDoor.nearest(_moving_options(), ground, 0.75)
-		if to != RoomDoor.NONE:
-			var snap := _checkpoint()
-			var cost := RoomDoor.move_cost(sim)
-			var result := RoomDoor.move(sim, _moving_door["rect"], _moving_door["puerta"], to)
-			if result == "":
-				_commit(snap)
-				_moving_door["puerta"] = to
-				message = "Puerta cambiada de sitio%s. Toca otra marca para probar otro." % ("" if cost <= 0.0 else " (−%d €)" % int(cost))
-			else:
-				message = result
-			_refresh()
-			return
+	var kind: String = sim.layout.walls.get(edge, {}).get("tipo", "")
+	if kind == "puerta":
+		ground = EdgeGrid.world_center(edge)
+	if not _moving_door.is_empty() and kind == "pared":
+		door_choice = edge
+		pending = true
+		_update_preview()
+		_refresh()
+		return
 	var picked := RoomDoor.pick(sim.layout, ground)
+	# Un toque nuevo siempre cancela el destino anterior, aunque falle.
+	_clear_preview()
+	pending = false
+	door_choice = RoomDoor.NONE
 	if picked.is_empty():
-		message = "Toca la puerta o el interior de la habitación que quieras cambiar."
-	elif not _moving_door.is_empty() and picked == _moving_door:
-		message = "Ahí no puede ir. Toca una de las marcas amarillas."
+		message = "Toca la puerta o el interior de la habitación." if _moving_door.is_empty() else "Toca una marca amarilla para probar el traslado."
 	else:
 		_moving_door = picked
-		message = "Toca una marca amarilla para llevar ahí la puerta%s." % ("" if sim.free_build else " (%d €)" % int(RoomDoor.move_cost(sim)))
+		message = "Toca una marca amarilla. Podrás revisar el traslado antes de pagar."
 		if _moving_options().is_empty():
-			message = "Esa puerta no tiene otro sitio: los muebles tapan las demás paredes."
+			message = "No hay destino con paso libre. Prueba otro tramo o despeja los accesos."
+	_refresh()
+
+
+func _preview_door_move() -> void:
+	_preview_door = door_choice
+	_preview_edges.assign([_moving_door.puerta, door_choice])
+	wall_draft.rails.clear()
+	if sim.layout.walls.get(_moving_door.puerta, {}).get("sobre_barandilla", false):
+		wall_draft.rails.append(_moving_door.puerta)
+	_door_options = _moving_options()
+	message = RoomDoor.move_problem(sim, _moving_door.rect, _moving_door.puerta, door_choice)
+	_preview_ok = message == ""
+	if _preview_ok:
+		var fill := "Se cierra el hueco anterior" if wall_draft.rails.is_empty() else "Se repone la valla"
+		message = "Mover puerta · %s · %s" % [fill, "Gratis" if sim.free_build else "%d €" % int(RoomDoor.move_cost(sim))]
+
+
+func _confirm_door_move() -> void:
+	var snap := _checkpoint()
+	var result := RoomDoor.move(sim, _moving_door.rect, _moving_door.puerta, door_choice)
+	if result == "":
+		_commit(snap)
+		_clear_preview()
+		pending = false
+		_moving_door.clear()
+		door_choice = RoomDoor.NONE
+		message = "Puerta trasladada. Toca otra puerta para moverla."
+	else:
+		_preview_ok = false
+		message = result
 	_refresh()
 
 
@@ -1808,7 +1815,7 @@ func _refresh() -> void:
 		_draw_footprint(OK_COLOR if problem == "" else BAD_COLOR)
 	elif mode in [Mode.TABIQUE, Mode.HABITACION, Mode.PINTANDO]:
 		if dragging or pending:
-			var tearing := (mode == Mode.HABITACION and room_type == "") or (mode == Mode.TABIQUE and inner_tool == "revisar")
+			var tearing := (mode == Mode.HABITACION and room_type == "") or (mode == Mode.TABIQUE and (inner_tool == "revisar" or wall_draft.removing(inner_tool)))
 			var color := BAD_COLOR if tearing or not _preview_ok else OK_COLOR
 			if room_unchanged():
 				color = Color(0.35, 0.65, 1.0, 0.38)
@@ -1818,7 +1825,11 @@ func _refresh() -> void:
 				_tiles.add_child(_tile(c, BAD_COLOR if tearing else Color(0.45, 0.65, 0.95, 0.5), 0.05 if tearing else 0.02))
 			var wall_color := BAD_COLOR if tearing or not _preview_ok else (OK_COLOR if mode == Mode.TABIQUE else Color(0.45, 0.65, 0.95, 0.8))
 			for e in _preview_edges:
-				if e != _preview_door:
+				if e == _preview_door:
+					continue
+				if mode == Mode.TABIQUE and wall_draft.rails.has(e):
+					_tiles.add_child(_edge_box(e, Color(0.06, 0.66, 0.82) if _preview_ok else BAD_COLOR, Vector3(1.0, 0.25, 0.16)))
+				else:
 					_tiles.add_child(_edge_bar(e, wall_color))
 			for e in _removed_edges:
 				_tiles.add_child(_edge_bar(e, BAD_COLOR))
@@ -1973,7 +1984,7 @@ func _edge_box(e: Vector2i, color: Color, size: Vector3) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	var tall := size.y
 	m.mesh = RoomFinishes.box_mesh(size if EdgeGrid.runs_along_x(e) else Vector3(size.z, size.y, size.x))
-	m.material_override = _flat_mat(Color(color, maxf(color.a, 0.7)), false)
+	m.material_override = _flat_mat(Color(color, maxf(color.a, 0.7)), false, true)
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var at := EdgeGrid.world_center(e)
 	m.position = Vector3(at.x, tall / 2.0 + 0.01, at.y)
@@ -2019,13 +2030,17 @@ func _tile(c: Vector2i, color: Color, height: float) -> MeshInstance3D:
 
 
 ## Material sin luces de un color (con la textura de casilla o liso), compartido.
-func _flat_mat(color: Color, tile: bool) -> StandardMaterial3D:
-	var key := "%s%s" % [color.to_html(), "c" if tile else ""]
+func _flat_mat(color: Color, tile: bool, over_wall := false) -> StandardMaterial3D:
+	var key := "%s%s" % [color.to_html(), "c" if tile else ("m" if over_wall else "")]
 	if not _tile_mats.has(key):
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = color
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		# La obra también debe verse sobre los tramos que ya existen.
+		if over_wall:
+			mat.no_depth_test = true
+			mat.render_priority = 2
 		if tile:
 			mat.albedo_texture = FinishTextures.tile_mark_texture()
 		mat.set_meta("alfa", color.a)

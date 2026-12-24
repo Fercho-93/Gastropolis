@@ -59,7 +59,11 @@ el mayor grupo que puedes sentar junto y qué parte de la carta puedes servir.
 **Ver recorrido** dibuja el trayecto previsto más largo de una bandeja.
 Prueba a mover una mesa y vuelve a revisarlo antes de gastar en una ampliación.
 
-En **Muros**, dibuja las paredes a mano o prepara un **Patio al aire libre**.
+En **Muros**, prepara un **Edificio entero** o un **Patio exterior** y cambia
+entre ambos conservando los tramos protegidos. Dibuja muros o vallas rectos
+o en L. **Abrir o cerrar** reforma una sala sin vender su mobiliario.
+La [guía de las nueve herramientas](docs/CONSTRUCCION.md#qué-elegir-en-muros)
+explica cómo comprobar el importe, cambiar una puerta y derribar por tramos.
 En **Habitaciones** toca dos esquinas y compara **Con muros** y **Sin muros** antes
 de confirmar. Los muebles deciden el uso de cada zona.
 También puedes elegir una habitación equipada y tocar el suelo para situarla. Usa

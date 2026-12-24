@@ -256,6 +256,7 @@ func shell() -> void:
 	check(sim.layout.walls.size() == 1, "Un solo tramo con el plano alejado")
 	build.undo()
 	check(sim.layout.walls.is_empty() and cash == sim.finances.money, "Deshacer la pared y recuperar el dinero")
+	await wall_options()
 	if outside:
 		card("tabiques", "t:patio")
 		apply_plan("Patio abierto")
@@ -274,12 +275,18 @@ func shell() -> void:
 				await process_frame
 		card("tabiques", "t:puerta")
 		await process_frame
+		var before_door := sim.snapshot()
 		tap(point(10, 3.5))
+		check(sim.snapshot() == before_door, "Probar una puerta sin pagar")
+		apply_plan("Abrir la puerta")
 		check(sim.layout.walls.get(Vector2i(20, 7), {}).get("tipo") == "puerta", "Puerta nueva")
 		card("tabiques", "t:mover")
 		await process_frame
+		var before_move := sim.snapshot()
 		tap(point(10, 3.5))
 		tap(point(11, 3.5))
+		check(sim.snapshot() == before_move, "Marcar destino sin trasladar aún la puerta")
+		apply_plan("Trasladar la puerta")
 		check(sim.layout.walls.get(Vector2i(22, 7), {}).get("tipo") == "puerta", "Mover puerta en muro manual")
 	await shot("tabiques")
 	var before := sim.snapshot()
@@ -290,6 +297,116 @@ func shell() -> void:
 	check(build.mode == build.Mode.PUERTA and build.pending and build.plan_ok(), "Previsualizar la entrada")
 	build.discard_plan()
 	check(sim.snapshot() == before and not build.pending, "Cancelar el cambio de entrada sin gastos")
+
+
+func wall_button(label: String) -> void:
+	await process_frame
+	await process_frame
+	for b in panel._buttons.get_children():
+		if b is Button and b.text == label:
+			await press_button(b)
+			await process_frame
+			return
+	check(false, "Falta la opción de Muros " + label)
+
+
+func wall_options() -> void:
+	var before := sim.snapshot()
+	panel.show_tab("tabiques")
+	await shot("muros")
+	check(panel._card_buttons.size() == 9, "Las nueve herramientas del solar están disponibles")
+	card("tabiques", "t:quitar")
+	await wall_button("Trazar muro")
+	check(build.inner_tool == "pared", "Derribar en un solar vacío ofrece un primer tramo")
+	card("tabiques", "t:edificio")
+	apply_plan("Levantar el edificio completo")
+	var building := sim.snapshot()
+	card("tabiques", "t:patio")
+	check(build.wall_draft.convert and sim.snapshot() == building, "Presupuesto de conversión a patio")
+	apply_plan("Convertir el perímetro")
+	build.undo()
+	check(sim.snapshot() == building, "Reponer el edificio y su coste")
+	build.undo()
+	check(sim.snapshot() == before, "Restaurar el solar tras probar los dos cierres")
+	card("tabiques", "t:pared")
+	await process_frame
+	drag(point(2.5, 2.5), point(6.5, 4.5))
+	await wall_button("Valla")
+	await wall_button("L horizontal")
+	check(build._preview_edges.size() == 6 and sim.snapshot() == before, "Valla en L sin gastar")
+	await shot("valla")
+	apply_plan("Valla en L")
+	var fence := sim.snapshot()
+	card("tabiques", "t:quitar")
+	await process_frame
+	tap(point(4, 2.5))
+	check(build._preview_edges.size() == 1, "Tocar un tramo de valla")
+	await wall_button("Línea entera")
+	check(build._preview_edges.size() == 4, "La selección de línea se detiene en la esquina")
+	build.discard_plan()
+	check(sim.snapshot() == fence, "Cancelar el derribo sin cambios")
+	drag(point(2.5, 2.5), point(5.5, 2.5))
+	check(build._preview_edges.size() == 3 and sim.snapshot() == fence, "Arrastrar para derribar solo tres tramos")
+	apply_plan("Derribo parcial")
+	check(sim.layout.walls.size() == 3, "Los tramos fuera del arrastre se conservan")
+	build.undo()
+	build.undo()
+	check(sim.snapshot() == before, "Deshacer la valla y el derribo")
+	card("tabiques", "h:" + RoomStamp.OPEN)
+	await wall_button("Todo el solar")
+	check(build.pending and build.plan_ok() and build._preview_cells.size() == sim.layout.size.x * sim.layout.size.y, "Usar todo el solar")
+	build.discard_plan()
+	drag(point(3, 3), point(6, 5))
+	apply_plan("Reservar una zona de prueba")
+	card("tabiques", "t:rodear")
+	await process_frame
+	tap(point(4, 4))
+	check(build.can_choose_door(), "Se puede elegir la puerta al cerrar la zona")
+	apply_plan("Cerrar la zona")
+	tap(point(4, 4))
+	await wall_button("Abrir zona")
+	apply_plan("Reabrir la zona")
+	check(sim.layout.walls.is_empty() and sim.layout.rooms.size() == 1, "Reabrir mantiene la zona")
+	for i in 3:
+		build.undo()
+	check(sim.snapshot() == before, "Deshacer zona, cierre y apertura")
+	await register_manual_room()
+
+
+func register_manual_room() -> void:
+	var before := sim.snapshot()
+	var perspective := "--3d" in OS.get_cmdline_user_args()
+	if perspective:
+		panel._plan_toggle.pressed.emit()
+	card("tabiques", "t:pared")
+	await shot("trazo")
+	for endpoints in [[2.5, 2.5, 6.5, 5.5], [6.5, 5.5, 2.5, 2.5]]:
+		drag(point(endpoints[0], endpoints[1]), point(endpoints[2], endpoints[3]))
+		await wall_button("L horizontal")
+		apply_plan("Completar el contorno manual en dos trazos")
+	var cash := sim.finances.money
+	card("tabiques", "t:rodear")
+	await process_frame
+	tap(point(4, 4))
+	check(build.mode == build.Mode.HABITACION and build._preview_edges.is_empty(), "Reconocer los catorce tramos ya hechos")
+	apply_plan("Registrar el cuarto")
+	var doors := RoomDoor.existing(sim.layout, Rect2i(3, 3, 4, 3))
+	check(doors.size() == 1 and cash - sim.finances.money == RestaurantSim.DOOR_PRICE, "Solo queda por pagar la puerta")
+	if not doors.is_empty():
+		card("tabiques", "t:mover")
+		await process_frame
+		var place := EdgeGrid.world_center(doors[0])
+		tap(point(place.x, place.y))
+		tap(point(6.5, 4))
+		check(build.pending and build.plan_ok(), "Probar el cambio de puerta tras registrar el recinto")
+		await shot("traslado")
+		build.discard_plan()
+	for i in 3:
+		build.undo()
+	check(sim.snapshot() == before, "Deshacer los dos trazos y el registro")
+	if perspective:
+		panel._plan_toggle.pressed.emit()
+		await process_frame
 
 
 func furnish() -> void:

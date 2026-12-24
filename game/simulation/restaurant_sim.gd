@@ -1455,7 +1455,7 @@ func inner_cost(edges: Array, kind: String) -> float:
 		return 0.0
 	if _moves_entrance(edges, kind):
 		return door_cost()
-	return WallPlan.changes(layout, edges, kind) * (WALL_PRICE if kind == "pared" else DOOR_PRICE)
+	return WallPlan.changes(layout, edges, kind) * (DOOR_PRICE if kind == "puerta" else WALL_PRICE)
 
 
 func _moves_entrance(edges: Array, kind: String) -> bool:
@@ -1481,16 +1481,49 @@ func build_inner(edges: Array, kind: String) -> String:
 	return ""
 
 
-## Tira paredes o puertas (se recupera la mitad de lo que costaron).
+## Tira tramos sueltos o un trazo completo.
 func demolish_inner(edges: Array) -> String:
-	var gone := WallPlan.demolish(layout, edges)
-	if gone.is_empty():
-		return "Ahí no hay ninguna pared que se pueda tirar"
-	var refund := 0.0
-	for e in gone:
-		refund += (WALL_PRICE if gone[e] == "pared" else DOOR_PRICE) * RESALE_FRACTION
-	if refund > 0.0 and not free_build:
-		finances.earn("venta_muebles", refund)
+	return _apply_demolition(WallPlan.demolition_plan(self, edges))
+
+
+## Solo se quitan las divisiones propias de una zona de atención al público.
+## Se conservan la fachada, el fondo y las medianeras de los otros cuartos.
+func open_surround_plan(cell: Vector2i) -> Dictionary:
+	var room := layout.room_at(cell)
+	var edges: Array[Vector2i] = []
+	var problem := ""
+	if room.is_empty():
+		problem = "Toca dentro de la sala que quieras abrir"
+	elif room.tipo == "terraza":
+		problem = "La terraza ya está al aire libre"
+	elif room.tipo == "galeria":
+		problem = "Usa Reformar para convertir el mirador en comedor o terraza"
+	elif room.tipo not in ["comedor", "barra", "ropero"]:
+		problem = "Solo puedes abrir de una vez un comedor, una barra o un ropero"
+	else:
+		edges = WallPlan.own_border(layout, room)
+		if edges.is_empty():
+			problem = "No hay tabiques propios. Se conservan el exterior y los muros compartidos"
+	var plan := WallPlan.demolition_plan(self, edges)
+	plan["rect"] = room.get("rect", Rect2i())
+	if problem != "":
+		plan.problema = problem
+	return plan
+
+
+func open_surround(cell: Vector2i) -> String:
+	return _apply_demolition(open_surround_plan(cell), layout.room_at(cell))
+
+
+func _apply_demolition(plan: Dictionary, opened: Dictionary = {}) -> String:
+	if plan.problema != "":
+		return plan.problema
+	var gone := WallPlan.demolish(layout, plan.bordes)
+	if plan.reembolso > 0.0:
+		finances.earn("venta_muebles", plan.reembolso)
+	# Las medianeras conservadas pueden sumar más de medio contorno.
+	if not opened.is_empty():
+		opened["abierta"] = true
 	# Al desmontar los tabiques de un cuarto libre queda una zona abierta.
 	# Una reforma posterior no debe levantar otra vez las paredes retiradas.
 	for room in layout.rooms:
@@ -1504,17 +1537,31 @@ func demolish_inner(edges: Array) -> String:
 	return ""
 
 
-## Rodea la habitación que contiene esta casilla con paredes y le pone una puerta.
-func surround_room(cell: Vector2i) -> String:
+## «Rodear» conserva la zona, el género, el equipo y los acabados del suelo.
+## La puerta puede elegirse en el plano antes de pagar por la obra.
+func surround_plan(cell: Vector2i, wish := RoomDoor.NONE) -> Dictionary:
 	var room := layout.room_at(cell)
+	var rect: Rect2i = room.get("rect", Rect2i())
+	var exterior: bool = room.get("tipo", "") == "terraza"
+	var plan := LotBuilder.room_plan(self, Rect2i() if exterior else rect, wish, true)
+	plan["rect"] = rect
 	if room.is_empty():
-		return "Toca dentro de una habitación"
-	return surround_rect(room["rect"])
+		plan.problema = "Toca dentro de una habitación o marca antes una zona abierta"
+	elif exterior:
+		plan.problema = "La terraza es exterior. Usa Reformar para convertirla en comedor o mirador"
+	return plan
+
+
+func surround_room(cell: Vector2i, wish := RoomDoor.NONE) -> String:
+	return _apply_surround(surround_plan(cell, wish))
 
 
 ## Levanta las paredes que le faltan al contorno de un rectángulo, con una puerta.
 func surround_rect(rect: Rect2i) -> String:
-	var border := LotBuilder.room_plan(self, rect, RoomDoor.NONE, true)
+	return _apply_surround(LotBuilder.room_plan(self, rect, RoomDoor.NONE, true))
+
+
+func _apply_surround(border: Dictionary) -> String:
 	if border["problema"] != "":
 		return border["problema"]
 	WallPlan.build_border(layout, border)
@@ -1659,6 +1706,7 @@ func expand_local(dw: int, dh: int) -> String:
 ## Tras cambiar el plano entero (ampliar, mover la puerta): todos a su puesto nuevo y la
 ## escena se rehace.
 func _after_rebuilt_local() -> void:
+	conditions.invalidate()
 	stains.clear()
 	for b in pantry.boxes:
 		b["quien"] = null

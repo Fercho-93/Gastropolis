@@ -29,18 +29,58 @@ el juego te guía para instalarlo. Dibuja otra zona fuera del
 acceso y elige **Decorar → Equipo → Escritorio con ordenador**. Deja sitio para
 la silla. La cocina, la despensa y los aseos también necesitan zonas separadas.
 
-**Zona abierta** marca solo el área dibujada. **Patio al aire libre** completa el
+**Zona abierta** marca solo el área dibujada. **Patio exterior** completa el
 suelo y cierra el perímetro del solar con barandillas. Si has marcado todo el
 solar como una sola zona, usa **Reformar** para reducirla antes de añadir otras.
+
+## Qué elegir en Muros
+
+En un solar aparecen nueve tarjetas. En los restaurantes antiguos con estructura
+fija puedes modificar el interior y dibujar las zonas desde **Habitaciones**.
+Elige una herramienta, comprueba los tramos marcados y el importe y pulsa
+**Aplicar** o **Derribar**. El aspa descarta la propuesta sin cobrar.
+
+| Herramienta | Para qué sirve | Alternativas que puedes probar |
+|---|---|---|
+| Edificio entero | Cubrir el césped con solera y cerrar los bordes de un local interior. | Completar solo lo que falta o convertir también las vallas compatibles. |
+| Patio exterior | Delimitar el solar con barandillas bajas, dejando la entrada libre. | Pasar de edificio a patio sin comprar otra vez el suelo. Las zonas abiertas comparten el clima exterior si predomina la valla. |
+| Zona abierta | Reservar espacio para una barra o unas mesas sin tabiques. | Dibujar, elegir tamaño o usar **Todo el solar**. Puedes comparar el mismo rectángulo con muros. |
+| Habitación | Levantar un cuarto con acceso y registrarlo para equiparlo. | Reutilizar tramos, cambiar la puerta de lado o comparar la opción sin muros. Si cubre todo el solar se levanta el edificio. |
+| Muro o valla | Separar ambientes o guiar la cola junto a la barra. | Trazado recto o en L empezando en horizontal o vertical. Puedes cambiar el material antes de pagar. El trazo respeta las puertas. |
+| Abrir o cerrar | Reformar una sala sin vender sus muebles ni levantar el suelo. | Cerrar con puerta, retirar los tabiques propios de comedor, barra o ropero, o tocar dentro de un recinto rectangular hecho a mano para registrarlo. |
+| Puerta | Abrir un paso en un muro o una valla. | **Cerrar hueco** repone el material anterior. Si hay una ventana o un adorno, retíralo antes de abrir. |
+| Mover puerta | Trasladar una puerta conservando su modelo. | Toca una marca amarilla o pulsa **Otro tramo** para comparar destinos, incluso tras una esquina. Las puertas traseras siguen en el exterior. |
+| Derribar tramos | Eliminar una separación concreta. | Toca un tramo, amplía a la línea continua o arrastra para indicar los extremos. Verás en rojo lo que se quita y el importe que recuperas. |
+
+![Plano con la variante de valla en L y el precio antes de confirmar](captura_muros_valla.png)
+
+**Ejemplo de reforma.** Para abrir un bar a un patio, elige **Patio exterior**.
+Si aún quedan huecos, **Completar** respeta la obra anterior y **Convertir también**
+cambia los muros compatibles. Con el perímetro terminado verás directamente la
+conversión. Se conservan las puertas, ventanas, adornos y los cierres de los
+cuartos y terrazas. Para cambiar solo una parte, usa **Muro o valla**.
+
+La tarifa es de 18 € por tramo nuevo o convertido y 80 € por abrir una puerta.
+Mover una puerta interior o trasera cuesta 18 € por cerrar el hueco anterior.
+Al derribar recuperas la mitad del valor de los tramos y puertas, sin suplemento
+por los acabados. En modo libre las obras son gratuitas y no generan devoluciones.
+La entrada de la calle tiene su propio presupuesto y afecta a la cola.
+
+**Ejemplo de cuarto hecho a mano.** Traza una L desde una esquina hasta su
+opuesta. Repite el trazo en sentido contrario con el mismo tipo de giro. Elige
+**Abrir o cerrar** y toca dentro del rectángulo. Si el contorno ya tiene un paso
+válido, se aprovecha. Si falta, elige el acceso antes de registrar la habitación.
+
+![En 3D las marcas amarillas indican otros destinos para la puerta del cuarto](captura_muros_puerta.png)
 
 ## Construir el resto del local
 
 1. Pulsa **Construir → Plano**. Con **Centrar** verás las cuatro esquinas. Arrastra con
    un dedo para dibujar y usa dos para desplazar o ampliar la vista. Las puertas
    existentes se marcan en verde agua.
-2. En **Muros → Pared**, sigue las líneas de la cuadrícula. Un trazo que recorra
+2. En **Muros → Muro o valla**, sigue las líneas de la cuadrícula. Un trazo que recorra
    toda la fachada respetará la entrada. Para un local al aire libre elige
-   **Patio al aire libre**. Completa el suelo y los límites que falten con una
+   **Patio exterior**. Completa el suelo y los límites que falten con una
    barandilla baja, dejando espacio para la cola en la calle.
 3. En **Habitaciones**, elige **Habitación** o **Zona abierta**. Toca dos esquinas
    o dibuja el rectángulo. Alterna **Con muros** y **Sin muros** antes de confirmar.
@@ -57,7 +97,7 @@ solar como una sola zona, usa **Reformar** para reducirla antes de añadir otras
    junto a la calle y otra al fondo, abierta o acristalada. Añade las mesas una a una.
    Para ver los nombres de las zonas en el plano, cierra la herramienta actual.
 6. Para mover una puerta, pulsa **Muros → Mover puerta**, toca la puerta y luego el
-   nuevo tramo. Trasladar la entrada de la calle cambia también la recepción y la cola.
+   nuevo tramo y confirma el traslado. Trasladar la entrada de la calle cambia también la recepción y la cola.
    Si el tramo tenía una ventana o un adorno, pasa al hueco anterior. Confirma el
    importe solo cuando estés conforme, porque esta obra borra el historial de deshacer.
 
@@ -108,7 +148,10 @@ La matriz de catálogo admite `--local=pequeno`, `--local=alargado`,
 probado 2.864 colocaciones por tamaño, con giro, movimiento y comprobación
 del importe. El pase se prueba en el borde correspondiente a cada orientación.
 
-Las pruebas de reformas y muros manuales comparan el plano con la confirmación.
+Las pruebas de perímetros, tramos, puertas y panel comparan el plano con la confirmación.
+El recorrido táctil transforma el edificio en patio, deshace ambas obras, prueba
+una valla en L, cancela un derribo completo y retira solo tres tramos. También
+registra un cuarto trazado en dos gestos y ensaya el traslado de su puerta.
 Incluyen una barra que se amplía sobre una mesa, una puerta que chocaría con una
 silla y el derribo de varias vitrinas con raciones guardadas. Se ejecutan con
 la batería normal. Para comparar la vista previa y la compra en **cada casilla**

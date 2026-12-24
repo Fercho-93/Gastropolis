@@ -8,34 +8,49 @@ extends RefCounted
 ## Cada obra tiene su plan (qué se hará, cuánto cuesta y si se puede) y se aplica después.
 
 
-## Plan de levantar el edificio: {paredes: [borde], suelo: [casilla], coste, problema}.
-static func building_plan(sim: RestaurantSim, patio := false) -> Dictionary:
-	return _building(sim, patio, false)
+## «paredes» incluye todos los tramos nuevos. «cambios» son los que se
+## transforman de muro a valla o al revés solo al pedir la reforma.
+static func building_plan(sim: RestaurantSim, patio := false, convert := false) -> Dictionary:
+	return _building(sim, patio, convert, false)
+
+
+## Presupuesto ligero para el catálogo. No cambia la rejilla, ni siquiera
+## de forma provisional. La previsualización y la compra prueban el acceso.
+static func quote(sim: RestaurantSim, patio := false, convert := false) -> Dictionary:
+	var layout := sim.layout
+	var plan := LotPlan.perimeter_work(layout, patio, convert)
+	plan["suelo"] = LotPlan.grass_cells(layout)
+	plan["coste"] = 0.0
+	plan["problema"] = ""
+	if not LotPlan.is_lot(layout):
+		plan["problema"] = "Este local ya tiene su edificio"
+		return plan
+	if plan.paredes.is_empty() and plan.suelo.is_empty() and plan.cambios.is_empty():
+		if plan.posibles > 0:
+			plan["problema"] = "El perímetro está completo. Puedes cambiar los tramos existentes"
+		elif not plan.protegidos.is_empty():
+			plan["problema"] = "Perímetro completo. Se conservan las habitaciones, puertas y acabados"
+		else:
+			plan["problema"] = "El patio ya está terminado" if patio else "El edificio ya está levantado"
+		return plan
+	plan["coste"] = _cost(sim, plan.paredes + plan.cambios, plan.suelo)
+	if plan["coste"] > 0.0 and plan["coste"] > sim.finances.money:
+		plan["problema"] = "No hay dinero suficiente (cuesta %d €)" % int(plan["coste"])
+	return plan
 
 
 ## El plano también ensaya el cierre. En un solar sin fachada aún se puede
 ## llegar a un puesto rodeando el tabique por la calle.
-static func _building(sim: RestaurantSim, patio: bool, commit: bool) -> Dictionary:
+static func _building(sim: RestaurantSim, patio: bool, convert: bool, commit: bool) -> Dictionary:
 	var layout := sim.layout
-	var plan := { "paredes": LotPlan.missing_walls(layout), "suelo": LotPlan.grass_cells(layout), "coste": 0.0, "problema": "" }
-	if not LotPlan.is_lot(layout):
-		plan["problema"] = "Este local ya tiene su edificio"
-		return plan
-	if (plan["paredes"] as Array).is_empty() and (plan["suelo"] as Array).is_empty():
-		plan["problema"] = "El edificio ya está levantado"
-		return plan
-	plan["coste"] = _cost(sim, plan["paredes"], plan["suelo"])
-	if plan["coste"] > 0.0 and plan["coste"] > sim.finances.money:
-		plan["problema"] = "No hay dinero suficiente (cuesta %d €)" % int(plan["coste"])
+	var plan := quote(sim, patio, convert)
+	if plan.problema != "":
 		return plan
 	var saved := layout.walls
 	var saved_floors := layout.floors
 	layout.walls = saved.duplicate(true)
 	layout.floors = saved_floors.duplicate()
-	LotPlan.raise_building(layout)
-	if patio:
-		for e in plan["paredes"]:
-			layout.walls[e]["barandilla"] = true
+	LotPlan.raise_building(layout, plan)
 	if WallPlan.access_problem(layout, sim.people_cells()) != "":
 		plan["problema"] = "Cerraría el paso. Abre una puerta en el tabique o deja un pasillo"
 	if commit and plan["problema"] == "":
@@ -46,8 +61,8 @@ static func _building(sim: RestaurantSim, patio: bool, commit: bool) -> Dictiona
 
 
 ## Levanta el edificio entero. "" si se hizo, o el motivo.
-static func raise_building(sim: RestaurantSim, patio := false) -> String:
-	return _building(sim, patio, true)["problema"]
+static func raise_building(sim: RestaurantSim, patio := false, convert := false) -> String:
+	return _building(sim, patio, convert, true)["problema"]
 
 
 ## Plan de la herramienta de habitación en este rectángulo: {bordes, puerta, puertas (dónde

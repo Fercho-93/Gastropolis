@@ -30,6 +30,8 @@ var _tab := "mesas"
 var _tab_buttons := {}
 var _cards: HBoxContainer
 var _card_buttons := {}
+var _walls_dirty := true
+var _walls_free := false
 var _bottom: PanelContainer
 var _actions: PanelContainer
 var _message: Label
@@ -78,6 +80,8 @@ var _wrong_rooms := 0
 func setup(build_mode: BuildMode) -> void:
 	build = build_mode
 	build.changed.connect(_refresh)
+	build.sim.layout_changed.connect(_mark_wall_cards)
+	build.sim.finishes_changed.connect(_mark_wall_cards)
 	_build_ui()
 	_show_tab(_tab)
 	_refresh()
@@ -703,7 +707,7 @@ func _show_tab(tab: String) -> void:
 			_add_card("h:" + RoomStamp.OPEN, "Zona abierta", "Sin tabiques ni muebles", Icon.new("pared", "zona"), build.choose_room.bind(RoomStamp.OPEN))
 			_remodel_card()
 			_add_card("h:", "Derribar", "Vende su equipo y paredes", Icon.new("quitar", ""), build.choose_room.bind(""))
-			_add_card("t:mover", "Mover puerta", "Cámbiala de pared · %d €" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "mover"), build.choose_inner.bind("mover"))
+			_move_door_card()
 			for preset in RoomPresets.catalog():
 				if preset["uso"] not in RoomRemodel.DINING:
 					_preset_card(preset)
@@ -720,19 +724,7 @@ func _show_tab(tab: String) -> void:
 				_add_card("h:" + id, def["nombre"], "A medida · sin muebles", icon, build.choose_room.bind(id))
 			_add_card("h:", "Derribar", "Vende su equipo y paredes", Icon.new("quitar", ""), build.choose_room.bind(""))
 		"tabiques":
-			if LotPlan.is_lot(layout):
-				var raise := LotBuilder.building_plan(build.sim)
-				var done := (raise["paredes"] as Array).is_empty() and (raise["suelo"] as Array).is_empty()
-				var price := "%d € · " % int(raise["coste"])
-				_add_card("t:edificio", "Edificio entero", "Perímetro listo" if done else price + "Muros y suelo", Icon.new("pared", "edificio"), build.choose_inner.bind("edificio"))
-				_add_card("t:patio", "Patio al aire libre", "Perímetro listo" if done else price + "Valla y suelo", Icon.new("pared", "patio"), build.choose_inner.bind("patio"))
-				_add_card("h:" + RoomStamp.OPEN, "Zona abierta", "Marca el suelo sin tabiques", Icon.new("pared", "zona"), build.choose_room.bind(RoomStamp.OPEN))
-				_add_card("h:" + RoomStamp.FREE, "Habitación", "Con muros y puerta", Icon.new("pared", "sala"), build.choose_room.bind(RoomStamp.FREE))
-			_add_card("t:pared", "Pared", "%d € · Por tramo" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "pared"), build.choose_inner.bind("pared"))
-			_add_card("t:rodear", "Rodear habitación", "%d €/tramo + puerta" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "rodear"), build.choose_inner.bind("rodear"))
-			_add_card("t:puerta", "Puerta", "%d € · en una pared" % int(RestaurantSim.DOOR_PRICE), Icon.new("pared", "puerta"), build.choose_inner.bind("puerta"))
-			_add_card("t:mover", "Mover puerta", "Cámbiala de pared · %d €" % int(RestaurantSim.WALL_PRICE), Icon.new("pared", "mover"), build.choose_inner.bind("mover"))
-			_add_card("t:quitar", "Tirar pared o puerta", "Recuperas la mitad", Icon.new("pared", "quitar"), build.choose_inner.bind("quitar"))
+			_wall_cards()
 		"fachada":
 			var facade: Facade = build.sim.facade
 			if layout.open_plan:
@@ -953,9 +945,93 @@ func _review_card(note: String) -> void:
 
 
 ## Tarjeta del catálogo: miniatura, nombre, precio y lo que aporta.
+func _mark_wall_cards() -> void:
+	_walls_dirty = true
+
+
+func _move_door_card() -> void:
+	_add_card("t:mover", "Mover puerta", "%d € · Mismo modelo" % int(RoomDoor.move_cost(build.sim)), Icon.new("pared", "mover"), build.choose_inner.bind("mover"))
+
+
+func _wall_cards() -> void:
+	_walls_dirty = false
+	_walls_free = build.sim.free_build
+	if LotPlan.is_lot(build.sim.layout):
+		for tool in ["edificio", "patio"]:
+			var patio: bool = tool == "patio"
+			var quote := LotBuilder.quote(build.sim, patio)
+			var title := "Patio exterior" if patio else "Edificio entero"
+			var detail := "Valla y suelo" if patio else "Muro y suelo"
+			if BuildMode.WallDraft.conversion_only(quote):
+				quote = LotBuilder.quote(build.sim, patio, true)
+				detail = "Pasar a valla" if patio else "Pasar a muro"
+			if quote.paredes.is_empty() and quote.suelo.is_empty() and quote.cambios.is_empty():
+				detail = "Perímetro listo" if quote.protegidos.is_empty() else "Tramos protegidos"
+			else:
+				detail = "%d € · %s" % [int(quote.coste), detail]
+			_add_card("t:" + tool, title, detail, Icon.new("pared", tool), build.choose_inner.bind(tool))
+		_add_card("h:" + RoomStamp.OPEN, "Zona abierta", "Delimita sin muros", Icon.new("pared", "zona"), build.choose_room.bind(RoomStamp.OPEN))
+		_add_card("h:" + RoomStamp.FREE, "Habitación", "Muros y puerta", Icon.new("pared", "sala"), build.choose_room.bind(RoomStamp.FREE))
+	var wall := 0 if _walls_free else int(RestaurantSim.WALL_PRICE)
+	var door := 0 if _walls_free else int(RestaurantSim.DOOR_PRICE)
+	_add_card("t:pared", "Muro o valla", "%d € · Por tramo" % wall, Icon.new("pared", "pared"), build.choose_inner.bind("pared"))
+	_add_card("t:rodear", "Abrir o cerrar", "Reforma una zona", Icon.new("pared", "rodear"), build.choose_inner.bind("rodear"))
+	_add_card("t:puerta", "Puerta", "%d € · Abrir paso" % door, Icon.new("pared", "puerta"), build.choose_inner.bind("puerta"))
+	_move_door_card()
+	_add_card("t:quitar", "Derribar tramos", "Sin devolución" if _walls_free else "Recuperas el 50 %", Icon.new("pared", "quitar"), build.choose_inner.bind("quitar"))
+
+
+func _wall_choices() -> void:
+	var draft := build.wall_draft
+	var layout := build.sim.layout
+	if layout.walls.is_empty() and build.inner_tool in ["puerta", "quitar", "mover"]:
+		_button("Trazar muro", UiStyle.SOFT, INK, build.choose_inner.bind("pared"))
+		if build.inner_tool == "mover" and LotPlan.is_lot(layout):
+			_button("Mover entrada", UiStyle.SOFT, INK, build.choose_door)
+		return
+	match build.inner_tool:
+		"edificio", "patio":
+			if draft.partial:
+				_choice("Completar", not draft.convert, build.wall_option.bind("convert", false))
+				_choice("Convertir también", draft.convert, build.wall_option.bind("convert", true))
+			else:
+				var patio := build.inner_tool == "patio"
+				_button("Ver edificio" if patio else "Ver patio", UiStyle.SOFT, INK, build.choose_inner.bind("edificio" if patio else "patio"))
+				if not build.plan_ok():
+					_button("Dividir", UiStyle.SOFT, INK, build.choose_inner.bind("pared"))
+		"pared":
+			_choice("Muro", not draft.railing, build.wall_option.bind("railing", false))
+			_choice("Valla", draft.railing, build.wall_option.bind("railing", true))
+		"rodear":
+			_choice("Cerrar zona", not draft.open_zone, build.wall_option.bind("open_zone", false))
+			_choice("Abrir zona", draft.open_zone, build.wall_option.bind("open_zone", true))
+			if LotPlan.is_lot(build.sim.layout) and (not build.pending or not build.plan_ok()):
+				_button("Dibujar zona", UiStyle.SOFT, INK, build.choose_room.bind(RoomStamp.OPEN))
+		"puerta":
+			_choice("Abrir paso", not draft.close_door, build.wall_option.bind("close_door", false))
+			_choice("Cerrar hueco", draft.close_door, build.wall_option.bind("close_door", true))
+		"mover":
+			if not build.pending and build._moving_door.is_empty():
+				_button("Abrir puerta", UiStyle.SOFT, INK, build.choose_inner.bind("puerta"))
+				if LotPlan.is_lot(layout):
+					_button("Mover entrada", UiStyle.SOFT, INK, build.choose_door)
+		"quitar":
+			if build.pending and draft.edge != RoomDoor.NONE:
+				_choice("Un tramo", not draft.whole_line, build.wall_option.bind("whole_line", false))
+				_choice("Línea entera", draft.whole_line, build.wall_option.bind("whole_line", true))
+	if build.pending and build.inner_tool in ["pared", "quitar"] and draft.edge == RoomDoor.NONE \
+			and build.drag_from.x != build.drag_to.x and build.drag_from.y != build.drag_to.y:
+		for i in 3:
+			_choice(["Recto", "L horizontal", "L vertical"][i], draft.bend == i, build.wall_option.bind("bend", i))
+
+
 func _add_card(key: String, name: String, info: String, thumb: Control, action: Callable) -> void:
 	var card := Button.new()
 	card.custom_minimum_size = Vector2(236, 182)
+	if _tab == "tabiques":
+		card.custom_minimum_size.x = clampf(floorf((get_viewport_rect().size.x - 180.0) / 9.0), 180.0, 236.0)
+		# Deja libre la última línea de pantalla para el indicador de versión.
+		thumb.custom_minimum_size = Vector2(card.custom_minimum_size.x - 16.0, 104)
 	card.focus_mode = Control.FOCUS_NONE
 	# Si el dedo ha deslizado la tira, no se pulsa la tarjeta en la que se soltó.
 	card.pressed.connect(func():
@@ -1664,7 +1740,9 @@ func _refresh() -> void:
 	_finish.text = "Listo"
 	_finish.disabled = build.dragging
 	if build.pending:
-		_finish.text = "Derribar" if build.mode == BuildMode.Mode.HABITACION and build.room_type == "" else "Aplicar"
+		var removing := (build.mode == BuildMode.Mode.HABITACION and build.room_type == "") \
+				or (build.mode == BuildMode.Mode.TABIQUE and build.wall_draft.removing(build.inner_tool))
+		_finish.text = "Derribar" if removing else "Aplicar"
 		_finish.disabled = not build.plan_ok()
 	_plan_toggle.text = "Vista 3D" if build.camera.plan_view else "Plano"
 	if visible and not _was_visible:
@@ -1682,6 +1760,12 @@ func _refresh() -> void:
 	# Al arreglar o estropear una habitación, la tarjeta de revisar cambia de sitio y de cuenta.
 	if visible and _tab == "habitaciones" and RoomReview.pending(build.sim).size() != _wrong_rooms:
 		_show_tab(_tab)
+	if visible and _tab == "tabiques" and (_walls_dirty or _walls_free != build.sim.free_build):
+		for child in _cards.get_children():
+			_cards.remove_child(child)
+			child.queue_free()
+		_card_buttons.clear()
+		_wall_cards()
 	_free_toggle.set_pressed_no_signal(build.sim.free_build)
 	_ambience_toggle.set_pressed_no_signal(build.show_ambience)
 	for key in _card_buttons:
@@ -1766,15 +1850,12 @@ func _refresh() -> void:
 			_button("Cerrar", Color(0, 0, 0, 0), UiStyle.MUTED, build.cancel, "close")
 		BuildMode.Mode.TABIQUE:
 			if text == "":
-				match build.inner_tool:
-					"pared":
-						text = "Arrastra por las líneas del suelo, de esquina a esquina (o toca las dos esquinas)."
-					"sala":
-						text = "Arrastra para dibujar la habitación (o toca dos esquinas): paredes, puerta y solera."
-					_:
-						text = "Toca el suelo para construir."
+				text = build.wall_draft.hint(build.inner_tool, LotPlan.is_lot(build.sim.layout))
+			if not build.pending and build.sim.layout.walls.is_empty() and build.inner_tool in ["puerta", "mover", "quitar"]:
+				text = "El solar aún no tiene muros ni vallas. Dibuja un tramo para empezar."
+			_wall_choices()
 			if build.can_choose_door():
-				_button("Puerta", Color(0, 0, 0, 0), INK, build.next_door, "chevron_right")
+				_button("Otro tramo" if build.inner_tool == "mover" else "Puerta", Color(0, 0, 0, 0), INK, build.next_door, "chevron_right")
 			if build.pending:
 				_plan_buttons()
 				color = INK if build.plan_ok() else UiStyle.RED
@@ -1792,6 +1873,8 @@ func _refresh() -> void:
 			if build.room_type in [RoomStamp.FREE, RoomStamp.OPEN]:
 				_choice("Con muros", build.room_type == RoomStamp.FREE, build.set_partitioned.bind(true))
 				_choice("Sin muros", build.room_type == RoomStamp.OPEN, build.set_partitioned.bind(false))
+				if not build.pending and LotPlan.is_lot(build.sim.layout) and build.sim.layout.rooms.is_empty():
+					_button("Todo el solar", UiStyle.SOFT, INK, build.preview_whole_lot)
 			if build.editing_room() and RoomRemodel.can_change_enclosure(RoomRemodel.room_by_id(build.sim.layout, build.edit_id)):
 				for option in [["comedor", "Sala"], ["terraza", "Abierta"], ["galeria", "Acristalada"]]:
 					var current := build.edit_type if build.edit_type in RoomRemodel.DINING else "comedor"

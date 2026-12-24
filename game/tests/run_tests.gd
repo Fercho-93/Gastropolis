@@ -43,6 +43,8 @@ const TESTS := [
 	"res://tests/test_servicio_local.gd",
 	"res://tests/test_vajilla.gd", "res://tests/test_prevision.gd",
 	"res://tests/test_dietas.gd", "res://tests/test_turno.gd",
+	"res://tests/test_muros_perimetro.gd", "res://tests/test_muros_tramos.gd",
+	"res://tests/test_muros_puertas.gd", "res://tests/test_muros_panel.gd",
 ]
 
 
@@ -3580,7 +3582,7 @@ func test_door_styles() -> void:
 	sim.free_build = true
 	check(sim.move_door(2) == "" and sim.layout.entrance_door == "doble_cristal", "al mover la entrada se lleva su puerta")
 	# Una puerta que se tapia pierde su modelo.
-	WallPlan.build(sim.layout, [door], "pared")
+	WallPlan.build(sim.layout, [door], "tapiar")
 	check(sim.layout.walls[door]["abertura"] == "", "al tapiarla no queda la puerta en la pared")
 	check(ready_made.change_wall(WallPlan.front_edge(ready_made.layout.door_rows[1]), "puerta", "madera") != "", "la entrada ancha del restaurante de siempre no lleva puerta")
 

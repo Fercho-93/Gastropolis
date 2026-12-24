@@ -84,13 +84,7 @@ func _geometry_for_layout() -> Dictionary:
 			_:
 				if cfg.get("fuentes", {}).has(f.tipo):
 					geo.fuentes.append(f)
-	if LotPlan.is_lot(layout):
-		var rail := 0
-		var edges := LotPlan.perimeter(layout)
-		for edge in edges:
-			if layout.walls.get(edge, {}).get("barandilla", false):
-				rail += 1
-		geo.patio = rail > edges.size() / 2
+	geo.patio = LotPlan.is_patio(layout)
 	_geometry = geo
 	return geo
 
@@ -228,7 +222,7 @@ func sense(snapshot: Dictionary, cell: Vector2i) -> Vector2:
 	var geo := _geometry_for_layout()
 	var value := Vector2(0, 50)
 	var room := sim.layout.room_at(cell)
-	if room.get("tipo", "") == "terraza" or (room.is_empty() and geo.patio):
+	if room.get("tipo", "") == "terraza" or (geo.patio and LotPlan.open_to_patio(sim.layout, room)):
 		var solar: float = snapshot.sol
 		for shade: Vector2i in geo.sombra:
 			if cell.distance_to(shade) <= float(cfg.radio_sombra) and sim.layout.room_at(shade) == room:

@@ -301,8 +301,9 @@ Plan por pasos:
    - ✅ **La puerta, donde quiera el jugador**: el plano de una habitación marca en amarillo
      todos los tramos donde puede ir su puerta; se toca un lado (o el botón «Puerta», que pasa
      al siguiente). Con la habitación hecha, **Mover puerta** la lleva a otro lado por lo que
-     cuesta un tramo de pared. No puede dar a la calle ni a otro cuarto, ni quedar detrás de un
-     mueble.
+     cuesta un tramo de pared. Se prueban las dos caras de una medianera y los recorridos
+     a cada lado. Las puertas traseras se desplazan por el perímetro y la entrada de
+     clientes conserva su propia herramienta de fachada.
    - ✅ **Revisar habitaciones**: busca lo que no tiene sentido (un sitio de uso que cae al
      otro lado de la pared, un hueco sin tapiar, un cuarto cerrado sin puerta), lo marca en rojo
      con su precio y lo arregla con el tic verde. Lo abierto a propósito se respeta.
@@ -311,7 +312,8 @@ Plan por pasos:
      son espacios abiertos: no se rodean de paredes ni llevan puerta. La **cocina**, la
      **despensa**, los **baños** y el **despacho** salen cerrados, con paredes y puerta. Cada
      habitación lo dice en `habitaciones.json` (`"paredes": false` = abierta); con
-     Muros → «Rodear habitación» se puede cerrar a mano cualquier zona.
+     Muros → «Abrir o cerrar» se puede añadir un cierre con puerta o retirar los
+     tabiques propios de la sala, la barra o el ropero. Las terrazas se cambian en Reformar.
    - ✅ **Derribar habitaciones como en los Sims**: al tocar una habitación con «Derribar» se
      marca en rojo con sus paredes y se dice qué pasará («¿Derribar baños? Se venden 3
      muebles, se tiran sus paredes · +685 €»); con el tic verde se derriba. Se vende su
@@ -719,10 +721,15 @@ cantidad de cada ingrediente o volver al cálculo según la carta. Las reservas
 sin empezar conservan su lote al cancelar. La [guía de servicio](SERVICIO.md)
 recoge los criterios de diseño, las referencias y los límites de la simulación.
 
-**Construcción manual**. En la vista en planta se pueden dibujar muros por tramos,
-registrar los espacios ya delimitados o marcar zonas abiertas que toman su uso del
-mobiliario. El patio utiliza una barandilla baja en el perímetro. Las puertas y los
-puntos de trabajo se comprueban con los recorridos de clientes y personal.
+**Construcción manual**. Las nueve tarjetas de **Muros** permiten pasar de edificio
+a patio por tramos o en conjunto, dibujar muros o vallas rectos y en L, registrar
+recintos rectangulares trazados a mano y abrir o cerrar zonas equipadas.
+Los planos muestran los cambios de material, el acceso, el coste o la devolución
+antes de confirmar. Las puertas se pueden abrir, trasladar conservando su modelo
+o tapiar. El derribo actúa por tramo, línea o arrastre. Se comprueban las rutas de
+clientes y personal y el acceso a habitaciones sin equipar. La mayoría de vallas
+en el contorno libre determina si el ambiente de la zona abierta es exterior.
+La [guía de Muros](CONSTRUCCION.md#qué-elegir-en-muros) detalla las alternativas.
 
 **Reforma y servicio de bar**. El jugador puede estirar y reducir habitaciones por sus
 cuatro lados, reaprovechar paredes y puertas, alternar entre sala, terraza y galería,
@@ -867,8 +874,9 @@ Hito 1 en curso:
 - ✅ **Solar vacío** (fase 2 del modo construcción de los Sims; `simulation/lot_plan.gd`,
   `lot_builder.gd`): el local comprado es un **solar de césped sin paredes** (césped:
   ambiente −8, limpieza −10). Se levanta en Construir → Muros:
-  - **«Edificio entero»**: paredes de bloque alrededor (con la puerta de la entrada) y solera
-    donde hay césped, de una vez; se enseña el plano con su precio y se confirma;
+  - **Edificio entero y Patio exterior** completan la solera donde queda césped y el
+    cierre con muros o vallas. El presupuesto separa obra nueva y conversión de tramos
+    compatibles. Los acabados, accesos, terrazas y cuartos cerrados se respetan.
   - **«Habitación»** (la herramienta de habitación de los Sims): se arrastra un rectángulo y
     salen sus paredes (también las de fuera, si toca el borde del solar), una puerta y solera
     debajo, sin tipo;

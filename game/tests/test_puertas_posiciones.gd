@@ -31,7 +31,8 @@ static func _perimeter(t, sim: RestaurantSim) -> void:
 	var stops := [WallPlan.back_edge(w - 1), Vector2i(2 * w - 1, 0), Vector2i(2 * w - 1, 2 * h - 2),
 			Vector2i(2 * w - 2, 2 * h - 1), Vector2i(0, 2 * h - 1), WallPlan.back_edge(0)]
 	var window := WallPlan.back_edge(2)
-	t.check(sim.change_wall(window, "abertura", "ventanal") == "", "Ventanal junto a la puerta exterior")
+	t.check(sim.change_wall(window, "abertura", "ventanal") != "" and sim.build_inner([window], "pared") == ""
+			and sim.change_wall(window, "abertura", "ventanal") == "", "Se levanta un muro en la valla para abrir un ventanal junto a la puerta")
 	for to in stops:
 		var picked := RoomDoor.pick(layout, EdgeGrid.world_center(from))
 		var options := RoomDoor.move_options(layout, Rect2i(), from)
