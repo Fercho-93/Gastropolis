@@ -176,7 +176,8 @@ func place(id: String, x: int, y: int, rot := 0) -> void:
 
 
 func entry_zone() -> void:
-	check(panel.current_tab() == "tabiques" and panel._card_buttons.has("h:" + RoomStamp.OPEN), "Zona abierta al entrar en Muros")
+	check(panel.current_tab() == "tabiques" and panel._card_buttons.has("h:terraza"), "La terraza está junto al edificio y el patio")
+	panel.show_tab("habitaciones")
 	panel._plan_toggle.pressed.emit()
 	await process_frame
 	await process_frame
@@ -215,7 +216,7 @@ func entry_zone() -> void:
 	check(before == sim.snapshot(), "Deshacer recupera el solar y el presupuesto")
 	await place("planta_pequena", 1, y - 2)
 	build.undo()
-	card("tabiques", key)
+	card("habitaciones", key)
 	build.set_room_size(3)
 	await process_frame
 	await process_frame
@@ -256,9 +257,11 @@ func shell() -> void:
 	check(sim.layout.walls.size() == 1, "Un solo tramo con el plano alejado")
 	build.undo()
 	check(sim.layout.walls.is_empty() and cash == sim.finances.money, "Deshacer la pared y recuperar el dinero")
+	await measured_lot()
 	await wall_options()
 	if outside:
 		card("tabiques", "t:patio")
+		await wall_button("Patio exterior")
 		apply_plan("Patio abierto")
 	else:
 		card("tabiques", "t:pared")
@@ -299,6 +302,53 @@ func shell() -> void:
 	check(sim.snapshot() == before and not build.pending, "Cancelar el cambio de entrada sin gastos")
 
 
+func measured_lot() -> void:
+	var before := sim.snapshot()
+	card("tabiques", "t:edificio")
+	await process_frame
+	drag(point(0, 0), point(11, 12))
+	check(build.pending and sim.snapshot() == before, "Presupuesto del edificio a medida")
+	apply_plan("Construir dejando una franja de jardín")
+	check(sim.layout.coverage.size() == 156 and LotPlan.missing(sim.layout).is_empty(), "El jardín queda fuera del edificio")
+	card("habitaciones", "h:" + RoomStamp.OPEN)
+	await process_frame
+	drag(point(1, 1), point(10, 10))
+	apply_plan("Dibujar un comedor de 100 m²")
+	card("habitaciones", "hh:cocina_completa")
+	await process_frame
+	tap(point(6, 4))
+	check(build.message.contains("80 m²"), "El presupuesto muestra el espacio que conservará el comedor")
+	apply_plan("Colocar cocina de catálogo dentro de la sala")
+	check(sim.layout.room_area(sim.layout.room_at(Vector2i.ONE)) == 80, "Ceder solo la superficie de cocina")
+	build.cancel()
+	await shot("cocina-interior")
+	card("habitaciones", "h:")
+	await process_frame
+	tap(point(6, 4))
+	check(build.message.contains("100 m²"), "La devolución de espacio se anticipa antes de derribar")
+	apply_plan("Devolver la cocina al comedor")
+	check(sim.layout.room_area(sim.layout.room_at(Vector2i(6, 4))) == 100, "Recuperar automáticamente la superficie")
+	card("tabiques", "t:patio")
+	await process_frame
+	tap(point(4, 4))
+	tap(point(6, 7))
+	check(build.can_choose_door(), "Se puede elegir el paso al patio")
+	apply_plan("Abrir un patio de 12 m²")
+	check(sim.layout.coverage.get(Vector2i(4, 4)) == LotPlan.YARD, "El patio interior queda descubierto")
+	card("tabiques", "h:terraza")
+	await process_frame
+	drag(point(12, 4), point(15, 8))
+	check(build.can_choose_door(), "La terraza contigua ofrece accesos desde la sala")
+	apply_plan("Acondicionar una terraza junto al edificio")
+	check(sim.layout.room_at(Vector2i(13, 5)).get("tipo") == "terraza" and LotPlan.missing(sim.layout).is_empty(), "Patio y terraza independientes")
+	build.cancel()
+	panel.show_tab("tabiques")
+	await shot("patio-y-terraza")
+	for i in 6:
+		build.undo()
+	check(sim.snapshot() == before, "Volver al solar inicial sin perder dinero tras la reforma completa")
+
+
 func wall_button(label: String) -> void:
 	await process_frame
 	await process_frame
@@ -319,9 +369,11 @@ func wall_options() -> void:
 	await wall_button("Trazar muro")
 	check(build.inner_tool == "pared", "Derribar en un solar vacío ofrece un primer tramo")
 	card("tabiques", "t:edificio")
+	await wall_button("Todo el solar")
 	apply_plan("Levantar el edificio completo")
 	var building := sim.snapshot()
 	card("tabiques", "t:patio")
+	await wall_button("Patio exterior")
 	check(build.wall_draft.convert and sim.snapshot() == building, "Presupuesto de conversión a patio")
 	apply_plan("Convertir el perímetro")
 	build.undo()
@@ -352,10 +404,8 @@ func wall_options() -> void:
 	build.undo()
 	build.undo()
 	check(sim.snapshot() == before, "Deshacer la valla y el derribo")
-	card("tabiques", "h:" + RoomStamp.OPEN)
-	await wall_button("Todo el solar")
-	check(build.pending and build.plan_ok() and build._preview_cells.size() == sim.layout.size.x * sim.layout.size.y, "Usar todo el solar")
-	build.discard_plan()
+	card("habitaciones", "h:" + RoomStamp.OPEN)
+	await process_frame
 	drag(point(3, 3), point(6, 5))
 	apply_plan("Reservar una zona de prueba")
 	card("tabiques", "t:rodear")

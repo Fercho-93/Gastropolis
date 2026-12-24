@@ -222,7 +222,7 @@ func sense(snapshot: Dictionary, cell: Vector2i) -> Vector2:
 	var geo := _geometry_for_layout()
 	var value := Vector2(0, 50)
 	var room := sim.layout.room_at(cell)
-	if room.get("tipo", "") == "terraza" or (geo.patio and LotPlan.open_to_patio(sim.layout, room)):
+	if LotPlan.outdoors(sim.layout, cell, geo.patio):
 		var solar: float = snapshot.sol
 		for shade: Vector2i in geo.sombra:
 			if cell.distance_to(shade) <= float(cfg.radio_sombra) and sim.layout.room_at(shade) == room:

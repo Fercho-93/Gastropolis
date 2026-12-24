@@ -20,7 +20,8 @@ extends RefCounted
 ## momentos y relaciones) no sube la versión: lo que falte en una partida antigua se crea
 ## al cargar (vínculos nuevos, rasgos fijos por el nombre de cada empleado, sin roces).
 ## 7: el turno conserva el ambiente, el lavado, las dietas y el historial de compras.
-const VERSION := 7
+## 8: cobertura por casilla, cierres de obra y salas con cuartos interiores.
+const VERSION := 8
 
 
 ## La partida en un diccionario guardable (solo tipos básicos de Godot).
@@ -64,6 +65,8 @@ static func serialize(sim: RestaurantSim, clock_minutes: float) -> Dictionary:
 			"muebles": layout.furniture.duplicate(true),
 			"suelos": layout.floors.duplicate(),
 			"paredes": layout.walls.duplicate(true),
+			"cobertura": layout.coverage.duplicate(),
+			"cierres_obra": layout.surface_edges.duplicate(true),
 			"puerta_entrada": layout.entrance_door,
 			"siguiente_mueble": layout._next_uid,
 			"siguiente_habitacion": layout._next_room_id,
@@ -143,6 +146,8 @@ static func restore(data: Dictionary, state: Dictionary) -> RestaurantSim:
 	layout.rooms.assign(plan["habitaciones"].duplicate(true))
 	layout.furniture.assign(plan["muebles"].duplicate(true))
 	layout.floors = plan["suelos"].duplicate()
+	layout.coverage = plan.get("cobertura", {}).duplicate()
+	layout.surface_edges = plan.get("cierres_obra", {}).duplicate(true)
 	if int(state.get("version", 1)) < 2:
 		# Partida de antes de las paredes finas: se pasan al borde entre casillas.
 		WallMigration.from_v1(layout, plan["paredes"], plan.get("tabiques", {}))

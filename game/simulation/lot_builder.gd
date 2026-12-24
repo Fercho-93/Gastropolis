@@ -8,6 +8,37 @@ extends RefCounted
 ## Cada obra tiene su plan (qué se hará, cuánto cuesta y si se puede) y se aplica después.
 
 
+## La cubierta es independiente del uso de los cuartos. Un rectángulo
+## puede prolongar otro anterior o abrir un patio dentro del edificio.
+## celdas = selección, suelo = nueva solera, bordes y retirados = altas
+## y bajas de tramos (vallas es un subconjunto de bordes). La reforma
+## solo cobra cubierta por las casillas ya construidas que cambian de tipo.
+static func surface_plan(sim: RestaurantSim, rect: Rect2i, patio := false, wish := RoomDoor.NONE, commit := false) -> Dictionary:
+	return preload("res://simulation/lot_surface.gd").plan(sim, rect, patio, wish, commit)
+
+
+## El atajo de solar completo debe unir las alas previas igual que el
+## dibujo manual y respetar los patios al pedir solo «Completar».
+static func _complete(sim: RestaurantSim, patio: bool, convert: bool, commit: bool) -> Dictionary:
+	var before := sim.layout.walls
+	var lot := Rect2i(Vector2i.ZERO, sim.layout.size)
+	var work := preload("res://simulation/lot_surface.gd").plan(sim, lot, patio, RoomDoor.NONE, commit, true, convert)
+	work["paredes"] = []
+	work["cambios"] = []
+	for e in work.bordes:
+		if before.has(e):
+			work.cambios.append(e)
+		else:
+			work.paredes.append(e)
+	work["nuevas_vallas"] = work.vallas
+	work["vallas"] = work.nuevas_vallas.size()
+	work["muros"] = work.bordes.size() - work.vallas
+	work["patio"] = patio
+	if not convert and work.posibles > 0 and work.nuevas == 0 and work.bordes.is_empty() and work.suelo.is_empty() and work.retirados.is_empty():
+		work.problema = "La planta está completa. Puedes cambiar la cubierta"
+	return work
+
+
 ## «paredes» incluye todos los tramos nuevos. «cambios» son los que se
 ## transforman de muro a valla o al revés solo al pedir la reforma.
 static func building_plan(sim: RestaurantSim, patio := false, convert := false) -> Dictionary:
@@ -18,6 +49,8 @@ static func building_plan(sim: RestaurantSim, patio := false, convert := false) 
 ## de forma provisional. La previsualización y la compra prueban el acceso.
 static func quote(sim: RestaurantSim, patio := false, convert := false) -> Dictionary:
 	var layout := sim.layout
+	if not layout.coverage.is_empty():
+		return _complete(sim, patio, convert, false)
 	var plan := LotPlan.perimeter_work(layout, patio, convert)
 	plan["suelo"] = LotPlan.grass_cells(layout)
 	plan["coste"] = 0.0
@@ -43,6 +76,8 @@ static func quote(sim: RestaurantSim, patio := false, convert := false) -> Dicti
 ## llegar a un puesto rodeando el tabique por la calle.
 static func _building(sim: RestaurantSim, patio: bool, convert: bool, commit: bool) -> Dictionary:
 	var layout := sim.layout
+	if not layout.coverage.is_empty():
+		return _complete(sim, patio, convert, commit)
 	var plan := quote(sim, patio, convert)
 	if plan.problema != "":
 		return plan
@@ -78,6 +113,8 @@ static func room_plan(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = Restaur
 		plan["problema"] = "Dibújala dentro del solar"
 		return plan
 	var whole := rect.size == layout.size
+	if whole and not only_walls and not layout.coverage.is_empty():
+		return _complete(sim, false, false, false)
 	if only_walls:
 		if rect.has_point(layout.reception_cell):
 			plan["problema"] = "La entrada queda dentro. Reduce la zona o mueve la puerta de la calle antes de cerrarla"
@@ -90,7 +127,7 @@ static func room_plan(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = Restaur
 		# En el restaurante original se permiten los huecos de paso entre las mesas
 		# que ya trae. Las zonas de los puestos fijos se siguen respetando.
 		for room in layout.rooms:
-			if rect.intersects(room["rect"]):
+			if rect.intersects(room["rect"]) and not layout.can_inset(room, rect):
 				plan["problema"] = "Esa habitación ya existe" if rect == room["rect"] else "Se solapa con otra habitación"
 				return plan
 	if only_walls or (not whole and LotPlan.is_lot(layout)):
@@ -103,6 +140,10 @@ static func room_plan(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = Restaur
 	for x in range(rect.position.x, rect.end.x):
 		for y in range(rect.position.y, rect.end.y):
 			var c := Vector2i(x, y)
+			if only_walls:
+				plan.problema = layout.surface_problem(RoomUsage.DEFAULT, c, true)
+				if plan.problema != "":
+					return plan
 			if not only_walls and not whole and not LotPlan.is_lot(layout) and not layout.buildable.has(c):
 				plan["problema"] = "Deja libre la entrada y los puestos fijos"
 				return plan
@@ -165,6 +206,8 @@ static func room_plan(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = Restaur
 
 ## Hace la habitación (paredes, puerta y solera). "" si se hizo, o el motivo.
 static func build_room(sim: RestaurantSim, rect: Rect2i, wish: Vector2i = RestaurantLayout.NONE) -> String:
+	if rect == Rect2i(Vector2i.ZERO, sim.layout.size) and not sim.layout.coverage.is_empty():
+		return raise_building(sim)
 	var plan := room_plan(sim, rect, wish)
 	if plan["problema"] != "":
 		return plan["problema"]

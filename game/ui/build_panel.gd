@@ -20,6 +20,7 @@ const GREEN := UiStyle.GREEN
 const GOLD := UiStyle.YELLOW
 const RED := UiStyle.RED
 const BLUE := UiStyle.BLUE
+const SURFACES := {"edificio": Color("297fc1"), "patio": Color("27875c")}
 ## Fondo de la hoja (crema muy claro: las tarjetas blancas resaltan encima).
 const SHEET := Color("f7f5f0")
 ## Fondo de la miniatura de cada tarjeta.
@@ -30,7 +31,6 @@ var _tab := "mesas"
 var _tab_buttons := {}
 var _cards: HBoxContainer
 var _card_buttons := {}
-var _walls_dirty := true
 var _walls_free := false
 var _bottom: PanelContainer
 var _actions: PanelContainer
@@ -80,8 +80,6 @@ var _wrong_rooms := 0
 func setup(build_mode: BuildMode) -> void:
 	build = build_mode
 	build.changed.connect(_refresh)
-	build.sim.layout_changed.connect(_mark_wall_cards)
-	build.sim.finishes_changed.connect(_mark_wall_cards)
 	_build_ui()
 	_show_tab(_tab)
 	_refresh()
@@ -517,6 +515,40 @@ func _grid_rect() -> Rect2:
 	return Rect2(origin, cell * Vector2(build.sim.layout.size))
 
 
+## La cubierta y las zonas de uso son independientes. En Muros el color
+## ayuda a distinguir un patio de una sala aunque tengan la misma baldosa.
+func _draw_coverage(origin: Vector2, step: Vector2) -> void:
+	var coverage := build.sim.layout.coverage
+	for c: Vector2i in coverage:
+		var kind: String = coverage[c]
+		if not SURFACES.has(kind):
+			continue
+		var ink: Color = SURFACES[kind]
+		var tile := Rect2(origin + Vector2(c) * step, step)
+		draw_rect(tile, Color(ink, 0.16))
+		for dir: Vector2i in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
+			if coverage.get(c + dir, "") == kind:
+				continue
+			var normal := Vector2(dir)
+			var middle := tile.get_center() + normal * (step * 0.5 - Vector2.ONE * 3.0)
+			var half := normal.orthogonal() * step * 0.45
+			draw_line(middle - half, middle + half, ink, 3.0)
+
+
+func _coverage_legend() -> void:
+	var values := build.sim.layout.coverage.values()
+	for kind in SURFACES:
+		var area := values.count(kind)
+		if area == 0:
+			continue
+		var ink: Color = SURFACES[kind]
+		var title := "Edificio" if kind == "edificio" else "Patio"
+		var item := UiStyle.label("%s · %d m²" % [title, area], 21, ink.darkened(0.23), 800)
+		item.add_theme_stylebox_override("normal", UiStyle.box(Color(ink, 0.13), 12, 12))
+		item.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_buttons.add_child(item)
+
+
 ## En planta se distinguen los cruces de la cuadrícula, los límites de las zonas
 ## abiertas y las puertas, incluso donde hay césped o pintura muy clara.
 func _draw() -> void:
@@ -525,6 +557,8 @@ func _draw() -> void:
 	var layout := build.sim.layout
 	var grid := _grid_rect()
 	var step := grid.size / Vector2(layout.size)
+	if _tab == "tabiques" and not build.show_ambience:
+		_draw_coverage(grid.position, step)
 	var line := Color(INK, 0.26)
 	for x in range(layout.size.x + 1):
 		var p := grid.position + Vector2(x * step.x, 0)
@@ -533,11 +567,20 @@ func _draw() -> void:
 		var p := grid.position + Vector2(0, y * step.y)
 		draw_line(p, p + Vector2(grid.size.x, 0), line, 1.5)
 	for room in layout.rooms:
-		var r: Rect2i = room["rect"]
-		var bounds := Rect2(grid.position + Vector2(r.position) * step, Vector2(r.size) * step)
-		draw_rect(bounds.grow(-2), Color(INK, 0.55), false, 2.0)
-		if build.mode == BuildMode.Mode.NADA and _route.is_empty():
-			_draw_room_name(room, bounds)
+		var parts := RoomFinishes.room_parts(layout, room)
+		for side in RoomFinishes.room_outline(parts, room.rect):
+			var start := grid.position + Vector2(side.position) * step
+			draw_line(start, start + Vector2(side.size) * step, Color(INK, 0.55), 2.0)
+		if build.mode == BuildMode.Mode.NADA and _route.is_empty() and not parts.is_empty():
+			# Busca una franja ancha que siga perteneciendo a esta sala.
+			var span := parts[0]
+			var area := 0
+			for part in parts:
+				area += part.get_area()
+				if part.size.x * mini(3, part.size.y) > span.size.x * mini(3, span.size.y):
+					span = part
+			var bounds := Rect2(grid.position + Vector2(span.position) * step, Vector2(span.size) * step)
+			_draw_room_name(room, bounds, span, area)
 	var doors: Array[Vector2i] = []
 	for e in layout.walls:
 		if layout.walls[e]["tipo"] == "puerta":
@@ -574,23 +617,25 @@ func _draw() -> void:
 
 
 ## El nombre desaparece al trabajar para no tapar el mueble que se está colocando.
-func _draw_room_name(room: Dictionary, bounds: Rect2) -> void:
+func _draw_room_name(room: Dictionary, bounds: Rect2, rect: Rect2i, area: int) -> void:
 	var layout := build.sim.layout
 	var names := {"terraza": "Terraza", "galeria": "Mirador", "barra": "Barra"}
 	var label: String = names.get(room["tipo"], layout.room_types.get(room["tipo"], {}).get("nombre", "Sala"))
-	if room.get("libre", false) and room["tipo"] == RoomUsage.DEFAULT:
+	if room.get("libre", false) and room["tipo"] == RoomUsage.DEFAULT and not layout.room_has_insets(room):
 		label = "Zona libre" if room.get("abierta", false) else "Sala"
 	var font := UiStyle.font(800)
+	var full := "%s · %d m²" % [label, area]
+	if font.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 24 <= bounds.size.x:
+		label = full
 	var fs := 20
-	while fs > 15 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 20 > bounds.size.x:
+	while fs > 15 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + fs * 1.5 > bounds.size.x:
 		fs -= 1
 	var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	if w + 16 > bounds.size.x or bounds.size.y < 42:
+	if w + fs * 1.5 > bounds.size.x or bounds.size.y < 42:
 		return
 	var radius := float(fs) * 0.74
 	var center := bounds.get_center()
 	# Busca la franja libre más próxima al centro antes de tapar una mesa o la barra.
-	var rect: Rect2i = room["rect"]
 	var step := bounds.size / Vector2(rect.size)
 	var best := INF
 	for y in rect.size.y:
@@ -704,7 +749,7 @@ func _show_tab(tab: String) -> void:
 			if _wrong_rooms > 0:
 				_review_card("%d por arreglar" % _wrong_rooms)
 			_add_card("h:" + RoomStamp.FREE, "Habitación", "Con muros y puerta", Icon.new("pared", "sala"), build.choose_room.bind(RoomStamp.FREE))
-			_add_card("h:" + RoomStamp.OPEN, "Zona abierta", "Sin tabiques ni muebles", Icon.new("pared", "zona"), build.choose_room.bind(RoomStamp.OPEN))
+			_add_card("h:" + RoomStamp.OPEN, "Zona abierta", "Reserva espacio sin muros", Icon.new("pared", "zona"), build.choose_room.bind(RoomStamp.OPEN))
 			_remodel_card()
 			_add_card("h:", "Derribar", "Vende su equipo y paredes", Icon.new("quitar", ""), build.choose_room.bind(""))
 			_move_door_card()
@@ -945,33 +990,17 @@ func _review_card(note: String) -> void:
 
 
 ## Tarjeta del catálogo: miniatura, nombre, precio y lo que aporta.
-func _mark_wall_cards() -> void:
-	_walls_dirty = true
-
-
 func _move_door_card() -> void:
 	_add_card("t:mover", "Mover puerta", "%d € · Mismo modelo" % int(RoomDoor.move_cost(build.sim)), Icon.new("pared", "mover"), build.choose_inner.bind("mover"))
 
 
 func _wall_cards() -> void:
-	_walls_dirty = false
 	_walls_free = build.sim.free_build
 	if LotPlan.is_lot(build.sim.layout):
-		for tool in ["edificio", "patio"]:
-			var patio: bool = tool == "patio"
-			var quote := LotBuilder.quote(build.sim, patio)
-			var title := "Patio exterior" if patio else "Edificio entero"
-			var detail := "Valla y suelo" if patio else "Muro y suelo"
-			if BuildMode.WallDraft.conversion_only(quote):
-				quote = LotBuilder.quote(build.sim, patio, true)
-				detail = "Pasar a valla" if patio else "Pasar a muro"
-			if quote.paredes.is_empty() and quote.suelo.is_empty() and quote.cambios.is_empty():
-				detail = "Perímetro listo" if quote.protegidos.is_empty() else "Tramos protegidos"
-			else:
-				detail = "%d € · %s" % [int(quote.coste), detail]
-			_add_card("t:" + tool, title, detail, Icon.new("pared", tool), build.choose_inner.bind(tool))
-		_add_card("h:" + RoomStamp.OPEN, "Zona abierta", "Delimita sin muros", Icon.new("pared", "zona"), build.choose_room.bind(RoomStamp.OPEN))
+		_add_card("t:edificio", "Edificio", "Cubierta a medida", Icon.new("pared", "edificio"), build.choose_inner.bind("cubrir"))
 		_add_card("h:" + RoomStamp.FREE, "Habitación", "Muros y puerta", Icon.new("pared", "sala"), build.choose_room.bind(RoomStamp.FREE))
+		_add_card("t:patio", "Patio interior", "Abre la cubierta", Icon.new("pared", "patio"), build.choose_inner.bind("descubrir"))
+		_add_card("h:terraza", "Terraza", "Comedor exterior", Icon.new("pared", "terraza"), build.choose_room.bind("terraza"))
 	var wall := 0 if _walls_free else int(RestaurantSim.WALL_PRICE)
 	var door := 0 if _walls_free else int(RestaurantSim.DOOR_PRICE)
 	_add_card("t:pared", "Muro o valla", "%d € · Por tramo" % wall, Icon.new("pared", "pared"), build.choose_inner.bind("pared"))
@@ -990,15 +1019,19 @@ func _wall_choices() -> void:
 			_button("Mover entrada", UiStyle.SOFT, INK, build.choose_door)
 		return
 	match build.inner_tool:
+		"cubrir", "descubrir":
+			# Las obras en todo el perímetro son un atajo explícito. Al
+			# arrastrar se modifica solo la superficie marcada por el jugador.
+			if not build.pending and not build.dragging:
+				if build.inner_tool == "cubrir":
+					_button("Todo el solar", UiStyle.SOFT, INK, build.choose_inner.bind("edificio"))
+				else:
+					_button("Patio exterior", UiStyle.SOFT, INK, build.choose_inner.bind("patio"))
 		"edificio", "patio":
+			_button("A medida", UiStyle.SOFT, INK, build.choose_inner.bind("descubrir" if build.inner_tool == "patio" else "cubrir"))
 			if draft.partial:
 				_choice("Completar", not draft.convert, build.wall_option.bind("convert", false))
 				_choice("Convertir también", draft.convert, build.wall_option.bind("convert", true))
-			else:
-				var patio := build.inner_tool == "patio"
-				_button("Ver edificio" if patio else "Ver patio", UiStyle.SOFT, INK, build.choose_inner.bind("edificio" if patio else "patio"))
-				if not build.plan_ok():
-					_button("Dividir", UiStyle.SOFT, INK, build.choose_inner.bind("pared"))
 		"pared":
 			_choice("Muro", not draft.railing, build.wall_option.bind("railing", false))
 			_choice("Valla", draft.railing, build.wall_option.bind("railing", true))
@@ -1179,19 +1212,40 @@ class Icon extends Control:
 				var brown := Color("8a5a35")
 				var wall := Color("cdbf9f")
 				match id:
-					"zona", "patio":
+					"zona":
 						var r := Rect2(c - Vector2(56, 35), Vector2(112, 70))
-						draw_rect(r, Color("a9ceac") if id == "patio" else Color("94c7da"))
+						draw_rect(r, Color("94c7da"))
 						for i in 3:
 							draw_line(r.position + Vector2(28 * (i + 1), 0), r.position + Vector2(28 * (i + 1), 70), Color.WHITE, 2)
 						draw_line(c - Vector2(56, 0), c + Vector2(56, 0), Color.WHITE, 2)
-						if id == "patio":
-							draw_rect(r, brown, false, 5)
-							for i in 9:
-								draw_circle(c + Vector2(14 * i - 56, 35), 4, brown)
-						else:
-							for p in [r.position, r.end, Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y)]:
-								draw_circle(p, 6, UiStyle.BLUE)
+						for p in [r.position, r.end, Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y)]:
+							draw_circle(p, 6, UiStyle.BLUE)
+					"patio":
+						# Un jardín con paso desde la sala, rodeado por el edificio.
+						var r := Rect2(c - Vector2(63, 39), Vector2(126, 78))
+						draw_rect(r, wall)
+						draw_rect(r.grow(-6), Color("e4dbc6"))
+						var garden := r.grow(-17)
+						draw_rect(garden, Color("9bcf9b"))
+						draw_rect(garden, Color("61865c"), false, 3)
+						draw_rect(Rect2(c + Vector2(-11, 12), Vector2(22, 16)), Color("e4dbc6"))
+						for delta in [Vector2(-20, -3), Vector2(21, 3)]:
+							draw_circle(c + delta, 13, Color("47794b"), true, -1.0, true)
+							draw_circle(c + delta - Vector2(3, 3), 9, Color("73aa54"), true, -1.0, true)
+					"terraza":
+						# Velador con sombrilla sobre una tarima al aire libre.
+						draw_rect(Rect2(c + Vector2(-60, 29), Vector2(120, 9)), Color("b98b60"))
+						for x: int in [-42, 42]:
+							draw_rect(Rect2(c + Vector2(x - 10, 4), Vector2(20, 7)), Color("488980"))
+							for leg in [-7, 7]:
+								draw_line(c + Vector2(x + leg, 11), c + Vector2(x + leg, 29), brown, 4)
+							var back := x + signi(x) * 9
+							draw_line(c + Vector2(back, -12), c + Vector2(back, 9), Color("488980"), 5)
+						draw_line(c + Vector2(0, -28), c + Vector2(0, 29), brown, 5)
+						draw_rect(Rect2(c + Vector2(-25, -2), Vector2(50, 7)), brown)
+						for i in 5:
+							var x := i * 18 - 45
+							draw_colored_polygon(PackedVector2Array([c + Vector2(0, -40), c + Vector2(x, -16), c + Vector2(x + 18, -16)]), Color("d66950") if i % 2 == 0 else Color("fff7df"))
 					"quitar":
 						draw_rect(Rect2(c + Vector2(-60, -8), Vector2(120, 16)), wall)
 						draw_line(c + Vector2(-30, -30), c + Vector2(30, 30), Color("e57373"), 5.0)
@@ -1760,7 +1814,7 @@ func _refresh() -> void:
 	# Al arreglar o estropear una habitación, la tarjeta de revisar cambia de sitio y de cuenta.
 	if visible and _tab == "habitaciones" and RoomReview.pending(build.sim).size() != _wrong_rooms:
 		_show_tab(_tab)
-	if visible and _tab == "tabiques" and (_walls_dirty or _walls_free != build.sim.free_build):
+	if visible and _tab == "tabiques" and _walls_free != build.sim.free_build:
 		for child in _cards.get_children():
 			_cards.remove_child(child)
 			child.queue_free()
@@ -1778,6 +1832,8 @@ func _refresh() -> void:
 	var color := INK
 	match build.mode:
 		BuildMode.Mode.NADA:
+			if _tab == "tabiques" and build.camera.plan_view and not build.show_ambience:
+				_coverage_legend()
 			if not _route.is_empty():
 				_button("Ocultar recorrido", Color.TRANSPARENT, UiStyle.MUTED, _clear_route, "close")
 			elif build.show_ambience:
@@ -1873,10 +1929,8 @@ func _refresh() -> void:
 			if build.room_type in [RoomStamp.FREE, RoomStamp.OPEN]:
 				_choice("Con muros", build.room_type == RoomStamp.FREE, build.set_partitioned.bind(true))
 				_choice("Sin muros", build.room_type == RoomStamp.OPEN, build.set_partitioned.bind(false))
-				if not build.pending and LotPlan.is_lot(build.sim.layout) and build.sim.layout.rooms.is_empty():
-					_button("Todo el solar", UiStyle.SOFT, INK, build.preview_whole_lot)
 			if build.editing_room() and RoomRemodel.can_change_enclosure(RoomRemodel.room_by_id(build.sim.layout, build.edit_id)):
-				for option in [["comedor", "Sala"], ["terraza", "Abierta"], ["galeria", "Acristalada"]]:
+				for option in [["comedor", "Sala"], ["terraza", "Terraza"], ["galeria", "Acristalada"]]:
 					var current := build.edit_type if build.edit_type in RoomRemodel.DINING else "comedor"
 					_choice(option[1], current == option[0], build.change_enclosure.bind(option[0]))
 			if build.can_choose_door():
@@ -2011,10 +2065,14 @@ func _is_chosen(key: String) -> bool:
 	if key.begins_with("f:"):
 		return build.mode == BuildMode.Mode.PINTANDO and build.floor_material == key.substr(2)
 	if key.begins_with("t:"):
+		if build.mode == BuildMode.Mode.TABIQUE and build.inner_tool in ["cubrir", "descubrir"]:
+			return key == ("t:edificio" if build.inner_tool == "cubrir" else "t:patio")
 		return build.mode == BuildMode.Mode.TABIQUE and build.inner_tool == key.substr(2)
 	if key.begins_with("hh:"):
 		return build.mode == BuildMode.Mode.HABITACION and build.preset_id == key.substr(3)
 	if key.begins_with("h:"):
+		if _tab == "tabiques" and build.mode == BuildMode.Mode.HABITACION and build.room_type == RoomStamp.OPEN:
+			return key == "h:" + RoomStamp.FREE
 		return build.mode == BuildMode.Mode.HABITACION and build.preset_id == "" and build.room_type == key.substr(2)
 	if key == "fa:puerta":
 		return build.mode == BuildMode.Mode.PUERTA

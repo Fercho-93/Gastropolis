@@ -17,9 +17,9 @@ cómo el cocinero repone la vitrina.
 En un solar recién comprado puedes colocar el mostrador directamente desde
 **Decorar → Equipo → Barra del bar**. Deja libre la casilla de la flecha de entrada.
 Al colocar una mesa, comprueba dónde quedan las sillas. Si quieres delimitar la sala,
-pulsa **Plano → Muros → Zona abierta**, marca un rectángulo de 4×3 que incluya
-la flecha y pulsa **Aplicar** o el botón verde. Puedes hacerlo antes o después de
-colocar los muebles. Para una terraza, usa **Sala y terrazas**. **Listo** sale del editor.
+pulsa **Plano → Habitaciones → Zona abierta**, marca un rectángulo de 4×3 que
+incluya la flecha y pulsa **Aplicar**. Puedes hacerlo antes o después de colocar
+los muebles. **Listo** sale del editor.
 
 ![Zona abierta de cuatro por tres junto a la entrada, con el precio de 60 euros antes de aplicar](captura_zona_entrada.png)
 
@@ -29,9 +29,26 @@ el juego te guía para instalarlo. Dibuja otra zona fuera del
 acceso y elige **Decorar → Equipo → Escritorio con ordenador**. Deja sitio para
 la silla. La cocina, la despensa y los aseos también necesitan zonas separadas.
 
-**Zona abierta** marca solo el área dibujada. **Patio exterior** completa el
-suelo y cierra el perímetro del solar con barandillas. Si has marcado todo el
-solar como una sola zona, usa **Reformar** para reducirla antes de añadir otras.
+## Repartir el comedor sin vaciarlo
+
+1. En **Muros → Edificio**, dibuja la parte cubierta del local con dos toques o
+   arrastrando. Incluye la entrada y deja sitio para un comedor de 10×10. Puedes
+   añadir un ala con otro rectángulo contiguo y dejar el resto como jardín.
+2. En **Habitaciones → Zona abierta**, marca los 10×10 del comedor. Cada casilla
+   cuenta como 1 m². La zona sirve para agrupar mesas y barra sin levantar paredes.
+   Podrás cambiar el cerramiento y abrir un patio más adelante.
+3. En **Habitaciones → Cocina completa**, coloca la plantilla de 5×4 en un hueco
+   libre del comedor. Deja espacio delante de la puerta y del pase. Al confirmar,
+   el plano muestra **80 m² de comedor y 20 m² de cocina**.
+4. Si necesitas recuperar el espacio, elige **Habitaciones → Derribar** y toca la
+   cocina. Revisa qué equipo se vende y la devolución antes de aceptar. El comedor
+   recupera los **100 m²** y su pavimento. Las baldosas repintadas a mano se mantienen.
+
+![Comedor de 80 m² y cocina de 20 m² dentro del perímetro original](captura_superficie_util.png)
+
+Puedes hacer varios cuartos dentro de la sala. Cada uno debe caber por completo,
+sin cruzar otro cuarto ni partir una mesa con sus sillas. Para quitar la sala
+entera, retira primero los cuartos que contiene.
 
 ## Qué elegir en Muros
 
@@ -42,10 +59,10 @@ Elige una herramienta, comprueba los tramos marcados y el importe y pulsa
 
 | Herramienta | Para qué sirve | Alternativas que puedes probar |
 |---|---|---|
-| Edificio entero | Cubrir el césped con solera y cerrar los bordes de un local interior. | Completar solo lo que falta o convertir también las vallas compatibles. |
-| Patio exterior | Delimitar el solar con barandillas bajas, dejando la entrada libre. | Pasar de edificio a patio sin comprar otra vez el suelo. Las zonas abiertas comparten el clima exterior si predomina la valla. |
-| Zona abierta | Reservar espacio para una barra o unas mesas sin tabiques. | Dibujar, elegir tamaño o usar **Todo el solar**. Puedes comparar el mismo rectángulo con muros. |
-| Habitación | Levantar un cuarto con acceso y registrarlo para equiparlo. | Reutilizar tramos, cambiar la puerta de lado o comparar la opción sin muros. Si cubre todo el solar se levanta el edificio. |
+| Edificio | Cubrir solo la parte que vas a utilizar. | Une varios rectángulos para construir en L o elige **Todo el solar**. |
+| Habitación | Levantar un cuarto con acceso y registrarlo para equiparlo. | Reutiliza tramos, cambia la puerta de lado o compara la opción sin muros. |
+| Patio interior | Dejar al aire libre una parte del edificio. | Vuelve a cubrirla con **Edificio**. El botón **Patio exterior** permite actuar sobre el solar completo. |
+| Terraza | Delimitar el espacio de servicio exterior para mesas y sillas. | Adósala al edificio o usa **Reformar** para convertir una sala en terraza y conservar las mesas compatibles. |
 | Muro o valla | Separar ambientes o guiar la cola junto a la barra. | Trazado recto o en L empezando en horizontal o vertical. Puedes cambiar el material antes de pagar. El trazo respeta las puertas. |
 | Abrir o cerrar | Reformar una sala sin vender sus muebles ni levantar el suelo. | Cerrar con puerta, retirar los tabiques propios de comedor, barra o ropero, o tocar dentro de un recinto rectangular hecho a mano para registrarlo. |
 | Puerta | Abrir un paso en un muro o una valla. | **Cerrar hueco** repone el material anterior. Si hay una ventana o un adorno, retíralo antes de abrir. |
@@ -54,11 +71,28 @@ Elige una herramienta, comprueba los tramos marcados y el importe y pulsa
 
 ![Plano con la variante de valla en L y el precio antes de confirmar](captura_muros_valla.png)
 
-**Ejemplo de reforma.** Para abrir un bar a un patio, elige **Patio exterior**.
-Si aún quedan huecos, **Completar** respeta la obra anterior y **Convertir también**
-cambia los muros compatibles. Con el perímetro terminado verás directamente la
-conversión. Se conservan las puertas, ventanas, adornos y los cierres de los
-cuartos y terrazas. Para cambiar solo una parte, usa **Muro o valla**.
+## Abrir un patio y servir fuera
+
+Para dejar una parte del local al aire libre, marca solo esa parte con
+**Muros → Patio interior**. Comprueba el acceso propuesto y confirma. El plano
+distingue la parte cubierta en azul y el patio en verde. Puedes mantener la zona
+abierta que ya tenías. Si hay una lámpara de techo, retírala antes de descubrir
+esa parte. La cocina y los demás cuartos de trabajo deben quedar bajo cubierta.
+
+![Planta con 144 m² cubiertos y un patio de 12 m²](captura_patio_interior.png)
+
+Si quieres poner mesas junto al edificio, dibuja **Muros → Terraza** y deja
+libres el acceso y el espacio de las sillas. Para techar una terraza delimitada,
+toca **Reformar → Sala**. Puedes volver a **Terraza** conservando los muebles
+compatibles. El servicio debe llegar por el local y sus accesos, sin cruzar el jardín.
+
+Los atajos **Edificio → Todo el solar** y **Patio interior → Patio exterior**
+actúan sobre la parcela completa. Cuando quedan huecos, **Completar** respeta
+la obra existente y **Convertir también** modifica las partes compatibles.
+
+En las reformas a medida, descubrir cuesta 2 €/m² y volver a cubrir cuesta
+5 €/m². Solo se cobra el cambio de cubierta donde lo hay. El presupuesto
+también incluye la solera, los cierres y los accesos que falten.
 
 La tarifa es de 18 € por tramo nuevo o convertido y 80 € por abrir una puerta.
 Mover una puerta interior o trasera cuesta 18 € por cerrar el hueco anterior.
@@ -80,7 +114,7 @@ válido, se aprovecha. Si falta, elige el acceso antes de registrar la habitaci�
    existentes se marcan en verde agua.
 2. En **Muros → Muro o valla**, sigue las líneas de la cuadrícula. Un trazo que recorra
    toda la fachada respetará la entrada. Para un local al aire libre elige
-   **Patio exterior**. Completa el suelo y los límites que falten con una
+   **Muros → Patio interior → Patio exterior**. Completa el suelo y los límites que falten con una
    barandilla baja, dejando espacio para la cola en la calle.
 3. En **Habitaciones**, elige **Habitación** o **Zona abierta**. Toca dos esquinas
    o dibuja el rectángulo. Alterna **Con muros** y **Sin muros** antes de confirmar.
@@ -101,11 +135,11 @@ válido, se aprovecha. Si falta, elige el acceso antes de registrar la habitaci�
    Si el tramo tenía una ventana o un adorno, pasa al hueco anterior. Confirma el
    importe solo cuando estés conforme, porque esta obra borra el historial de deshacer.
 
-Antes de cerrar el edificio o el patio, comprueba los pasillos. Con la fachada
-abierta se puede rodear un tabique por la calle. Si ese era el único camino a un
-puesto, el plano te avisará. Abre una puerta interior o acorta el tabique. Deja
-libres ambos lados de la puerta y conserva el acceso a los cuartos vecinos,
-incluso si aún están vacíos.
+Antes de cerrar el edificio o el patio, comprueba los pasillos. Con una planta
+a medida, los clientes y el personal se mueven por la superficie habilitada.
+Si el plano avisa de un puesto sin acceso, abre una puerta interior o acorta el
+tabique. Deja libres ambos lados de la puerta y conserva el acceso a los cuartos
+vecinos, incluso si aún están vacíos.
 
 ![Plano del restaurante construido a mano con cocina, barra, despacho, baños, despensa y dos terrazas](captura_plano_manual.png)
 
@@ -149,10 +183,12 @@ probado 2.864 colocaciones por tamaño, con giro, movimiento y comprobación
 del importe. El pase se prueba en el borde correspondiente a cada orientación.
 
 Las pruebas de perímetros, tramos, puertas y panel comparan el plano con la confirmación.
-El recorrido táctil transforma el edificio en patio, deshace ambas obras, prueba
-una valla en L, cancela un derribo completo y retira solo tres tramos. También
-registra un cuarto trazado en dos gestos y ensaya el traslado de su puerta.
-Incluyen una barra que se amplía sobre una mesa, una puerta que chocaría con una
+El recorrido táctil dibuja el edificio, abre un patio y reserva una cocina dentro
+del comedor. También prueba la terraza, los atajos de solar completo, una valla
+en L, el derribo por tramos y el traslado de una puerta. Una prueba de servicio
+comprueba que cuatro clientes comen o beben, pagan y se van cuando la única mesa
+está en la terraza.
+Otras pruebas incluyen una barra que se amplía sobre una mesa, una puerta que chocaría con una
 silla y el derribo de varias vitrinas con raciones guardadas. Se ejecutan con
 la batería normal. Para comparar la vista previa y la compra en **cada casilla**
 del solar pequeño, con los cuatro giros de cada pieza, ejecuta el barrido aparte.
@@ -181,7 +217,7 @@ desde `--parte=1/4` hasta `--parte=4/4`.
 2. En **Reformar**, toca el interior de una habitación. La cámara encuadra sus cuatro
    flechas. Arrastra un lado para ganar o ceder espacio. Si una mesa queda a caballo
    entre dos zonas o el pase de cocina pierde la salida, el juego indica qué debes mover.
-3. En una zona de mesas, elige **Sala**, **Abierta** o **Acristalada**. Estas opciones
+3. En una zona de mesas, elige **Sala**, **Terraza** o **Acristalada**. Estas opciones
    siguen disponibles si la zona libre ha pasado a llamarse barra o ropero por los
    muebles que contiene. Al cerrar, se aprovechan los muros y la puerta que sigan
    sirviendo. Si hace falta una puerta, el juego busca un paso practicable. Usa
@@ -224,15 +260,16 @@ Si tienes una pieza en la mano o una obra pendiente, el resumen muestra el
 | Terraza delantera o patio trasero | **Terraza con parasol** de 4×3 con dos plazas | La barandilla aparece en el borde del solar. La cola de entrada y el camino hasta la mesa quedan libres. |
 | Comedor acristalado | **Mirador acristalado** de 5×4 con cuatro plazas | Sube las paredes para ver los ventanales. La puerta debe comunicar con la sala. |
 
-En un solar, completa el perímetro y pavimenta el interior. Para un restaurante, equipa
-también la cocina y la despensa. El despacho da acceso a las demás gestiones. En **Pruebas → Todas las
-habitaciones** puedes comparar los tamaños de las catorce plantillas.
+En una planta a medida puedes abrir dejando el jardín sin pavimentar. Para un
+restaurante, equipa también la cocina y la despensa. El despacho da acceso a
+las demás gestiones. En **Pruebas → Todas las habitaciones** puedes comparar
+los tamaños de las catorce plantillas.
 
 ### Abrir un bar sin mesas ni despensa
 
 En **Decorar → Equipo** coloca un tramo de barra directamente en la sala o en la terraza.
-Puedes hacerlo incluso sobre el césped, sin marcar una habitación. Antes de abrir al público
-completa el suelo y el perímetro del local. Si solo vas a servir en barra, pon un
+En un solar vacío puedes empezar sobre el césped, sin marcar una habitación.
+Antes de abrir, incluye la barra en el local. Si solo vas a servir en barra, pon un
 taburete en la casilla de delante. Deja una casilla libre para atender y un camino
 hasta el asiento. Cada taburete pegado al mostrador, sin pared de por medio, da
 una plaza para comer y beber. Si añades varios tramos, pon los taburetes
@@ -300,8 +337,8 @@ describe cómo los detalles se adaptan al entorno. En Gastrópolis esto se tradu
 tiradores, puertas que buscan una salida, suelos que continúan el acabado y remates
 que dependen de los elementos vecinos.
 
-Las estancias siguen siendo rectangulares y se ajustan a casillas. Así se comprueba
-que cada silla, puesto de trabajo y punto de servicio conserva un camino practicable.
-Las terrazas ocupan terreno del propio solar. El cerramiento modifica los accesos y el
-aspecto del local. La ocupación de la vía pública y los efectos del clima quedan fuera
-de esta versión.
+Puedes combinar rectángulos para dar forma al edificio. Cada cuarto se dibuja
+sobre la cuadrícula y admite un solo nivel de división dentro del comedor.
+Las terrazas ocupan terreno del propio solar. La sensación térmica de cada mesa
+depende de si está cubierta o al aire libre. La ocupación de la vía pública queda
+fuera de esta versión.

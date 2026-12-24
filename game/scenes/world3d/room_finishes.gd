@@ -992,6 +992,55 @@ func show_plan(on: bool) -> void:
 		_build_rooms()
 
 
+## El plano y la vista 3D usan los mismos recortes. Se agrupan las casillas
+## contiguas para no dibujar una malla independiente por cada metro de sala.
+static func room_parts(layout: RestaurantLayout, room: Dictionary) -> Array[Rect2i]:
+	var rect: Rect2i = room.rect
+	var parts: Array[Rect2i] = []
+	if not layout.room_has_insets(room):
+		parts.append(rect)
+		return parts
+	var previous := {}
+	for y in range(rect.position.y, rect.end.y):
+		var row := {}
+		var x := rect.position.x
+		while x < rect.end.x:
+			if not layout.room_contains(room, Vector2i(x, y)):
+				x += 1
+				continue
+			var start := x
+			while x < rect.end.x and layout.room_contains(room, Vector2i(x, y)):
+				x += 1
+			var span := Vector2i(start, x)
+			if previous.has(span):
+				var i: int = previous[span]
+				parts[i].size.y += 1
+				row[span] = i
+			else:
+				row[span] = parts.size()
+				parts.append(Rect2i(start, y, x - start, 1))
+		previous = row
+	return parts
+
+
+## Los cuartos interiores ya dibujan su propio borde. Solo se marca el
+## perímetro exterior que le sigue perteneciendo a la sala original.
+static func room_outline(parts: Array[Rect2i], rect: Rect2i) -> Array[Rect2i]:
+	var lines: Array[Rect2i] = []
+	for part in parts:
+		var horizontal := Vector2i(part.size.x, 0)
+		var vertical := Vector2i(0, part.size.y)
+		if part.position.y == rect.position.y:
+			lines.append(Rect2i(part.position, horizontal))
+		if part.end.y == rect.end.y:
+			lines.append(Rect2i(part.position + vertical, horizontal))
+		if part.position.x == rect.position.x:
+			lines.append(Rect2i(part.position, vertical))
+		if part.end.x == rect.end.x:
+			lines.append(Rect2i(part.position + horizontal, vertical))
+	return lines
+
+
 ## Cada habitación: suelo teñido con su color, cinta en el borde y un rótulo en el suelo
 ## (en rojo si le falta equipo para funcionar).
 func _build_rooms() -> void:
@@ -1006,34 +1055,44 @@ func _build_rooms() -> void:
 			continue
 		var color := Color(def.get("color", "cccccc"))
 		var rect: Rect2i = room["rect"]
-		var center := Vector3(rect.position.x + rect.size.x / 2.0 - 0.5, 0.0, rect.position.y + rect.size.y / 2.0 - 0.5)
-		var tint := MeshInstance3D.new()
-		var plane := PlaneMesh.new()
-		plane.size = Vector2(rect.size.x, rect.size.y)
-		tint.mesh = plane
-		tint.material_override = _flat(Color(color, 0.10))
-		tint.position = center + Vector3(0, 0.008, 0)
-		tint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_room_root.add_child(tint)
+		var parts := room_parts(layout, room)
+		if parts.is_empty():
+			continue
+		var tint_mat := _flat(Color(color, 0.10))
+		var center := Vector2.ZERO
+		var space := 0
+		var area := 0
+		for part in parts:
+			area += part.get_area()
+			var point := Rect2(part).get_center() - Vector2(0.5, 0.5)
+			var tint := MeshInstance3D.new()
+			var plane := PlaneMesh.new()
+			plane.size = Vector2(part.size)
+			tint.mesh = plane
+			tint.material_override = tint_mat
+			tint.position = Vector3(point.x, 0.008, point.y)
+			tint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_room_root.add_child(tint)
+			# La etiqueta girada a 45° necesita una zona cuadrada libre.
+			var side := mini(part.size.x, part.size.y)
+			if side > space:
+				space = side
+				center = point
 		var tape := _flat(Color(color.darkened(0.15), 0.9))
-		var x0 := rect.position.x - 0.5
-		var x1 := rect.end.x - 0.5
-		var z0 := rect.position.y - 0.5
-		var z1 := rect.end.y - 0.5
-		for edge in [[Vector3((x0 + x1) / 2.0, 0, z0), Vector3(rect.size.x, 0.012, 0.07)], [Vector3((x0 + x1) / 2.0, 0, z1), Vector3(rect.size.x, 0.012, 0.07)],
-				[Vector3(x0, 0, (z0 + z1) / 2.0), Vector3(0.07, 0.012, rect.size.y)], [Vector3(x1, 0, (z0 + z1) / 2.0), Vector3(0.07, 0.012, rect.size.y)]]:
+		for edge in room_outline(parts, rect):
+			var point := Rect2(edge).get_center() - Vector2(0.5, 0.5)
 			var strip := MeshInstance3D.new()
 			var box := BoxMesh.new()
-			box.size = edge[1]
+			box.size = Vector3(maxf(0.07, edge.size.x), 0.012, maxf(0.07, edge.size.y))
 			strip.mesh = box
 			strip.material_override = tape
-			strip.position = edge[0] + Vector3(0, 0.01, 0)
+			strip.position = Vector3(point.x, 0.01, point.y)
 			strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_room_root.add_child(strip)
 		var label := Label3D.new()
 		var missing := layout.room_missing(room)
 		var text: String = def.get("nombre", "").to_upper()
-		if room.get("libre", false) and room["tipo"] == RoomUsage.DEFAULT:
+		if room.get("libre", false) and room["tipo"] == RoomUsage.DEFAULT and area == rect.get_area():
 			# Habitación libre sin equipo: aún no es nada (sus muebles lo decidirán).
 			text = "SALA"
 		if room["tipo"] == "aseos":
@@ -1042,6 +1101,8 @@ func _build_rooms() -> void:
 				text = public.to_upper()
 			elif Bathrooms.capacity(layout, room) > 1:
 				text = "BAÑOS MIXTOS"
+		if _show_plan:
+			text += " · %d m²" % area
 		var warn := not missing.is_empty()
 		if warn:
 			text += "\nfalta: " + ", ".join(missing).to_lower()
@@ -1057,14 +1118,15 @@ func _build_rooms() -> void:
 				warn = true
 		label.text = text
 		label.font_size = 40
-		label.pixel_size = 0.006
+		label.pixel_size = 0.013 if _show_plan else 0.006
 		label.modulate = color.darkened(0.55) if not warn else Color("b23b3b")
-		label.outline_size = 0
+		label.outline_size = 5 if _show_plan else 0
+		label.outline_modulate = Color("fff9ea")
 		label.shaded = false
 		label.rotation = Vector3(-PI / 2.0, PI / 4.0, 0)
 		# En el centro y encogido lo que haga falta: girado 45°, el texto ocupa en cada eje la
 		# suma de su ancho y su alto entre √2, y no debe salirse de las paredes.
-		var room_for := minf(rect.size.x, rect.size.y) - 0.3
+		var room_for := space - 0.3
 		var lines := text.split("\n")
 		var wide := 0.0
 		for line in lines:
@@ -1072,7 +1134,7 @@ func _build_rooms() -> void:
 		var takes := (wide + lines.size() * 48.0) * label.pixel_size / sqrt(2.0)
 		label.font = UiStyle.font(800)
 		label.pixel_size *= minf(1.0, room_for / takes)
-		label.position = center + Vector3(0, 0.03, 0)
+		label.position = Vector3(center.x, 0.03, center.y)
 		_room_root.add_child(label)
 
 

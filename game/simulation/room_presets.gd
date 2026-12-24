@@ -187,7 +187,11 @@ static func _try(sim: RestaurantSim, id: String, origin: Vector2i, turns: int, d
 					layout.walls[e]["barandilla"] = true
 					cost["obras"] += RestaurantSim.WALL_PRICE
 			layout._rebuild()
-		problem = WallPlan.access_problem(layout, people)
+			problem = RoomRemodel.terrace_access(layout, rect, door, out)
+			if out.puerta != RoomDoor.NONE:
+				cost.obras += RestaurantSim.DOOR_PRICE
+		if problem == "":
+			problem = WallPlan.access_problem(layout, people)
 	if problem == "":
 		var cells: Array = []
 		for x in range(rect.position.x, rect.end.x):

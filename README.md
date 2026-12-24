@@ -49,19 +49,19 @@ El botón **Construir** de la barra inferior pausa el juego. En **Decorar** pued
 girar, copiar, mover y vender muebles. Las medidas incluyen las sillas. Si la pieza está en
 rojo, **Encajar** busca sitio y orientación cerca del dedo.
 
-Para empezar sin plantillas, pulsa **Plano → Muros → Zona abierta**. Dibuja un
-rectángulo junto a la calle, incluso sobre la entrada. Pulsa **Aplicar** y pon mesas
-o barra dejando el paso libre. **Listo** sale del editor. Puedes construir sin despacho.
-El ordenador sirve para gestionar el negocio y debe ir en otra zona.
+Para empezar en un solar, pulsa **Construir → Muros → Edificio** y dibuja el
+local junto a la entrada. Puedes dejar parte del terreno como jardín. En
+**Habitaciones → Zona abierta**, marca el comedor y coloca mesas o barra dejando
+el paso libre. **Listo** sale del editor. Puedes construir sin despacho.
 
 En **Construir → Revisar** comprueba cuántas personas caben en mesas y en barra,
 el mayor grupo que puedes sentar junto y qué parte de la carta puedes servir.
 **Ver recorrido** dibuja el trayecto previsto más largo de una bandeja.
 Prueba a mover una mesa y vuelve a revisarlo antes de gastar en una ampliación.
 
-En **Muros**, prepara un **Edificio entero** o un **Patio exterior** y cambia
-entre ambos conservando los tramos protegidos. Dibuja muros o vallas rectos
-o en L. **Abrir o cerrar** reforma una sala sin vender su mobiliario.
+En **Muros**, usa **Patio interior** para descubrir parte del local o **Terraza**
+para añadir mesas en el exterior. Una cocina de 5×4 dentro de un comedor de 100 m²
+deja 80 m² de sala. Al derribar la cocina, recuperas los 100 m².
 La [guía de las nueve herramientas](docs/CONSTRUCCION.md#qué-elegir-en-muros)
 explica cómo comprobar el importe, cambiar una puerta y derribar por tramos.
 En **Habitaciones** toca dos esquinas y compara **Con muros** y **Sin muros** antes

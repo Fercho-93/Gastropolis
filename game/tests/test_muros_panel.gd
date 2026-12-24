@@ -20,9 +20,9 @@ static func run(t) -> void:
 	var lot := sim.snapshot()
 	t.check(panel._card_buttons.size() == 9, "El solar ofrece las nueve herramientas de Muros")
 	build.choose_room(RoomStamp.OPEN)
-	build.preview_whole_lot()
+	build._set_pending(Vector2i.ZERO, sim.layout.size - Vector2i.ONE)
 	t.check(build.pending and build.plan_ok() and build._preview_cells.size() == sim.layout.size.x * sim.layout.size.y,
-			"Todo el solar permite comparar el espacio abierto sin tener que medirlo")
+			"Se puede delimitar la sala de un extremo del solar al otro")
 	build.set_partitioned(true)
 	t.check(build.plan_ok() and not build._preview_edges.is_empty() and sim.snapshot() == lot,
 			"Se puede comparar el edificio sin gastar ni cambiar la selección")

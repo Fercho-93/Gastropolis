@@ -46,13 +46,37 @@ static func build(old: RestaurantLayout, dw: int, dh: int, door_row := -1) -> Re
 	var cw := old.size.x - LocalFactory.BACK_WIDTH
 	var h := old.size.y
 	var op := old.open_plan
+	# Al ampliar un solar trazado a medida se compra terreno en los bordes
+	# libres. Se mantienen los cuartos, el jardín y el hueco del patio en su sitio.
+	var measured := not old.coverage.is_empty()
 	var built := op and LotPlan.missing(old).is_empty()
 	var finishes := { "suelos": old.floor_catalog, "paredes": old.wall_catalog, "habitaciones": old.room_types, "colecciones": old.collections }
 	if door_row < 0:
-		door_row = move_cell(old.reception_cell, cw, h, dw, dh, op).y
+		door_row = old.reception_cell.y if measured else move_cell(old.reception_cell, cw, h, dw, dh, op).y
 	var fresh := RestaurantLayout.new(LocalFactory.build(cw + dw, h + dh, door_row), old.catalog, finishes)
 	fresh.furniture.clear()
 	fresh.entrance_door = old.entrance_door
+	if measured:
+		fresh.coverage = old.coverage.duplicate()
+		fresh.surface_edges = old.surface_edges.duplicate(true)
+		fresh.rooms.assign(old.rooms.duplicate(true))
+		fresh.furniture.assign(old.furniture.duplicate(true))
+		fresh._next_room_id = old._next_room_id
+		fresh._next_uid = old._next_uid
+		fresh.floors.merge(old.floors, true)
+		fresh.walls = old.walls.duplicate(true)
+		if door_row != old.reception_cell.y:
+			var source := WallPlan.front_edge(old.reception_cell.y)
+			var target := WallPlan.front_edge(door_row)
+			if fresh.walls.has(target):
+				fresh.walls[source] = fresh.walls[target]
+				fresh.walls.erase(target)
+			if fresh.surface_edges.has(target):
+				fresh.surface_edges[source] = fresh.surface_edges[target]
+				fresh.surface_edges.erase(target)
+		fresh._rebuild()
+		fresh._recompute_finish_effects()
+		return fresh
 	for f in old.furniture:
 		var moved: Dictionary = f.duplicate(true)
 		moved["celda"] = move_cell(f["celda"], cw, h, dw, dh, op)

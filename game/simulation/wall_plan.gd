@@ -425,11 +425,14 @@ static func own_border(layout: RestaurantLayout, room: Dictionary) -> Array[Vect
 	var rect: Rect2i = room["rect"]
 	var out: Array[Vector2i] = []
 	for e in EdgeGrid.rect_border(rect):
-		if not layout.walls.has(e) or is_shell(layout, e):
+		if not layout.walls.has(e) or is_shell(layout, e) or LotPlan.surface_border(layout, e):
 			continue
 		var shared := false
 		for other in layout.rooms:
 			if other["id"] == room["id"]:
+				continue
+			# La sala que cedió el terreno solo comparte su propio contorno.
+			if (other.rect as Rect2i).encloses(rect) and not EdgeGrid.rect_border(other.rect).has(e):
 				continue
 			# Una zona abierta contigua no necesita conservar el muro del vecino.
 			if other.get("abierta", false) or other["tipo"] == "terraza":

@@ -28,6 +28,10 @@ func removing(tool: String) -> bool:
 
 func hint(tool: String, lot: bool) -> String:
 	match tool:
+		"cubrir":
+			return "Dibuja la planta cubierta con dos esquinas. Añade otro rectángulo para ampliarla."
+		"descubrir":
+			return "Dibuja el patio dentro del edificio. Para volver a cubrirlo, usa Edificio."
 		"pared":
 			return "Arrastra o toca dos esquinas. Si están en diagonal, podrás elegir el giro."
 		"puerta":
@@ -60,14 +64,16 @@ func plan(sim: RestaurantSim, tool: String, a: Vector2i, b: Vector2i, door: Vect
 		var work := LotBuilder.building_plan(sim, tool == "patio", convert)
 		partial = work.posibles > 0 and not conversion_only(work)
 		rails.assign(work.nuevas_vallas)
-		if tool == "patio":
+		if tool == "patio" and not work.has("retirados"):
 			rails.append_array(work.cambios)
 		var parts: Array[String] = []
 		if work.muros > 0:
 			parts.append("%d tramos de muro" % work.muros)
 		if work.vallas > 0:
 			parts.append("%d tramos de valla" % work.vallas)
-		if not work.cambios.is_empty():
+		if work.get("modificadas", 0) > 0:
+			parts.append("%d m² de reforma" % work.modificadas)
+		elif not work.cambios.is_empty():
 			parts.append("%d %s a %s" % [work.cambios.size(), "tramo" if work.cambios.size() == 1 else "tramos", "valla" if tool == "patio" else "muro"])
 		if not work.suelo.is_empty():
 			parts.append("%d casillas de suelo" % work.suelo.size())

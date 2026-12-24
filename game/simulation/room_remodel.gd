@@ -23,6 +23,51 @@ static func room_by_id(layout: RestaurantLayout, id: int) -> Dictionary:
 static func plan(sim: RestaurantSim, id: int, rect: Rect2i, tipo: String, wish := RoomDoor.NONE, commit := false) -> Dictionary:
 	var layout := sim.layout
 	var room := room_by_id(layout, id)
+	# En una planta a medida, cambiar el uso de una terraza también debe
+	# cubrirla. El plano recuerda la envolvente anterior hasta comprobar
+	# juntos el acceso, el mobiliario y el importe de las dos operaciones.
+	if not _needs_roof_change(layout, room, tipo, rect):
+		return _plan_room(sim, id, rect, tipo, wish, commit)
+	var walls := layout.walls
+	var floors := layout.floors
+	var coverage := layout.coverage
+	var edges := layout.surface_edges
+	var patio := tipo == "terraza"
+	var roof := preload("res://simulation/lot_surface.gd").plan(sim, rect, patio,
+			wish if patio else RoomDoor.NONE, false, false, true, id)
+	if roof.problema != "":
+		roof["otras_puertas"] = []
+		return roof
+	var out := _plan_room(sim, id, rect, tipo, RoomDoor.NONE if patio else wish, commit, roof.coste)
+	out.bordes.append_array(roof.bordes)
+	out.retirados.append_array(roof.retirados)
+	if patio and roof.puerta != RoomDoor.NONE:
+		out.puerta = roof.puerta
+		out.puertas = roof.puertas
+	if not commit or out.problema != "":
+		layout.walls = walls
+		layout.floors = floors
+		layout.coverage = coverage
+		layout.surface_edges = edges
+		layout._rebuild()
+		layout._recompute_finish_effects()
+	return out
+
+
+static func _needs_roof_change(layout: RestaurantLayout, room: Dictionary, tipo: String, rect: Rect2i) -> bool:
+	if layout.coverage.is_empty() or not can_change_enclosure(room) or room.tipo == tipo or rect != room.rect:
+		return false
+	if tipo not in DINING or (room.tipo != "terraza" and tipo != "terraza") or layout.room_has_insets(room):
+		return false
+	for c in layout.room_cells(room):
+		if (layout.coverage.get(c) == LotPlan.BUILDING) == (tipo == "terraza"):
+			return true
+	return false
+
+
+static func _plan_room(sim: RestaurantSim, id: int, rect: Rect2i, tipo: String, wish: Vector2i, commit: bool, roof_cost := 0.0) -> Dictionary:
+	var layout := sim.layout
+	var room := room_by_id(layout, id)
 	var out := { "problema": "", "coste": 0.0, "bordes": [], "puerta": RoomDoor.NONE, "puertas": [],
 			"obras": 0.0, "suelos": 0.0, "retirados": [], "otras_puertas": [] }
 	var old: Rect2i = room.get("rect", Rect2i())
@@ -76,9 +121,9 @@ static func plan(sim: RestaurantSim, id: int, rect: Rect2i, tipo: String, wish :
 		changed["abierta"] = true
 	var price := float(layout.room_types[tipo]["precio_casilla"])
 	var added := rect.get_area() - old.intersection(rect).get_area()
-	out["obras"] = price * added
+	out["obras"] = price * added + roof_cost
 	if id != 0 and tipo != before:
-		out["obras"] += maxf(0.0, price - float(layout.room_types[before]["precio_casilla"])) * (rect.get_area() - added)
+		out["obras"] += maxf(0.0, price - float(layout.room_types[before]["precio_casilla"])) * (layout.room_area(changed) - added)
 	_floor(sim, room, changed, out)
 	if tipo == "terraza" and LotPlan.is_lot(layout):
 		# En un solar sin edificio, el límite de la terraza ya es barandilla.
@@ -90,6 +135,10 @@ static func plan(sim: RestaurantSim, id: int, rect: Rect2i, tipo: String, wish :
 				layout.walls[e]["barandilla"] = true
 				out["obras"] += RestaurantSim.WALL_PRICE
 	layout._rebuild()
+	if tipo == "terraza" and out.problema == "":
+		out.problema = terrace_access(layout, rect, wish, out)
+		if out.puerta != RoomDoor.NONE:
+			out.obras += RestaurantSim.DOOR_PRICE
 	if close and out["problema"] == "":
 		var before_border := layout.walls.duplicate(true)
 		var building_cost: float = out["obras"]
@@ -128,6 +177,35 @@ static func plan(sim: RestaurantSim, id: int, rect: Rect2i, tipo: String, wish :
 	return out
 
 
+## Una terraza exterior necesita comunicación con la sala. No se cuenta el
+## jardín como pasillo ni se compra otra puerta si se puede usar un paso.
+static func terrace_access(layout: RestaurantLayout, rect: Rect2i, wish: Vector2i, out: Dictionary) -> String:
+	if layout.coverage.is_empty():
+		return ""
+	var blocked := WallPlan.furniture_edges(layout)
+	var options: Array[Vector2i] = []
+	var front := rect.has_point(layout.reception_cell)
+	for e in EdgeGrid.rect_border(rect):
+		var neighbor := RoomDoor.outer_cell(rect, e)
+		if not LotPlan.in_use(layout, neighbor) or not layout.dining_at(neighbor):
+			continue
+		if not front and not layout.reachable_floor(neighbor):
+			continue
+		var inside := RoomDoor.inner_cell(rect, e)
+		if layout.can_step(inside, neighbor):
+			return ""
+		if layout.walls.get(e, {}).get("tipo") == "pared" and RoomDoor.passage_problem(layout, e, blocked) == "":
+			options.append(e)
+	if options.is_empty():
+		return "Conecta la terraza con la sala o el patio y deja libre un paso"
+	out.puertas = options
+	if wish != RoomDoor.NONE and not options.has(wish):
+		return "Elige un acceso marcado al lado de la terraza"
+	out.puerta = wish if wish != RoomDoor.NONE else RoomDoor.nearest(options, Vector2(layout.reception_cell))
+	WallPlan.build(layout, [out.puerta], "puerta")
+	return ""
+
+
 static func _check(sim: RestaurantSim, room: Dictionary, id: int, rect: Rect2i, tipo: String, close: bool) -> String:
 	var layout := sim.layout
 	if not layout.room_types.has(tipo) or (id != 0 and room.is_empty()):
@@ -152,23 +230,48 @@ static func _check(sim: RestaurantSim, room: Dictionary, id: int, rect: Rect2i, 
 		var minimum := 1 if flexible else int(layout.room_types[tipo]["minimo"])
 		if rect.get_area() < minimum:
 			return "Necesita al menos %d casillas" % minimum
+		var remaining := rect.get_area()
 		for other in layout.rooms:
-			if other["id"] != id and rect.intersects(other["rect"]):
+			if other.id == id:
+				continue
+			if old.encloses(other.rect):
+				if not rect.encloses(other.rect):
+					return "La reforma cortaría una estancia interior. Mueve primero su límite"
+				if tipo != room.tipo and tipo != RoomUsage.DEFAULT:
+					return "Conserva la sala que rodea los cuartos. Dibuja la terraza solo en la parte libre"
+				remaining -= other.rect.get_area()
+			elif other.rect.encloses(old):
+				if not layout.can_inset(other, rect, id):
+					return "Deja espacio para la sala y los demás cuartos"
+			elif rect.intersects(other.rect):
 				return "Se solapa con otra habitación"
+		if remaining < minimum:
+			return "Deja espacio útil en la sala alrededor de los cuartos"
 		for x in range(rect.position.x, rect.end.x):
 			for y in range(rect.position.y, rect.end.y):
+				if old.has_point(Vector2i(x, y)) and not layout.room_contains(room, Vector2i(x, y)):
+					continue
 				var reason := layout.room_cell_problem(RoomUsage.DEFAULT if flexible else tipo, Vector2i(x, y), close)
 				if reason != "":
 					return reason
 	# El contorno no puede llevarse media mesa ni dejar un aparato al otro lado.
 	var shared := tipo in DINING or can_change_enclosure(room)
 	for f in layout.furniture:
+		if not room.is_empty() and room.rect.has_point(f.celda) and not layout.room_contains(room, f.celda):
+			continue
 		var def: Dictionary = layout.catalog[f["tipo"]]
 		var fp := layout.footprint(f["tipo"], f["celda"], f["rot"])
 		var parts: Array = fp["solid"] + fp["seats"] + [f["celda"]]
 		var inside := rect.has_point(f["celda"])
 		var belonged := not room.is_empty() and (room["rect"] as Rect2i).has_point(f["celda"])
 		var reason := "Mueve antes %s" % String(def["nombre"]).to_lower()
+		if room.get("tipo", "") == "terraza" and not layout.coverage.is_empty() and layout.needs_surface(f.tipo):
+			var support := parts.duplicate()
+			if def.has("uso"):
+				support.append(RoomReview.use_cell(layout, f.tipo, f.celda, f.rot))
+			for cell in support:
+				if not layout.coverage.has(cell) and not rect.has_point(cell) and room.rect.has_point(cell):
+					return reason + " para que no quede sobre el jardín"
 		var public_item := RoomUsage.public_item(layout, f["tipo"])
 		var exclusive := not public_item and RoomUsage.purpose(layout, f["tipo"]) != ""
 		if belonged and not inside and (not shared or exclusive):
@@ -277,7 +380,7 @@ static func _floor(sim: RestaurantSim, room: Dictionary, changed: Dictionary, ou
 	for x in range(rect.position.x, rect.end.x):
 		for y in range(rect.position.y, rect.end.y):
 			var c := Vector2i(x, y)
-			if old.has_point(c) or layout.floors.get(c, "") not in [LotPlan.GRASS, layout.base_floor(c)]:
+			if old.has_point(c) or not layout.room_contains(changed, c) or layout.floors.get(c, "") not in [LotPlan.GRASS, layout.base_floor(c)]:
 				continue
 			# Continúa el acabado que había al borde, incluso si se pintó a mano.
 			var use := material

@@ -73,26 +73,35 @@ static func conversion(layout: RestaurantLayout, tipo: String, solid: Array, ign
 	# El perchero y la barra comparten sala con las mesas y el pase.
 	if public_item(layout, tipo) and accepts_public(layout, tipo, room["tipo"], true):
 		return {}
-	if room["rect"].has_point(layout.reception_cell) and layout.room_cell_problem(want, layout.reception_cell) != "":
+	if layout.room_has_insets(room):
+		return { "problema": "Dibuja otra habitación dentro de la sala para %s" % _name(layout, want).to_lower() }
+	if not layout.coverage.is_empty():
+		# La primera pieza transforma toda la zona, incluso si solo una
+		# esquina del rectángulo cae en un patio.
+		for cell in layout.room_cells(room):
+			var problem := layout.surface_problem(want, cell)
+			if problem != "":
+				return { "problema": problem }
+	if layout.room_contains(room, layout.reception_cell) and layout.room_cell_problem(want, layout.reception_cell) != "":
 		return { "problema": "Esta zona incluye la entrada. Dibuja otra zona para %s" % _name(layout, want).to_lower() }
 	for c in layout.reserved:
-		if room["rect"].has_point(c) and layout.room_cell_problem(want, c) != "":
+		if layout.room_contains(room, c) and layout.room_cell_problem(want, c) != "":
 			return { "problema": "Esta zona incluye un puesto fijo. Dibuja otra para %s" % _name(layout, want).to_lower() }
 	for c in solid:
 		if layout.room_at(c).get("id", -1) != room["id"]:
 			return {}
 	# El centro de una mesa puede quedar fuera y una de sus sillas dentro.
 	for table in layout.tables:
-		if table.uid != ignore_uid and table.seats.any(func(c): return room["rect"].has_point(c)):
+		if table.uid != ignore_uid and table.seats.any(func(c): return layout.room_contains(room, c)):
 			return { "problema": "Hay mesas dentro. Muévelas antes de cambiar el uso" }
-	if room["rect"].has_point(layout.pass_cell):
+	if layout.room_contains(room, layout.pass_cell):
 		return { "problema": "El pase necesita espacio de recogida en la sala" }
 	for f in layout.furniture:
 		if f["uid"] == ignore_uid or not public_item(layout, f["tipo"]):
 			continue
 		var def: Dictionary = layout.catalog[f["tipo"]]
-		if def.has("uso") and room["rect"].has_point(RoomReview.use_cell(layout, f["tipo"], f["celda"], f["rot"])) \
-				and not room["rect"].has_point(f["celda"]):
+		if def.has("uso") and layout.room_contains(room, RoomReview.use_cell(layout, f["tipo"], f["celda"], f["rot"])) \
+				and not layout.room_contains(room, f["celda"]):
 			return { "problema": "Deja el frente de %s hacia la sala" % String(def["nombre"]).to_lower() }
 	# ¿Qué hay ya dentro que no se lleve con el uso nuevo?
 	for f in layout.furniture_in(room):
@@ -103,7 +112,7 @@ static func conversion(layout: RestaurantLayout, tipo: String, solid: Array, ign
 		if public_item(layout, f["tipo"]):
 			if not accepts_public(layout, f["tipo"], want, true):
 				return { "problema": "Mueve antes %s a la sala" % String(def["nombre"]).to_lower() }
-			if want == "cocina" and not room["rect"].has_point(RoomReview.use_cell(layout, f["tipo"], f["celda"], f["rot"])):
+			if want == "cocina" and not layout.room_contains(room, RoomReview.use_cell(layout, f["tipo"], f["celda"], f["rot"])):
 				return { "problema": "Gira la cafetera hacia el interior de la cocina" }
 			continue
 		if p != "" and p != want:

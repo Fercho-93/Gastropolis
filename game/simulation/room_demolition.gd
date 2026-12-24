@@ -18,6 +18,9 @@ static func plan(sim: RestaurantSim, cell: Vector2i) -> Dictionary:
 	if room.is_empty():
 		out["problema"] = "Ahí no hay ninguna habitación"
 		return out
+	if layout.room_has_insets(room):
+		out["problema"] = "Esta sala contiene otras habitaciones. Retira primero las interiores"
+		return out
 	out["habitacion"] = room
 	var refund := 0.0
 	var furniture: Array = []
@@ -36,6 +39,21 @@ static func plan(sim: RestaurantSim, cell: Vector2i) -> Dictionary:
 	if storage != "":
 		out["problema"] = "No se puede derribar: %s" % storage.to_lower()
 		return out
+	if room.tipo == "terraza" and not layout.coverage.is_empty():
+		# La silla o la casilla de trabajo también pueden quedar sobre el
+		# jardín aunque el mueble esté anclado al otro lado del límite.
+		for f in layout.furniture:
+			if f.uid in furniture or not layout.needs_surface(f.tipo):
+				continue
+			var fp := layout.footprint(f.tipo, f.celda, f.rot)
+			var cells: Array = fp.solid + fp.seats
+			var def: Dictionary = layout.catalog[f.tipo]
+			if def.has("uso"):
+				cells.append(RoomReview.use_cell(layout, f.tipo, f.celda, f.rot))
+			for c in cells:
+				if not layout.coverage.has(c) and layout.room_contains(room, c):
+					out.problema = "Mueve antes %s. Al quitar la terraza quedaría sobre el jardín" % String(def.nombre).to_lower()
+					return out
 	var walls := own_walls(layout, room)
 	if not sim.free_build:
 		for c in walls:
@@ -52,6 +70,8 @@ static func apply(sim: RestaurantSim, p: Dictionary) -> String:
 	if p["problema"] != "":
 		return p["problema"]
 	var room: Dictionary = p["habitacion"]
+	if sim.layout.room_has_insets(room):
+		return "Esta sala contiene otras habitaciones. Retira primero las interiores"
 	for uid in p["muebles"]:
 		var result := sim.sell_furniture(uid)
 		if result != "":

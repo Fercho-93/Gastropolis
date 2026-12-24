@@ -413,7 +413,7 @@ func _process(delta: float) -> void:
 	if idle:
 		missing = sim.missing_essentials()
 	if not missing.is_empty() and not LotPlan.missing(sim.layout).is_empty():
-		stats_label.text = "Obra en curso · En Muros puedes completar el edificio o el patio"
+		stats_label.text = "Obra en curso · Muros · Falta " + " y ".join(LotPlan.missing(sim.layout))
 	elif idle and (not missing.is_empty() or sim.menu.is_empty()):
 		if sim.menu.is_empty():
 			missing.append("Elige la carta en la barra o el ordenador")

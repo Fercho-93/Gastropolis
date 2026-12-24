@@ -45,6 +45,8 @@ const TESTS := [
 	"res://tests/test_dietas.gd", "res://tests/test_turno.gd",
 	"res://tests/test_muros_perimetro.gd", "res://tests/test_muros_tramos.gd",
 	"res://tests/test_muros_puertas.gd", "res://tests/test_muros_panel.gd",
+	"res://tests/test_superficies.gd", "res://tests/test_zona_cedida.gd",
+	"res://tests/test_distribucion.gd",
 ]
 
 

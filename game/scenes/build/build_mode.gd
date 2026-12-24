@@ -435,13 +435,6 @@ func wall_option(key: String, value: Variant) -> void:
 	_refresh()
 
 
-func preview_whole_lot() -> void:
-	if mode == Mode.HABITACION and room_type in [RoomStamp.OPEN, RoomStamp.FREE] and LotPlan.is_lot(sim.layout):
-		room_size = 0
-		door_choice = RoomDoor.NONE
-		_set_pending(Vector2i.ZERO, sim.layout.size - Vector2i.ONE)
-
-
 ## «Revisar habitaciones»: marca en rojo las que tienen algo mal puesto y dice qué les pasa;
 ## con el tic verde se arreglan todas.
 func _plan_review() -> void:
@@ -567,7 +560,7 @@ func _room_options() -> Dictionary:
 ## ¿Se dibuja arrastrando con la herramienta actual?
 func is_drag_tool() -> bool:
 	return active and ((mode == Mode.HABITACION and room_type not in ["", "__equipar", EDIT_ROOM]) \
-			or (mode == Mode.TABIQUE and inner_tool in ["pared", "quitar"]) or (mode == Mode.PINTANDO and brush == "rect"))
+			or (mode == Mode.TABIQUE and inner_tool in ["pared", "quitar", "cubrir", "descubrir"]) or (mode == Mode.PINTANDO and brush == "rect"))
 
 
 func _cell_at(screen_pos: Vector2) -> Vector2i:
@@ -704,6 +697,16 @@ func accept_plan() -> void:
 		_make_room(drag_from, drag_to)
 	elif inner_tool == "revisar":
 		_fix_rooms()
+	elif inner_tool in ["cubrir", "descubrir"]:
+		var snap := _checkpoint()
+		var rect := RestaurantLayout.rect_between(drag_from, drag_to)
+		var work := LotBuilder.surface_plan(sim, rect, inner_tool == "descubrir", door_choice, true)
+		if work.problema == "":
+			_commit(snap)
+			message = "%s · %d m² · %d €" % ["Patio abierto" if inner_tool == "descubrir" else "Edificio cubierto", rect.get_area(), int(work.coste)]
+			door_choice = RoomDoor.NONE
+		else:
+			message = work.problema
 	else:
 		var snap := _checkpoint()
 		var result := wall_draft.apply(sim, inner_tool, door_choice)
@@ -834,9 +837,12 @@ func _update_preview() -> void:
 		message = "%s · %d €" % [head, int(total)] if problem == "" else "%s: %s" % [head, problem]
 	elif inner_tool == "revisar":
 		_plan_review()
+	elif inner_tool in ["cubrir", "descubrir"]:
+		_preview_surface()
 	else:
 		var work := wall_draft.plan(sim, inner_tool, drag_from, drag_to, door_choice)
 		_preview_cells.assign(work.get("suelo", []))
+		_removed_edges.assign(work.get("retirados", []))
 		_preview_edges.assign(work.get("bordes", []))
 		_preview_ok = work.problema == ""
 		_preview_door = work.get("puerta", RoomDoor.NONE)
@@ -847,7 +853,39 @@ func _update_preview() -> void:
 		message = wall_draft.summary + _door_hint() if _preview_ok else work.problema
 
 
-## Plano de una habitación libre (LotBuilder.room_plan): paredes, puerta, solera y precio.
+## En una ampliación solo se presupuesta lo nuevo y lo que cambia de cubierta.
+func _preview_surface() -> void:
+	var rect := RestaurantLayout.rect_between(drag_from, drag_to)
+	var patio := inner_tool == "descubrir"
+	var work := LotBuilder.surface_plan(sim, rect, patio, door_choice)
+	_preview_cells.assign(work.get("celdas", []))
+	if _preview_cells.is_empty():
+		_add_preview_rect(rect.intersection(Rect2i(Vector2i.ZERO, sim.layout.size)))
+	_preview_edges.assign(work.get("bordes", []))
+	_removed_edges.assign(work.get("retirados", []))
+	wall_draft.rails.assign(work.get("vallas", []))
+	_preview_door = work.get("puerta", RoomDoor.NONE)
+	_set_door_options(work.get("puertas", []))
+	_preview_ok = work.problema == ""
+	var title := "Patio" if patio else "Edificio"
+	var changed: int = work.nuevas + work.modificadas
+	var area := "%d m²" % rect.get_area() if changed == rect.get_area() else "%d de %d m²" % [changed, rect.get_area()]
+	message = "%s · %s · %d €%s" % [title, area, int(work.coste), _door_hint()] if _preview_ok else work.problema
+
+
+## El presupuesto muestra la superficie que seguirá perteneciendo a la sala original.
+func _area_note(rect: Rect2i, current_id := 0, removing := false) -> String:
+	var current := RoomRemodel.room_by_id(sim.layout, current_id)
+	for room in sim.layout.rooms:
+		if room.id == current_id or room.rect == rect or not room.rect.encloses(rect):
+			continue
+		var released: int = current.rect.get_area() if not current.is_empty() else 0
+		var used := 0 if removing else rect.get_area()
+		var left := sim.layout.room_area(room) + released - used
+		return " · %s %d m²" % [_sentence(_room_name(room)), left]
+	return ""
+
+
 func _preview_free_room(rect: Rect2i) -> void:
 	_add_preview_rect(rect)
 	var open := mode == Mode.HABITACION and room_type == RoomStamp.OPEN
@@ -868,6 +906,8 @@ func _preview_free_room(rect: Rect2i) -> void:
 	message = "%s · %d €%s" % [head, int(plan["coste"]), _door_hint()] if _preview_ok else "%s: %s" % [head, plan["problema"]]
 	if open and _preview_ok and rect.has_point(sim.layout.reception_cell):
 		message += " · Se mantiene libre la entrada"
+	if _preview_ok:
+		message += _area_note(rect)
 
 
 func _door_hint() -> String:
@@ -887,6 +927,8 @@ func _preview_preset() -> void:
 	_preview_ok = plan["problema"] == ""
 	var head := "%s %d×%d" % [preset["nombre"], rect.size.x, rect.size.y]
 	message = "%s · %d € con todo%s" % [head, int(plan["coste"]), _door_hint()] if _preview_ok else "%s: %s" % [head, plan["problema"]]
+	if _preview_ok:
+		message += _area_note(rect)
 
 
 func _make_room(a: Vector2i, b: Vector2i) -> void:
@@ -908,7 +950,7 @@ func _make_room(a: Vector2i, b: Vector2i) -> void:
 			_commit(snap)
 			message = "Zona abierta lista. Coloca el primer mueble para darle uso." if open else FREE_ROOM_DONE
 			if open and area.size == sim.layout.size:
-				message = "Zona abierta en todo el solar. Usa Reformar para dejar espacio a la cocina o la despensa."
+				message = "Sala lista. Dibuja dentro la cocina o los aseos y la sala les cederá espacio."
 			elif open and area.has_point(sim.layout.reception_cell):
 				message = "Zona lista. Añade mesas o barra sin tapar la entrada. Reserva otra zona para la cocina."
 			elif area.size == sim.layout.size:
@@ -1132,6 +1174,18 @@ func carry_end() -> void:
 func _tap_inner(screen_pos: Vector2) -> void:
 	var c := _cell_at(screen_pos)
 	match inner_tool:
+		"cubrir", "descubrir":
+			if _tap_plan_door(screen_pos):
+				return
+			door_choice = RoomDoor.NONE
+			if inner_corner == RestaurantLayout.NONE:
+				pending = false
+				inner_corner = c
+				message = "Toca la esquina opuesta para ver la obra y su precio."
+				_refresh()
+			else:
+				_set_pending(inner_corner, c)
+			return
 		"edificio", "patio":
 			return
 		"revisar":
@@ -1248,6 +1302,7 @@ func _moving_options() -> Array[Vector2i]:
 ## (muebles que se venden, lo que se recupera); el tic verde la derriba.
 func _plan_demolition(c: Vector2i) -> void:
 	var p := RoomDemolition.plan(sim, c)
+	p["seleccion"] = c
 	_demolition = p
 	_clear_preview()
 	if p["problema"] != "":
@@ -1271,12 +1326,13 @@ func _plan_demolition(c: Vector2i) -> void:
 	var what := (", ".join(parts).capitalize().substr(0, 1) + ", ".join(parts).substr(1) + " · ") if not parts.is_empty() else ""
 	message = "¿Derribar %s? %s%s" % [String(def.get("nombre", "la habitación")).to_lower(), what,
 			"+%d €" % int(p["devuelve"]) if float(p["devuelve"]) > 0.0 else "no se recupera nada"]
+	message += _area_note(p.habitacion.rect, p.habitacion.id, true)
 	_refresh()
 
 
 func _demolish() -> void:
 	var snap := _checkpoint()
-	var result := sim.remove_room_at(_demolition["habitacion"]["rect"].position)
+	var result := sim.remove_room_at(_demolition.seleccion)
 	if result == "":
 		_commit(snap, "quitar")
 		message = "Derribada. Puedes deshacerlo con «Deshacer»."
@@ -1656,6 +1712,9 @@ func _preview_remodel() -> void:
 	var target := edit_type if room_type == EDIT_ROOM else room_type
 	var plan := RoomRemodel.plan(sim, edit_id, rect, target, door_choice)
 	_add_preview_rect(rect)
+	var owner := RoomRemodel.room_by_id(sim.layout, edit_id)
+	if sim.layout.room_has_insets(owner):
+		_preview_cells = _preview_cells.filter(func(c): return not owner.rect.has_point(c) or sim.layout.room_contains(owner, c))
 	_preview_ok = plan["problema"] == ""
 	_preview_edges.assign(plan["bordes"])
 	_removed_edges.assign(plan["retirados"])
@@ -1663,7 +1722,11 @@ func _preview_remodel() -> void:
 	_preview_door = plan["puerta"]
 	_door_options.assign(plan["puertas"])
 	var head := "%s %d×%d" % [sim.layout.room_types[target]["nombre"], rect.size.x, rect.size.y]
+	if sim.layout.room_has_insets(owner):
+		head = "%s · %d m² útiles" % [sim.layout.room_types[target]["nombre"], _preview_cells.size()]
 	message = "%s · %d €%s" % [head, int(plan["coste"]), _door_hint()] if _preview_ok else "%s · %s" % [head, plan["problema"]]
+	if _preview_ok:
+		message += _area_note(rect, edit_id)
 
 
 func _drag_room_side(axis: String, ground: Vector3) -> void:
@@ -1782,7 +1845,7 @@ func refresh_budget() -> void:
 			_preview_entrance(door_row)
 			return
 		if mode == Mode.HABITACION and room_type == "":
-			_plan_demolition(_demolition["habitacion"]["rect"].position)
+			_plan_demolition(_demolition.seleccion)
 			return
 		_update_preview()
 	else:

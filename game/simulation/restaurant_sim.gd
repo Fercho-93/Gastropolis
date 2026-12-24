@@ -1411,6 +1411,8 @@ func _equip_room(room: Dictionary) -> int:
 		if layout.catalog[f["tipo"]].get("pase", false):
 			placed_groups["pase"] = true
 	for item in layout.plan_equipment(room["tipo"], room["rect"]):
+		if not layout.room_contains(room, item["celda"]):
+			continue
 		var group: String = item.get("uno", "")
 		if group != "" and (placed_groups.has(group) or not layout.furniture_in(room, item["tipo"]).is_empty()):
 			continue
@@ -1769,6 +1771,8 @@ func door_problem(row: int) -> String:
 	var reason := Facade.door_problem(layout, row)
 	if reason != "":
 		return reason
+	if not layout.coverage.is_empty() and not LotPlan.in_use(layout, Vector2i(0, row)):
+		return "Dibuja primero el acceso al edificio o a la terraza en ese lado"
 	if door_cost() > 0.0 and door_cost() > finances.money:
 		return "No hay dinero suficiente (cuesta %d €)" % int(door_cost())
 	return ""
@@ -1796,6 +1800,7 @@ func snapshot() -> Dictionary:
 		"rooms": layout.rooms.duplicate(true),
 		"furniture": layout.furniture.duplicate(true), "floors": layout.floors.duplicate(),
 		"walls": layout.walls.duplicate(true), "bought": _bought_this_session.duplicate(),
+		"coverage": layout.coverage.duplicate(), "surface_edges": layout.surface_edges.duplicate(true),
 		"entrance": layout.entrance_door, "stains": stains.duplicate(),
 		"next_uid": layout._next_uid, "next_room": layout._next_room_id,
 		"facade": facade.serialize(),
@@ -1811,6 +1816,8 @@ func restore(snap: Dictionary) -> void:
 	layout.furniture.assign(snap["furniture"].duplicate(true))
 	layout.floors = snap["floors"].duplicate()
 	layout.walls = snap["walls"].duplicate(true)
+	layout.coverage = snap.get("coverage", {}).duplicate()
+	layout.surface_edges = snap.get("surface_edges", {}).duplicate(true)
 	layout.entrance_door = snap.get("entrance", layout.entrance_door)
 	stains = snap.get("stains", stains).duplicate()
 	_bought_this_session = snap["bought"].duplicate()

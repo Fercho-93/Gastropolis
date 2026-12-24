@@ -721,14 +721,19 @@ cantidad de cada ingrediente o volver al cálculo según la carta. Las reservas
 sin empezar conservan su lote al cancelar. La [guía de servicio](SERVICIO.md)
 recoge los criterios de diseño, las referencias y los límites de la simulación.
 
-**Construcción manual**. Las nueve tarjetas de **Muros** permiten pasar de edificio
-a patio por tramos o en conjunto, dibujar muros o vallas rectos y en L, registrar
-recintos rectangulares trazados a mano y abrir o cerrar zonas equipadas.
-Los planos muestran los cambios de material, el acceso, el coste o la devolución
-antes de confirmar. Las puertas se pueden abrir, trasladar conservando su modelo
-o tapiar. El derribo actúa por tramo, línea o arrastre. Se comprueban las rutas de
-clientes y personal y el acceso a habitaciones sin equipar. La mayoría de vallas
-en el contorno libre determina si el ambiente de la zona abierta es exterior.
+**Construcción manual**. En **Muros** se dibuja el edificio por rectángulos
+contiguos, se abre un patio interior y se añaden terrazas. En **Habitaciones**,
+una zona abierta permite agrupar una barra y mesas sin tabiques. Si el jugador
+instala una cocina de 20 m² dentro de un comedor de 100 m², quedan 80 m² de
+comedor. La sala puede contener varios cuartos sin solaparse. Recupera la
+superficie y el suelo al retirarlos. El plano y la vista 3D muestran el área útil.
+
+Los planos anticipan cambios de material, acceso, coste y devolución. Las puertas
+se pueden abrir, trasladar conservando su modelo o tapiar. El derribo actúa por
+tramo, línea o arrastre. Se comprueban las rutas de clientes y personal y el
+acceso a habitaciones sin equipar. La temperatura se calcula según la cubierta
+en cada mesa. Las partidas sin planta a medida conservan el criterio de la
+mayoría de vallas en el contorno libre.
 La [guía de Muros](CONSTRUCCION.md#qué-elegir-en-muros) detalla las alternativas.
 
 **Reforma y servicio de bar**. El jugador puede estirar y reducir habitaciones por sus
@@ -872,16 +877,17 @@ Hito 1 en curso:
   Cocina y Equipo). El mostrador de pase puesto contra la pared de la cocina abre en ella una
   ventanilla. En un comedor dibujado también van mesas.
 - ✅ **Solar vacío** (fase 2 del modo construcción de los Sims; `simulation/lot_plan.gd`,
-  `lot_builder.gd`): el local comprado es un **solar de césped sin paredes** (césped:
-  ambiente −8, limpieza −10). Se levanta en Construir → Muros:
-  - **Edificio entero y Patio exterior** completan la solera donde queda césped y el
-    cierre con muros o vallas. El presupuesto separa obra nueva y conversión de tramos
-    compatibles. Los acabados, accesos, terrazas y cuartos cerrados se respetan.
-  - **«Habitación»** (la herramienta de habitación de los Sims): se arrastra un rectángulo y
-    salen sus paredes (también las de fuera, si toca el borde del solar), una puerta y solera
-    debajo, sin tipo;
-  - las paredes de fuera se tiran y se levantan como las demás, salvo la de la entrada. Al
-    ampliar o mover la puerta con el edificio hecho, la obra lo deja cerrado.
+  `lot_builder.gd`, `lot_surface.gd`). El local comprado es un **solar de césped sin paredes**.
+  En Construir → Muros se puede dibujar una planta a medida.
+  - **Edificio** levanta el contorno y la solera. **Patio interior** descubre solo
+    el área elegida. En una reforma se cobran 2 €/m² por descubrir y 5 €/m² por
+    volver a cubrir, además de los tramos, puertas y suelos necesarios. Los atajos
+    **Todo el solar** y **Patio exterior** permiten completar o convertir la parcela.
+  - **Habitación** crea un cuarto con acceso y solera. El mobiliario determina
+    el uso de los cuartos libres. **Terraza** reserva un comedor al aire libre.
+  - En las plantas a medida, el terreno sin usar queda fuera del cálculo de
+    ambiente y limpieza, y de las rutas de servicio. Ampliar la parcela deja el
+    edificio en su sitio y el terreno adquirido sigue siendo césped.
   - **Puertas al exterior**: la entrada de un solar es una **puerta de una casilla** (de
     cristal, abierta hacia dentro; `LotPlan.ENTRANCE_WIDTH`), no un hueco de tres. Con la
     herramienta **Puerta** se abre una **puerta trasera** en cualquier pared de fuera (80 €;
@@ -940,12 +946,10 @@ Hito 1 en curso:
     silla fuera. Si hay algo mal, se avisa al entrar en Construir y la tarjeta sale la primera.
   - Menú de pruebas → situación **Todas las habitaciones**: una de cada en un salón grande, con
     el despacho estropeado a propósito para probar la revisión.
-  - **Pestaña Habitaciones, como el catálogo de los Sims:** primero «Habitación» (vacía; se
-    dibuja a mano o por tamaños 2×2…6×6 y su uso lo deciden los muebles), luego las hechas
-    (con su tamaño en una etiqueta) y «Derribar». Ya no se eligen tipos de habitación: una
-    cosa menos que aprender. Una habitación libre sin equipo se rotula «SALA». También se
-    dibujan en el restaurante montado. La misma herramienta está en Muros, junto a «Edificio
-    entero».
+  - **Pestaña Habitaciones.** Se puede dibujar una habitación a mano o por tamaños,
+    delimitar una zona abierta sin muros, reformar, derribar o colocar una
+    plantilla equipada. Una habitación libre sin equipo se rotula «SALA».
+    La tarjeta **Habitación** también figura en **Muros**, junto a **Edificio**.
   - Las habitaciones de tipo fijo de partidas anteriores siguen funcionando igual (la marca
     `libre` es nueva y opcional).
 - ✅ **Local en bruto** (debajo del solar): solera de hormigón (ambiente −6, limpieza −6),

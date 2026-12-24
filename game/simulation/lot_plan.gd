@@ -9,11 +9,71 @@ const GRASS := "cesped"
 const SLAB := RestaurantLayout.RAW_FLOOR
 ## Ancho de la puerta de la calle de un solar (en casillas): una puerta normal, no un hueco.
 const ENTRANCE_WIDTH := 1
+const BUILDING := "edificio"
+const YARD := "patio"
 
 
 ## ¿Es un solar que el jugador construye? (todos los locales comprados)
 static func is_lot(layout: RestaurantLayout) -> bool:
 	return layout.open_plan
+
+
+## Con un edificio a medida, el terreno sin urbanizar puede seguir siendo
+## jardín. Una terraza amueblable también cuenta para los pasillos y el servicio.
+static func in_use(layout: RestaurantLayout, cell: Vector2i) -> bool:
+	return layout.inside(cell) and (layout.coverage.is_empty() or layout.coverage.has(cell) \
+			or layout.room_at(cell).get("tipo", "") == "terraza")
+
+
+## Una terraza puede estar adosada al edificio fuera de la planta cubierta.
+## Su retirada no debe convertirla en un patio permanente.
+static func service_area(layout: RestaurantLayout) -> Dictionary:
+	var area := layout.coverage.duplicate()
+	for room in layout.rooms:
+		if room.tipo == "terraza":
+			for cell in layout.room_cells(room):
+				area[cell] = YARD
+	return area
+
+
+## Conexión física entre zonas de la planta, sin usar el jardín o la calle
+## como atajo. El recorrido alrededor del mobiliario se valida en WallPlan.
+static func connected(layout: RestaurantLayout, area: Dictionary) -> Dictionary:
+	if area.is_empty():
+		return {}
+	var start := layout.reception_cell
+	if not area.has(start):
+		start = area.keys()[0]
+	var visited := {start: true}
+	var queue: Array[Vector2i] = [start]
+	for cell in queue:
+		for dir in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next: Vector2i = cell + dir
+			if not area.has(next) or visited.has(next) or layout.walls.get(cell + next, {}).get("tipo") == "pared":
+				continue
+			visited[next] = true
+			queue.append(next)
+	return visited
+
+
+## Al quitar una habitación se conserva la envolvente del edificio que la
+## contiene, incluso si una de sus paredes recibió una ventana o pintura.
+static func surface_border(layout: RestaurantLayout, e: Vector2i) -> bool:
+	if layout.coverage.is_empty():
+		return false
+	var sides := EdgeGrid.edge_cells(e)
+	return layout.coverage.get(sides[0], "") != layout.coverage.get(sides[1], "")
+
+
+## El clima se calcula en la mesa y no a partir del tamaño del solar.
+## En las partidas sin cubierta dibujada sigue decidiendo el perímetro.
+static func outdoors(layout: RestaurantLayout, cell: Vector2i, general: bool) -> bool:
+	var room := layout.room_at(cell)
+	if room.get("tipo", "") == "terraza":
+		return true
+	if layout.coverage.is_empty():
+		return general and open_to_patio(layout, room)
+	return layout.coverage.get(cell, "") != BUILDING and (room.is_empty() or room.tipo in ["comedor", "barra", "ropero"])
 
 
 ## Bordes del contorno del solar: el fondo, la fachada (sin el hueco de la puerta), el lado
@@ -147,12 +207,48 @@ static func missing(layout: RestaurantLayout) -> Array[String]:
 	var out: Array[String] = []
 	if not is_lot(layout):
 		return out
+	if not layout.coverage.is_empty():
+		return _missing_surface(layout)
 	var walls := missing_walls(layout).size()
 	if walls > 0:
 		out.append("completar el perímetro (faltan %d tramo%s de muro o valla)" % [walls, "" if walls == 1 else "s"])
 	var grass := grass_cells(layout).size()
 	if grass > 0:
 		out.append("poner suelo (quedan %d casilla%s de césped)" % [grass, "" if grass == 1 else "s"])
+	return out
+
+
+## La parte de jardín que queda fuera de la obra no necesita solera ni
+## vallado. Los espacios de uso público sí deben tener suelo y conexión
+## con la entrada, aunque la parcela no se haya aprovechado por completo.
+static func _missing_surface(layout: RestaurantLayout) -> Array[String]:
+	var out: Array[String] = []
+	var area := service_area(layout)
+	if not area.has(layout.reception_cell):
+		out.append("conectar la entrada con el edificio o un patio de acceso")
+	elif connected(layout, area).size() != area.size():
+		out.append("abrir un paso entre la entrada y las zonas incomunicadas")
+	var gaps := {}
+	var grass := 0
+	for c in layout.coverage:
+		if layout.floors.get(c, "") == GRASS:
+			grass += 1
+		for d in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP, Vector2i.DOWN]:
+			var other: Vector2i = c + d
+			var e := EdgeGrid.edge_between(c, other)
+			if layout.walls.has(e) or is_entrance(layout, e) or not surface_border(layout, e):
+				continue
+			if layout.coverage[c] == YARD and layout.room_at(other).get("tipo") == "terraza":
+				continue
+			gaps[e] = true
+	if not gaps.is_empty():
+		out.append("completar el contorno de la obra (falta un tramo)" if gaps.size() == 1 else "completar el contorno de la obra (faltan %d tramos)" % gaps.size())
+	if grass > 0:
+		out.append("poner suelo dentro de la obra (quedan %d casillas de césped)" % grass)
+	for f in layout.furniture:
+		if not area.has(f.celda) and layout.needs_surface(f.tipo):
+			out.append("incluir %s en el edificio o en una terraza" % String(layout.catalog[f.tipo].nombre).to_lower())
+			break
 	return out
 
 
